@@ -201,7 +201,7 @@ export function newGame() {
     v: 1, money: START_MONEY, floors: 1, hand: [], bench: [], bouquet: null, paper: 'kraft',
     garden: [], timers: newTimers(), up: { growth: 0, plots: 0, luck: 0, shoes: 0 },
     book: {}, tut: 0, stats: { earned: 0, sold: 0, orders: 0, best: 0 },
-    set: { sound: true, music: true, look: 1, quality: 'auto' }, time: Date.now()
+    set: { sound: true, look: 1, quality: 'auto' }, time: Date.now()
   };
   growGarden(S, 150);
   S.garden = S.garden.filter(g => g.id !== 'daisy');

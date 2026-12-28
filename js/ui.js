@@ -67,13 +67,32 @@ export function makeUI(g) {
       return ['Flower book', `<div class="album"><div class="tabs">${D.RARITY.map((r, i) => { const l = D.FLOWERS.filter(f => f.rarity === i); return `<button data-a="tab:${i}" style="--c:${r.color}" aria-pressed="${i === tab}">${r.name} ${l.filter(f => S.book[f.id]).length}/${l.length}</button>`; }).join('')}</div>
         <div class="book">${D.FLOWERS.filter(f => f.rarity === tab).map(f => { const k = S.book[f.id]; return `<div class="${k ? '' : 'new'}">${icon(g, f.id)}<b>${f.name}</b><span>Sells ${money(f.value)}${k ? `, picked ${k}` : ''}</span><span>Shop floor ${f.floor}, ${money(D.shopPrice(f.id))}</span></div>`; }).join('')}</div></div>`];
     },
+    full() {
+      return ['Full screen', `<ol class="steps"><li class="box">${SVG('<path d="M12 15V3m-4 4 4-4 4 4M8 11H5v10h14V11h-3"/>')}<b>Tap Share</b><span>In Safari. If you don’t see it, tap ••• first</span></li>
+        <li class="box">${SVG('<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8m-4-4h8"/>')}<b>Add to Home Screen</b><span>Scroll down to find it, then tap Add</span></li>
+        <li class="box">${SVG('<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>')}<b>Open Bouquet Shop</b><span>From your Home Screen. It starts a new game there</span></li></ol>`];
+    },
     settings() {
-      const s = g.S.set, opts = (k, name, list) => `<section class="box opt"><h3>${name}</h3><div class="acts">${list.map(([v, t]) => { const on = String(+s[k] || s[k]) === String(v); return `<button data-a="set:${k}:${v}" class="${on ? 'on' : ''}" aria-pressed="${on}">${t}</button>`; }).join('')}</div></section>`;
+      const s = g.S.set, opts = (k, name, list, cls = '') => `<section class="box opt${cls}"><h3>${name}</h3><div class="acts">${list.map(([v, t]) => { const on = String(+s[k] || s[k]) === String(v); return `<button data-a="set:${k}:${v}" class="${on ? 'on' : ''}" aria-pressed="${on}">${t}</button>`; }).join('')}</div></section>`;
       const yes = [['1', 'On'], ['false', 'Off']];
-      return ['Settings', `<div class="ups">${opts('sound', 'Sounds', yes)}${opts('music', 'Music', yes)}${opts('look', 'Look speed', [[.6, 'Slow'], [1, 'Normal'], [1.5, 'Fast']])}${opts('quality', 'Graphics', [['auto', 'Auto'], ['high', 'High'], ['low', 'Low']])}
+      return ['Settings', `<div class="ups">${opts('sound', 'Sounds', yes, canOffer() ? '' : ' wide')}${canOffer() ? `<section class="box opt"><h3>Full screen</h3><div class="acts">${btn('full', isFull() ? 'Leave full screen' : 'Go full screen')}</div></section>` : ''}${opts('look', 'Look speed', [[.6, 'Slow'], [1, 'Normal'], [1.5, 'Fast']])}${opts('quality', 'Graphics', [['auto', 'Auto'], ['high', 'High'], ['low', 'Low']])}
         <section class="box wide"><p>${g.touch ? 'Drag on the left side to walk and on the right side to look. Tap a flower or the big button to pick it.' : 'W A S D to walk, mouse to look, click or E to pick, Space to jump, B for the flower book, Esc to free the mouse.'}</p>${btn('reset', sure ? 'Tap again to erase everything' : 'Start over', 'danger')}</section></div>`];
     }
   };
+
+  // Full screen. iPhones only allow it for a game opened from the Home Screen, so there the button explains how.
+  const root = document.documentElement, isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || (matchMedia('(display-mode: fullscreen)').matches && !isFull());
+  const canOffer = () => g.touch && !installed;
+  async function goFull(quiet) { // quiet: try it, but don't explain if it isn't possible
+    try {
+      if (isFull()) return quiet ? undefined : await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      const ask = root.requestFullscreen || root.webkitRequestFullscreen; if (!ask) throw 0;
+      await ask.call(root, { navigationUI: 'hide' });
+    } catch { if (!quiet) api.open('full'); }
+  }
+  for (const e of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(e, () => { $('full').setAttribute('aria-label', isFull() ? 'Leave full screen' : 'Full screen'); if (open === 'settings') render(); });
+  $('full').hidden = !canOffer();
 
   // Menus are drawn at one size and scaled to fit, so a phone held sideways and a computer show the same thing. Narrow screens get a stacked layout.
   function fit() {
@@ -92,7 +111,7 @@ export function makeUI(g) {
     if (focus && focus !== 'close') body.querySelector(`[data-a="${focus}"]`)?.focus({ preventScroll: true });
   }
   const api = {
-    isOpen: () => !!open,
+    isOpen: () => !!open, goFull,
     open(p, a = null) { open = p; arg = a; sure = false; sheet.hidden = false; fit(); $('toast').className = ''; $('banner').className = ''; body.scrollTop = 0; render(); if (document.pointerLockElement) document.exitPointerLock(); $('sheet-x').focus({ preventScroll: true }); },
     close() { open = null; sheet.hidden = true; document.activeElement?.blur?.(); },
     refresh() { if (open) render(); },
@@ -117,6 +136,7 @@ export function makeUI(g) {
     if (a === 'close') return api.close();
     if (a === 'open') return api.open(x);
     if (a === 'tab') { tab = +x; body.scrollTop = 0; return render(); }
+    if (a === 'full') return goFull();
     if (a === 'act') return g.act();
     if (a === 'jump') return g.jump();
     if (a === 'reset' && !sure) { sure = true; return render(); }
