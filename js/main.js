@@ -195,7 +195,7 @@ async function start(handed) {
     putBackAll() { for (let i = S.hand.length - 1; i >= 0; i--) if (S.hand[i].src === 'u') A.putBack(i); },
     pay() { const n = owed(); if (!n || !spend(n)) return; for (const x of unpaid()) x.src = 's'; play('cash'); ui.float('−' + money(n), true); changed(); },
     sellBouquet() {
-      if (!S.bouquet) return; const b = D.bouquet(S.bouquet.items); S.bouquet = null; S.stats.sold++; S.stats.best = Math.max(S.stats.best, b.price); earn(b.price); changed();
+      if (!S.bouquet) return; const b = D.bouquet(S.bouquet.items); S.bouquet = null; S.made[0].sold = b.price; S.stats.sold++; S.stats.best = Math.max(S.stats.best, b.price); earn(b.price); changed();
     },
     sellSingles() { const own = S.hand.filter(x => x.src !== 'u'); if (!own.length) return; S.hand = unpaid(); earn(own.reduce((s, x) => s + D.singlePrice(x), 0)); changed(); },
     toBench(i) {
@@ -208,15 +208,15 @@ async function start(handed) {
     paper(id) { S.paper = id; play('place'); changed(); },
     wrap() {
       if (S.bouquet) return no('Sell the bouquet you’re holding first'); if (S.bench.length < D.WRAP_MIN) return no(`Use at least ${D.WRAP_MIN} flowers`);
-      S.bouquet = { items: S.bench, paper: S.paper }; S.bench = []; play('wrap'); cheer(['#ff8dbb', '#ffffff', '#ffd34d'], 24); ui.close(); ui.toast(`${D.bouquet(S.bouquet.items).name} bouquet ready: worth ${money(D.bouquet(S.bouquet.items).price)}`); changed();
+      S.bouquet = { items: S.bench, paper: S.paper }; S.bench = []; D.remember(S); play('wrap'); cheer(['#ff8dbb', '#ffffff', '#ffd34d'], 24); ui.close(); ui.toast(`${D.bouquet(S.bouquet.items).name} bouquet ready! ${touch ? 'Tap its picture' : 'Press I'} to look at it`); changed();
     },
-    unwrap() { if (!S.bouquet) return; if (S.bench.length) return no('Clear the workbench first'); S.bench = S.bouquet.items; S.bouquet = null; play('place'); changed(); },
+    unwrap() { if (!S.bouquet) return; if (S.bench.length) return no('Clear the workbench first'); S.bench = S.bouquet.items; S.bouquet = null; S.made.shift(); play('place'); changed(); },
     upgrade(k) { const c = D.UPGRADES[k].costs[S.up[k]]; if (c === undefined || !spend(c)) return; S.up[k]++; play('up'); changed(); },
     unlock(f) { f = +f; if (f !== S.floors + 1 || !spend(D.FLOOR_COST[f])) return; S.floors = f; gates(); play('up'); ui.close(); ui.banner(`Floor ${f} is open!`); changed(); },
     lift(f) { f = +f; if (f > S.floors) return no(`Unlock floor ${f} at the stairs first`); ui.close(); ui.fade(() => { P.y = P.eye = (f - 1) * FH; P.x = 10; P.z = -8.4; P.yaw = Math.PI; P.pitch = -.1; }); },
     deliver(i) {
       const c = customers[i]; if (!c || c.state !== 'wait' || !S.bouquet) return; if (D.orderMissing(c.order, S.bouquet.items).length) return no('Some flowers are missing');
-      const pay = D.orderPay(S.bouquet.items); S.bouquet = null; S.stats.sold++; S.stats.orders++; S.stats.best = Math.max(S.stats.best, pay); leave(c); ui.close(); earn(pay, 'The customer loves it!'); changed();
+      const pay = D.orderPay(S.bouquet.items); S.bouquet = null; S.made[0].sold = pay; S.stats.sold++; S.stats.orders++; S.stats.best = Math.max(S.stats.best, pay); leave(c); ui.close(); earn(pay, 'The customer loves it!'); changed();
     },
     decline(i) { const c = customers[i]; if (c) leave(c); ui.close(); },
     set(k, v) { S.set[k] = v; if (k === 'quality') applyQuality(); audio.sound = S.set.sound; save(); ui.refresh(); },
@@ -311,6 +311,7 @@ async function start(handed) {
     if (e.code === 'KeyE' || e.code === 'Enter') { if (e.target.tagName !== 'BUTTON' || e.code === 'KeyE') act(); }
     if (e.code === 'Space') { jump = true; e.preventDefault(); }
     if (e.code === 'KeyB') ui.open('book');
+    if (e.code === 'KeyI') ui.look(0);
   });
   addEventListener('keyup', e => { keys[e.code] = false; });
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; });

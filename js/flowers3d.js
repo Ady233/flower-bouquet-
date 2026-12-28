@@ -285,8 +285,10 @@ export function makeIcons(size = 128) {
 
 // Keeps one small renderer to photograph any bouquet for the menus.
 export function makePhotographer(size = 440) {
-  let renderer = null, scene, cam, mesh, last = ''; let photo = null;
-  return (items, paperId) => {
+  let renderer = null, scene, cam, mesh, last = '', photo = null;
+  const draw = () => { renderer.render(scene, cam); };
+  const copy = () => { const pen = photo.getContext('2d'); pen.clearRect(0, 0, size, size); pen.drawImage(renderer.domElement, 0, 0); };
+  const shoot = (items, paperId) => {
     if (!renderer) {
       renderer = new T.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); renderer.setSize(size, size, false);
       scene = new T.Scene(); cam = new T.PerspectiveCamera(27, 1, .1, 20);
@@ -297,11 +299,13 @@ export function makePhotographer(size = 440) {
     const key = paperId + items.map(x => x.id).join();
     if (key !== last) {
       last = key; if (mesh.geometry !== GEO.rose) mesh.geometry.dispose(); const geo = mesh.geometry = bouquetGeo(items, paperId); geo.computeBoundingBox();
-      const { min, max } = geo.boundingBox, y = (min.y + max.y) / 2, half = Math.max(max.y - min.y, max.x - min.x) / 2, d = half * 1.02 / Math.tan(27 * Math.PI / 360) + max.z * .6;
-      cam.position.set(0, y + d * .2, d); cam.lookAt(0, y, 0); renderer.render(scene, cam);
+      const { min, max } = geo.boundingBox, y = (min.y + max.y) / 2, half = Math.max(max.y - min.y, max.x - min.x, max.z - min.z) / 2, d = half * 1.02 / Math.tan(27 * Math.PI / 360) + max.z * .6;
+      cam.position.set(0, y + d * .2, d); cam.lookAt(0, y, 0); mesh.rotation.y = 0; draw();
     }
     // A new canvas each time: Safari shows one blank when it's put on the page a second time. Emptying the old one frees its memory.
-    if (photo) photo.width = 0; photo = document.createElement('canvas'); photo.width = photo.height = size; photo.getContext('2d').drawImage(renderer.domElement, 0, 0);
+    if (photo) photo.width = 0; photo = document.createElement('canvas'); photo.width = photo.height = size; copy();
     return photo;
   };
+  shoot.turn = by => { if (photo) { mesh.rotation.y += by; draw(); copy(); } }; // spins the bouquet in the picture on screen
+  return shoot;
 }

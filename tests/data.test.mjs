@@ -55,3 +55,12 @@ test('old or broken saves load', () => {
   const S = D.loadGame({ v: 1, money: 77, hand: [it('rose', 'u'), it('rose')], garden: [{ id: 'nope', spot: 1 }], time: Date.now() });
   assert.equal(S.money, 77); assert.equal(S.hand.length, 1); assert.equal(S.up.growth, 0);
 });
+
+test('made bouquets are remembered, newest first, and old saves still load', () => {
+  const S = D.newGame();
+  for (let i = 0; i < D.MADE_MAX + 3; i++) { S.bouquet = { items: [it('rose'), it('tulip'), it(i ? 'lily' : 'iris')], paper: i % 2 ? 'mint' : 'kraft' }; D.remember(S); }
+  assert.equal(S.made.length, D.MADE_MAX); assert.equal(S.made[0].items, S.bouquet.items);
+  const old = D.loadGame({ v: 1, bouquet: { items: [it('rose'), it('rose'), it('rose')], paper: 'pink' }, time: Date.now() });
+  assert.equal(old.made.length, 1); assert.equal(old.made[0].paper, 'pink');
+  assert.deepEqual(D.loadGame({ v: 1, money: 5, time: Date.now() }).made, []);
+});

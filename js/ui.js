@@ -21,7 +21,7 @@ const PANEL_W = 754, PANEL_H = 386; // the size the menus are drawn at. fit() sc
 export function makeUI(g) {
   g.src = Object.fromEntries(Object.entries(g.icons).map(([k, c]) => [k, c.toDataURL()]));
   g.paper = Object.fromEntries(Object.entries(g.papers).map(([k, c]) => [k, c.toDataURL()]));
-  const sheet = $('sheet'), panel = $('panel'), body = $('sheet-body'); let open = null, arg = null, timer = 0, bannerTimer = 0, last = {}, sure = false, tab = 0, shot = null;
+  const sheet = $('sheet'), panel = $('panel'), body = $('sheet-body'); let open = null, arg = null, timer = 0, bannerTimer = 0, last = {}, sure = false, tab = 0, seen = 0, shot = null;
   const picture = (items, paper) => { shot = [items, paper]; return '<div class="shot"></div>'; };
   const flowers = l => `<div class="few">${l.map(x => `<span>${icon(g, x.id)}<b>${money(x.src === 'u' ? D.shopPrice(x.id) : D.singlePrice(x))}</b></span>`).join('')}</div>`;
 
@@ -64,7 +64,7 @@ export function makeUI(g) {
     },
     book() {
       const S = g.S;
-      return ['Flower book', `<div class="album"><div class="tabs">${D.RARITY.map((r, i) => { const l = D.FLOWERS.filter(f => f.rarity === i); return `<button data-a="tab:${i}" style="--c:${r.color}" aria-pressed="${i === tab}">${r.name} ${l.filter(f => S.book[f.id]).length}/${l.length}</button>`; }).join('')}</div>
+      return ['Flower book', `<div class="album"><div class="tabs">${D.RARITY.map((r, i) => { const l = D.FLOWERS.filter(f => f.rarity === i); return `<button data-a="tab:${i}" style="--c:${r.color}" aria-pressed="${i === tab}">${r.name} ${l.filter(f => S.book[f.id]).length}/${l.length}</button>`; }).join('')}<button data-a="look:0">Bouquets ${S.made.length}</button></div>
         <div class="book">${D.FLOWERS.filter(f => f.rarity === tab).map(f => { const k = S.book[f.id]; return `<div class="${k ? '' : 'new'}">${icon(g, f.id)}<b>${f.name}</b><span>Sells ${money(f.value)}${k ? `, picked ${k}` : ''}</span><span>Shop floor ${f.floor}, ${money(D.shopPrice(f.id))}</span></div>`; }).join('')}</div></div>`];
     },
     full() {
@@ -72,11 +72,20 @@ export function makeUI(g) {
         <li class="box">${SVG('<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8m-4-4h8"/>')}<b>Add to Home Screen</b><span>Scroll down to find it, then tap Add</span></li>
         <li class="box">${SVG('<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>')}<b>Open Bouquet Shop</b><span>From your Home Screen. It starts a new game there</span></li></ol>`];
     },
+    look() {
+      const S = g.S, list = S.made, m = list[seen] || list[0];
+      if (!m) return ['Your bouquets', '<p class="none">You haven’t made a bouquet yet. Bring 3 or more flowers to the workbench and wrap them.</p>'];
+      const b = D.bouquet(m.items), held = S.bouquet && m === list[0], ids = [...new Set(m.items.map(x => x.id))].sort((a, z) => D.BY_ID[z].value - D.BY_ID[a].value);
+      return ['Your bouquets', `<div class="bench look"><div class="side"><div class="spin">${picture(m.items, m.paper)}</div><p>Drag to turn it around</p></div><div class="lines">
+        <div class="about"><h3>${b.name} bouquet</h3><b>${held ? `You’re holding it. Worth ${money(b.price)}` : m.sold ? `Sold for ${money(m.sold)}` : `Worth ${money(b.price)}`}</b><p>${count(b.n, 'flower')}, ${count(b.types, 'kind')}, ${D.PAPERS.find(p => p.id === m.paper)?.name.toLowerCase() || 'kraft'} paper</p></div>
+        <ul class="inside">${ids.map(id => `<li>${icon(g, id)}<span>${m.items.filter(x => x.id === id).length} × ${D.BY_ID[id].name}</span></li>`).join('')}</ul>
+        ${list.length > 1 ? `<div class="made">${list.map((x, i) => `<button class="paper${x === m ? ' on' : ''}" data-a="look:${i}" aria-pressed="${x === m}" aria-label="${D.bouquet(x.items).name} bouquet ${i + 1} of ${list.length}"><img src="${g.paper[x.paper] || g.paper.kraft}" alt=""><b>${D.bouquet(x.items).name}</b></button>`).join('')}</div>` : ''}</div></div>`];
+    },
     settings() {
       const s = g.S.set, opts = (k, name, list, cls = '') => `<section class="box opt${cls}"><h3>${name}</h3><div class="acts">${list.map(([v, t]) => { const on = String(+s[k] || s[k]) === String(v); return `<button data-a="set:${k}:${v}" class="${on ? 'on' : ''}" aria-pressed="${on}">${t}</button>`; }).join('')}</div></section>`;
       const yes = [['1', 'On'], ['false', 'Off']];
       return ['Settings', `<div class="ups">${opts('sound', 'Sounds', yes, canOffer() ? '' : ' wide')}${canOffer() ? `<section class="box opt"><h3>Full screen</h3><div class="acts">${btn('full', isFull() ? 'Leave full screen' : 'Go full screen')}</div></section>` : ''}${opts('look', 'Look speed', [[.6, 'Slow'], [1, 'Normal'], [1.5, 'Fast']])}${opts('quality', 'Graphics', [['auto', 'Auto'], ['high', 'High'], ['low', 'Low']])}
-        <section class="box wide"><p>${g.touch ? 'Drag on the left side to walk and on the right side to look. Tap a flower or the big button to pick it.' : 'W A S D to walk, mouse to look, click or E to pick, Space to jump, B for the flower book, Esc to free the mouse.'}</p>${btn('reset', sure ? 'Tap again to erase everything' : 'Start over', 'danger')}</section></div>`];
+        <section class="box wide"><p>${g.touch ? 'Drag on the left side to walk and on the right side to look. Tap a flower or the big button to pick it.' : 'W A S D to walk, mouse to look, click or E to pick, Space to jump, B for the flower book, I to look at your bouquet, Esc to free the mouse.'}</p>${btn('reset', sure ? 'Tap again to erase everything' : 'Start over', 'danger')}</section></div>`];
     }
   };
 
@@ -114,11 +123,12 @@ export function makeUI(g) {
     isOpen: () => !!open, goFull,
     open(p, a = null) { open = p; arg = a; sure = false; sheet.hidden = false; fit(); $('toast').className = ''; $('banner').className = ''; body.scrollTop = 0; render(); if (document.pointerLockElement) document.exitPointerLock(); $('sheet-x').focus({ preventScroll: true }); },
     close() { open = null; sheet.hidden = true; document.activeElement?.blur?.(); },
+    look(i) { seen = +i; if (open === 'look') render(); else api.open('look'); },
     refresh() { if (open) render(); },
     hud() {
       const S = g.S; $('money').textContent = money(S.money);
       $('hand').innerHTML = Array.from({ length: D.HAND_MAX }, (_, i) => S.hand[i] ? chip(g, S.hand[i], 'putBack:' + i, S.hand[i].src === 'u' ? 'Put back' : 'Holding') : '<span class="chip empty"></span>').join('');
-      const w = $('holding'); w.hidden = !S.bouquet; if (S.bouquet) w.textContent = `${D.bouquet(S.bouquet.items).name} bouquet ${money(D.bouquet(S.bouquet.items).price)}`;
+      const w = $('holding'); w.hidden = !S.bouquet; if (S.bouquet) { const b = D.bouquet(S.bouquet.items); w.innerHTML = `<i>${b.name}</i><img src="${g.paper[S.bouquet.paper] || g.paper.kraft}" alt=""><b class="tag">${b.price < 10000 ? money(b.price) : '$' + Math.floor(b.price / 1000) + 'k'}</b>`; w.setAttribute('aria-label', `Look at your ${b.name} bouquet`); }
     },
     goal(t) { if (last.goal !== t) { last.goal = t; $('goal').innerHTML = t.replace(/\$[\d,]+/, '<b>$&</b>'); } },
     prompt(p) {
@@ -136,6 +146,7 @@ export function makeUI(g) {
     if (a === 'close') return api.close();
     if (a === 'open') return api.open(x);
     if (a === 'tab') { tab = +x; body.scrollTop = 0; return render(); }
+    if (a === 'look') return api.look(x);
     if (a === 'full') return goFull();
     if (a === 'act') return g.act();
     if (a === 'jump') return g.jump();
@@ -148,6 +159,11 @@ export function makeUI(g) {
   let skip = 0; document.addEventListener('click', e => { if (e.isTrusted && performance.now() < skip) { skip = 0; e.stopPropagation(); e.preventDefault(); } }, true);
   const press = now => e => { const b = e.target.closest('button'); if (!b || b.disabled || /^(jump|act)$/.test(b.id) !== now) return; if (e.cancelable) e.preventDefault(); else skip = performance.now() + 500; const t = e.changedTouches[0]; if (now || b.contains(document.elementFromPoint(t.clientX, t.clientY))) b.click(); };
   $('hud').addEventListener('touchstart', press(true), { passive: false }); $('hud').addEventListener('touchend', press(false), { passive: false });
+  // Turning a bouquet around by dragging it.
+  let dragX = null;
+  body.addEventListener('pointerdown', e => { if (e.target.closest('.spin')) dragX = e.clientX; });
+  addEventListener('pointermove', e => { if (dragX !== null) { g.photo.turn((e.clientX - dragX) * .012); dragX = e.clientX; } });
+  for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { dragX = null; });
   sheet.addEventListener('pointerdown', e => { if (e.target === sheet) api.close(); });
   return api;
 }
