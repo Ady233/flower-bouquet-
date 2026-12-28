@@ -14,6 +14,7 @@ const UP_ICON = {
   growth: SVG('<path d="M12 21v-9M12 14c-5 0-7-3-7-7 5 0 7 3 7 7zM12 11c0-4 2-7 7-7 0 5-3 7-7 7z"/>'),
   plots: SVG('<path d="M4 21V9l2-3 2 3v12M16 21V9l2-3 2 3v12M10 21V9l2-3 2 3v12M2 13h20M2 18h20"/>'),
   luck: SVG('<path d="M6 10h9v10H6zM15 13l6-5M6 12c-4 0-4 6 0 6M8 10c0-4 5-4 5 0"/>'),
+  floor: SVG('<path d="M3 21h5v-5h5v-5h5V6h3"/><path d="M4 9l5-5M9 4H5M9 4v4"/>'),
   shoes: SVG('<path d="M3 17V8l5 1 4 4 7 1c2 0 2 2 2 4H3zM3 21h18"/>')
 };
 const PANEL_W = 754, PANEL_H = 386; // the size the menus are drawn at. fit() scales them to the screen.
@@ -49,12 +50,13 @@ export function makeUI(g) {
     },
     upgrades() {
       const S = g.S;
-      return ['Upgrades', `<div class="ups">${Object.entries(D.UPGRADES).map(([k, u]) => {
+      const next = S.floors + 1, open = next <= D.FLOORS, cost = D.FLOOR_COST[next], pay = c => S.money < c ? `<div class="short"><b>${money(c)}</b><span>${money(c - S.money)} short</span></div>` : '';
+      return ['Upgrades', `<div class="ups list"><section class="box up floor"><span class="pic">${UP_ICON.floor}</span><div><h3>${open ? `Open floor ${next}: ${D.FLOOR_NAMES[next]}` : 'All floors are open'}</h3><div class="pips" role="img" aria-label="${S.floors} of ${D.FLOORS} floors">${Array.from({ length: D.FLOORS }, (_, i) => `<i${i < S.floors ? ' class="on"' : ''}></i>`).join('')}</div></div>${open ? pay(cost) || btn('unlock:' + next, money(cost), 'main') : '<b class="full">Full level</b>'}</section>${Object.entries(D.UPGRADES).map(([k, u]) => {
         const l = S.up[k], c = u.costs[l], n = u.costs.length;
-        return `<section class="box up"><span class="pic">${UP_ICON[k]}</span><div><h3>${u.name}</h3><p>${u.text}</p></div><div class="pay"><div class="pips" role="img" aria-label="Level ${l} of ${n}">${u.costs.map((_, i) => `<i${i < l ? ' class="on"' : ''}></i>`).join('')}</div>${c === undefined ? '<b class="full">Full level</b>' : S.money < c ? `<div class="short"><b>${money(c)}</b><span>${money(c - S.money)} short</span></div>` : btn('upgrade:' + k, money(c), 'main')}</div></section>`;
+        return `<section class="box up"><span class="pic">${UP_ICON[k]}</span><div><h3>${u.name}</h3><p>${u.text}</p><div class="pips" role="img" aria-label="Level ${l} of ${n}">${u.costs.map((_, i) => `<i${i < l ? ' class="on"' : ''}></i>`).join('')}</div></div>${c === undefined ? '<b class="full">Full level</b>' : pay(c) || btn('upgrade:' + k, money(c), 'main')}</section>`;
       }).join('')}</div>`];
     },
-    lift() { return ['Lift', `<div class="lift">${[1, 2, 3].map(f => btn('lift:' + f, `<b>Floor ${f}</b><span>${['', 'Everyday flowers, cashier', 'Garden favourites', 'Rare flowers'][f]}</span>${f > g.S.floors ? '<span>Locked. Unlock it at the stairs</span>' : ''}`, f > g.S.floors ? '' : 'main', f > g.S.floors)).join('')}</div>`]; },
+    lift() { return ['Lift', `<div class="lift">${Array.from({ length: D.FLOORS }, (_, i) => i + 1).map(f => btn('lift:' + f, `<b>Floor ${f}</b><span>${f > g.S.floors ? `Locked. Costs ${money(D.FLOOR_COST[f])}` : D.FLOOR_NAMES[f]}</span>`, f > g.S.floors ? '' : 'main', f > g.S.floors)).join('')}</div>`]; },
     order(i) {
       const c = g.customers[i], S = g.S; if (!c) return ['Customer', '<p>They have left.</p>'];
       const miss = S.bouquet ? D.orderMissing(c.order, S.bouquet.items) : c.order, ready = S.bouquet && !miss.length;
@@ -65,7 +67,7 @@ export function makeUI(g) {
     book() {
       const S = g.S;
       return ['Flower book', `<div class="album"><div class="tabs">${D.RARITY.map((r, i) => { const l = D.FLOWERS.filter(f => f.rarity === i); return `<button data-a="tab:${i}" style="--c:${r.color}" aria-pressed="${i === tab}">${r.name} ${l.filter(f => S.book[f.id]).length}/${l.length}</button>`; }).join('')}<button data-a="look:0">Bouquets ${S.made.length}</button></div>
-        <div class="book">${D.FLOWERS.filter(f => f.rarity === tab).map(f => { const k = S.book[f.id]; return `<div class="${k ? '' : 'new'}">${icon(g, f.id)}<b>${f.name}</b><span>Sells ${money(f.value)}${k ? `, picked ${k}` : ''}</span><span>Shop floor ${f.floor}, ${money(D.shopPrice(f.id))}</span></div>`; }).join('')}</div></div>`];
+        <div class="book">${D.FLOWERS.filter(f => f.rarity === tab).map(f => { const k = S.book[f.id]; return `<div class="${k ? '' : 'new'}">${icon(g, f.id)}<b>${f.name}</b><span>Sells ${money(f.value)}${k ? `, picked ${k}` : ''}</span><span>${D.growsYet(f, S) ? `Shop floor ${f.floor}, ${money(D.shopPrice(f.id))}` : `Open floor ${f.floor} first`}</span></div>`; }).join('')}</div></div>`];
     },
     full() {
       return ['Full screen', `<ol class="steps"><li class="box">${SVG('<path d="M12 15V3m-4 4 4-4 4 4M8 11H5v10h14V11h-3"/>')}<b>Tap Share</b><span>In Safari. If you don’t see it, tap ••• first</span></li>

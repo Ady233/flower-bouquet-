@@ -39,7 +39,7 @@ async function start(handed) {
   camera.layers.enable(2); scene.add(camera);
 
   scene.add(new T.HemisphereLight('#ffffff', '#f1dfe2', 2.6));
-  const sun = new T.DirectionalLight('#fff0d6', 1.9); sun.position.set(20, 34, 26); sun.target.position.set(0, 0, -14); scene.add(sun, sun.target);
+  const sun = new T.DirectionalLight('#fff0d6', 1.9); sun.position.set(20, 52, 20); sun.target.position.set(0, 0, -14); scene.add(sun, sun.target);
   sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 38, bottom: -38, near: 1, far: 130 });
   sun.shadow.bias = -.0006; sun.shadow.normalBias = .04;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
@@ -170,8 +170,8 @@ async function start(handed) {
   const arrow = new T.Mesh(new T.ConeGeometry(.22, .5, 4).rotateX(Math.PI), new T.MeshBasicMaterial({ color: '#ffb400', depthTest: false, transparent: true, fog: false })); arrow.renderOrder = 9; scene.add(arrow);
   function goal() {
     const t = TUT[S.tut]; if (t) return typeof t.text === 'function' ? t.text() : t.text;
-    if (S.floors < 3) { const c = D.FLOOR_COST[S.floors + 1]; return S.money >= c ? `You can unlock floor ${S.floors + 1}! Go to the stairs` : `Save ${money(c)} to unlock floor ${S.floors + 1}`; }
-    const n = Object.keys(S.book).length; return n < 30 ? `Fill your flower book (${n}/30)` : 'Your flower book is full. Make the best bouquet you can!';
+    if (S.floors < D.FLOORS) { const c = D.FLOOR_COST[S.floors + 1]; return S.money >= c ? `You can unlock floor ${S.floors + 1}! Go to the stairs or Upgrades` : `Save ${money(c)} to unlock floor ${S.floors + 1}`; }
+    const n = Object.keys(S.book).length; return n < D.FLOWERS.length ? `Fill your flower book (${n}/${D.FLOWERS.length})` : 'Your flower book is full. Make the best bouquet you can!';
   }
 
   // ---------- what you can do ----------
@@ -212,7 +212,7 @@ async function start(handed) {
     },
     unwrap() { if (!S.bouquet) return; if (S.bench.length) return no('Clear the workbench first'); S.bench = S.bouquet.items; S.bouquet = null; S.made.shift(); play('place'); changed(); },
     upgrade(k) { const c = D.UPGRADES[k].costs[S.up[k]]; if (c === undefined || !spend(c)) return; S.up[k]++; play('up'); changed(); },
-    unlock(f) { f = +f; if (f !== S.floors + 1 || !spend(D.FLOOR_COST[f])) return; S.floors = f; gates(); play('up'); ui.close(); ui.banner(`Floor ${f} is open!`); changed(); },
+    unlock(f) { f = +f; if (f !== S.floors + 1 || !spend(D.FLOOR_COST[f])) return; S.floors = f; gates(); play('up'); ui.close(); ui.banner(`Floor ${f} is open!`, f > 3 ? 'Its flowers now grow in your backyard too' : D.FLOOR_NAMES[f]); changed(); },
     lift(f) { f = +f; if (f > S.floors) return no(`Unlock floor ${f} at the stairs first`); ui.close(); ui.fade(() => { P.y = P.eye = (f - 1) * FH; P.x = 10; P.z = -8.4; P.yaw = Math.PI; P.pitch = -.1; }); },
     deliver(i) {
       const c = customers[i]; if (!c || c.state !== 'wait' || !S.bouquet) return; if (D.orderMissing(c.order, S.bouquet.items).length) return no('Some flowers are missing');
@@ -222,7 +222,7 @@ async function start(handed) {
     set(k, v) { S.set[k] = v; if (k === 'quality') applyQuality(); audio.sound = S.set.sound; save(); ui.refresh(); },
     reset() { wiped = true; try { localStorage.removeItem(KEY); } catch { /* nothing saved */ } S = D.newGame(); hot?.snapshot?.(() => S); location.reload(); }
   };
-  const gates = () => { for (const f of [2, 3]) { const g = world.gates[f], locked = S.floors < f; g.group.visible = locked; g.col.on = locked; } };
+  const gates = () => { for (let f = 2; f <= D.FLOORS; f++) { const g = world.gates[f], locked = S.floors < f; g.group.visible = locked; g.col.on = locked; } };
 
   // ---------- aiming ----------
   const P = { x: 0, y: 0, z: 31.5, eye: 0, vy: 0, yaw: 0, pitch: .12, air: false };
@@ -230,13 +230,13 @@ async function start(handed) {
     { at: PLACES.bench, r: 2.9, label: 'Workbench', act: () => ui.open('bench') },
     { at: PLACES.cashier, r: 3, label: 'Cashier', act: () => ui.open('cashier') },
     { at: PLACES.board, r: 2.6, label: 'Upgrades', act: () => ui.open('upgrades') },
-    ...[0, 1, 2].map(f => ({ at: [10, f * FH + 1.5, -9.4], r: 2.6, label: 'Lift', act: () => ui.open('lift') })),
-    { at: PLACES.gate2, r: 2.8, label: 'Unlock', when: () => S.floors < 2, act: () => A.unlock(2) },
-    { at: PLACES.gate3, r: 2.8, label: 'Unlock', when: () => S.floors === 2, act: () => A.unlock(3) },
+    ...Array.from({ length: D.FLOORS }, (_, f) => ({ at: [10, f * FH + 1.5, -9.4], r: 2.6, label: 'Lift', act: () => ui.open('lift') })),
+    ...Object.entries(PLACES.gates).map(([f, at]) => ({ at, r: 2.8, label: 'Unlock', when: () => S.floors === f - 1, act: () => A.unlock(f) })),
     ...[0, 1].map(i => ({ at: [waitSpot[i][0], 1.4, waitSpot[i][2]], r: 3, label: 'Talk', when: () => customers[i]?.state === 'wait', act: () => ui.open('order', i) }))
   ];
   const life = makeLife(scene, P, () => S, play);
-  const DOG = { at: [0, .6, 0], r: 2.4, label: 'Pet', act: () => { const f = life.pet(); if (f) ui.toast(`Good dog! It’s running to a ${D.BY_ID[f.id].name}`); } };
+  const CAT = { at: [0, .45, 0], r: 2.6, label: 'Pet', title: 'Ady', sub: 'Your ragdoll cat', act: () => { life.petCat(); if (!S.metAdy) { S.metAdy = true; ui.toast('Ady loves you! Ragdoll cats flop over when you pet them'); } } };
+  const DOG = { at: [0, .6, 0], r: 2.4, label: 'Pet', title: 'Shop dog', sub: 'Pet to find your rarest flower', act: () => { const f = life.pet(); if (f) ui.toast(`Good dog! It’s running to a ${D.BY_ID[f.id].name}`); } };
   function aim(x, y, z, reach, cone) {
     const dx = x - P.x, dy = y - (P.eye + 1.65), dz = z - P.z, flatD = Math.hypot(dx, dz);
     if (flatD > reach || Math.abs(dy) > 2.4) return 9;
@@ -248,7 +248,7 @@ async function start(handed) {
     let best = null, score = 9; const inside = inShop(P.x, P.z);
     const take = (s, t) => { if (s < score) { score = s; best = t; } };
     for (const f of FIXED) if (inside && (!f.when || f.when())) take(aim(...f.at, f.r, .55), f);
-    if (inside) { for (const s of STANDS) if (Math.abs(s.y - P.y) < 2 && Math.hypot(s.x - P.x, s.z - P.z) < 4) s.slots.forEach((k, i) => { if (!k.wait) take(aim(k.x, k.y + .6, k.z, 2.5, .42), { s, i }); }); }
+    if (inside) { for (const s of STANDS) if (Math.abs(s.y - P.y) < 2 && Math.hypot(s.x - P.x, s.z - P.z) < 4) s.slots.forEach((k, i) => { if (!k.wait) take(aim(k.x, k.y + .6, k.z, 2.5, .42), { s, i }); }); if (P.y < 2) { const c = life.cat.g.position; CAT.at[0] = c.x; CAT.at[2] = c.z; take(aim(...CAT.at, CAT.r, .32) + .05, CAT); } }
     else { const d = life.dog.g.position; DOG.at[0] = d.x; DOG.at[2] = d.z; if (!life.finding) take(aim(...DOG.at, DOG.r, .3) + .12, DOG); }
     if (!inside) for (const g of S.garden) { const k = SPOTS[g.spot]; take(aim(k.x, .85, k.z, 3, .55), { g }); }
     return best;
@@ -265,7 +265,7 @@ async function start(handed) {
   }
   function prompt() {
     const t = target; if (!t) return null;
-    if (t.act) return { label: t.label, title: t.label === 'Unlock' ? `Unlock floor ${S.floors + 1}` : t.label === 'Talk' ? 'Customer order' : t.label === 'Pet' ? 'Shop dog' : '', sub: t.label === 'Pet' ? 'Pet to find your rarest flower' : '', price: t.label === 'Unlock' ? money(D.FLOOR_COST[S.floors + 1]) : '' };
+    if (t.act) return { label: t.label, title: t.label === 'Unlock' ? `Unlock floor ${S.floors + 1}` : t.label === 'Talk' ? 'Customer order' : t.title || '', sub: t.sub || '', price: t.label === 'Unlock' ? money(D.FLOOR_COST[S.floors + 1]) : '' };
     const f = D.BY_ID[t.s ? t.s.id : t.g.id];
     return { label: 'Pick', id: f.id, title: f.name, price: t.s ? `Buy ${money(D.shopPrice(f.id))}` : `Sells ${money(f.value)}`, rarity: f.rarity };
   }
@@ -384,7 +384,7 @@ async function start(handed) {
     camera.position.set(P.x, P.eye + 1.65 + Math.sin(walk * 2.6) * .025, P.z); camera.rotation.set(P.pitch, P.yaw, 0);
     pump = Math.max(0, pump - dt * 4);
     for (const [g, s] of [[right, 1], [left, -1]]) { const h = g.userData.home; g.position.set(h[0] + Math.sin(walk * 1.3) * .008, h[1] + Math.sin(walk * 2.6 + s) * .008 + (s > 0 ? Math.sin(pump * Math.PI) * .07 : 0), h[2]); }
-    const seeYard = P.z < 9.9; for (const set of [yardNear, yardFar]) for (const id in set) set[id].visible = seeYard && set[id].count > 0; rings.visible = seeYard && rings.count > 0; world.yard.visible = P.z < 11;
+    const seeYard = P.z < 9.9; for (const set of [yardNear, yardFar]) for (const id in set) set[id].visible = seeYard && set[id].count > 0; rings.visible = seeYard && rings.count > 0; world.yard.visible = P.z < 11; for (const f in world.middles) world.middles[f].visible = Math.abs(P.eye - (f - 1) * FH) < 3.4;
     if (P.z < -9 && Math.hypot(P.x - drawnX, P.z - drawnZ) > 1.2) gardenDirty = true;
     const hidden = Math.abs(P.eye) > 2 || Math.hypot(P.x + 11.8, P.z + 7) > 6 || !inShop(P.x, P.z);
     world.mirror.visible = !hidden && level >= 2; world.dull.visible = !world.mirror.visible;
