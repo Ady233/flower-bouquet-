@@ -67,7 +67,9 @@ kbd { font: inherit; font-weight: 700; background: var(--ink); color: #fff; bord
 .row, .acts { display: flex; flex-wrap: wrap; gap: 8px; } .acts .main { flex: 1 1 180px; } .opts .main { flex: none; }
 .stars { color: #d98200; letter-spacing: 1px; } .stars i { font-style: normal; color: #4a214033; }
 .sums { display: grid; grid-template-columns: 1fr auto; margin: 0; font-variant-numeric: tabular-nums; } .sums dd { margin: 0; text-align: right; } .sums b { font-size: 20px; }
-.paper { width: 48px; height: 48px; padding: 0; background: linear-gradient(var(--p) 62%, var(--r) 62% 76%, var(--p) 76%); } .paper.on { outline: 4px solid var(--ink); outline-offset: 1px; }
+.papers { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 8px; } .paper { padding: 0; aspect-ratio: 1; background: #c4dfee; overflow: hidden; } .paper img { width: 100%; display: block; pointer-events: none; } .paper.on { outline: 4px solid var(--ink); outline-offset: 1px; }
+.sizes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; text-align: center; } .sizes li { background: #fff; border-radius: 10px; padding: 5px 1px; display: grid; font-size: 13px; line-height: 1.25; } .sizes b { font-size: clamp(14px, 4vw, 17px); } .sizes .got { background: #cfe8d8; } .sizes .on { background: var(--leaf); color: #fff; }
+.stay { position: sticky; bottom: -14px; background: var(--paper); margin: 0 -14px -14px; padding: 10px 14px 14px; display: grid; gap: 8px; }
 .pips { display: flex; gap: 4px; margin-top: 6px; } .pips i { width: 22px; height: 8px; border-radius: 4px; background: #4a214026; } .pips .on { background: var(--leaf); }
 .lift { display: grid; gap: 10px; } .lift button { min-height: 64px; font-size: 20px; } .lift small { display: block; }
 .want { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 18px; } .want li { display: flex; align-items: center; gap: 10px; } .want img, .dot { width: 46px; height: 46px; flex: none; } .dot { border-radius: 50%; border: 3px solid var(--ink); transform: scale(.75); }

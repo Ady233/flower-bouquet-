@@ -1,12 +1,13 @@
 import * as T from '../vendor/three.js';
 import * as D from './data.js';
-import { GEO, flowerMat, windTime, bouquetGeo, makeIcons } from './flowers3d.js';
+import { GEO, GEO_FAR, flowerMat, windTime, bouquetGeo, makeIcons } from './flowers3d.js';
 import { Mesher } from './mesher.js';
-import { buildWorld, colliders, groundAt, inShop, canvasTex, STANDS, SPOTS, BEDS, PLACES, FH } from './world.js';
+import { buildWorld, colliders, circles, groundAt, inShop, canvasTex, STANDS, PLACES, FH } from './world.js';
 import { person, randomPerson } from './people.js';
 import { audio, unlock as unlockAudio, pauseAudio, play, musicTick } from './audio.js';
 import { makeUI, money } from './ui.js';
 
+const { SPOTS } = D;
 const KEY = 'bouquet-shop-save-v1';
 const hot = window.claude?.hot;
 
@@ -27,9 +28,9 @@ async function start(handed) {
   const canvas = document.getElementById('view');
   const touch = matchMedia('(pointer: coarse)').matches;
   let renderer;
-  try { renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' }); }
+  try { renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' }); }
   catch { document.getElementById('load').textContent = 'This browser can’t show 3D graphics. Try Chrome or Safari.'; return; }
-  const icons = makeIcons(renderer);
+  const { flowers: icons, papers } = makeIcons();
   const scene = new T.Scene(); scene.background = new T.Color('#a9dcf7'); scene.fog = new T.Fog('#c4e6f5', 45, 110);
   const camera = new T.PerspectiveCamera(72, 1, .06, 150); camera.rotation.order = 'YXZ';
   const world = buildWorld(scene);
@@ -37,55 +38,55 @@ async function start(handed) {
   camera.layers.enable(2); scene.add(camera);
 
   scene.add(new T.HemisphereLight('#ffffff', '#f1dfe2', 2.6));
-  const sun = new T.DirectionalLight('#fff0d6', 1.9); sun.position.set(20, 34, 26); sun.target.position.set(0, 0, -8); scene.add(sun, sun.target);
-  sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, near: 1, far: 110 });
+  const sun = new T.DirectionalLight('#fff0d6', 1.9); sun.position.set(20, 34, 26); sun.target.position.set(0, 0, -14); scene.add(sun, sun.target);
+  sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 38, bottom: -38, near: 1, far: 130 });
   sun.shadow.bias = -.0006; sun.shadow.normalBias = .04;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
 
+  // Each graphics level has a pixel budget, so a big monitor costs no more than a small one.
   let level = 3;
-  function setLevel(n) {
-    level = n; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, [.75, 1, 1.5, 2][n]));
-    sun.castShadow = n >= 2; renderer.shadowMap.needsUpdate = true; resize();
-  }
+  function setLevel(n) { level = n; if (sun.castShadow !== n >= 2) { sun.castShadow = n >= 2; renderer.shadowMap.needsUpdate = true; } resize(); }
   function resize() {
-    const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false);
+    const w = innerWidth, h = innerHeight, budget = [450e3, 900e3, 1400e3, 2100e3, 4000e3][level];
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2, Math.sqrt(budget / Math.max(1, w * h)))); renderer.setSize(w, h, false);
     camera.aspect = w / h; camera.fov = w < h ? 82 : 68; camera.updateProjectionMatrix(); placeHands();
   }
-  const applyQuality = () => setLevel({ auto: touch ? 2 : 3, high: 3, low: 0 }[S.set.quality]);
+  const applyQuality = () => setLevel({ auto: 3, high: 4, low: 0 }[S.set.quality]);
 
   // ---------- flowers you can see ----------
   const mtx = new T.Matrix4(), q0 = new T.Quaternion(), e0 = new T.Euler(), v0 = new T.Vector3(), s0 = new T.Vector3();
   const setInst = (m, i, x, y, z, ry, s) => m.setMatrixAt(i, mtx.compose(v0.set(x, y, z), q0.setFromEuler(e0.set(0, ry, 0)), s0.set(s, s, s)));
   for (const s of STANDS) {
-    s.mesh = new T.InstancedMesh(GEO[s.id], flowerMat, 8); s.mesh.receiveShadow = false; scene.add(s.mesh); s.grow = s.slots.map(() => 1); s.dirty = true;
+    s.mesh = new T.InstancedMesh(GEO_FAR[s.id], flowerMat, 8); scene.add(s.mesh); s.grow = s.slots.map(() => 1); s.dirty = true;
   }
-  const gardenMesh = {};
-  for (const f of D.FLOWERS) { const m = gardenMesh[f.id] = new T.InstancedMesh(GEO[f.id], flowerMat, SPOTS.length); m.frustumCulled = false; m.count = 0; scene.add(m); }
-  const rings = new T.InstancedMesh(new T.RingGeometry(.26, .36, 20).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ transparent: true, opacity: .85 }), SPOTS.length);
+  // Backyard flowers: detailed ones near you, light ones further away.
+  const yardNear = {}, yardFar = {};
+  for (const f of D.FLOWERS) for (const [set, geo] of [[yardNear, GEO], [yardFar, GEO_FAR]]) { const m = set[f.id] = new T.InstancedMesh(geo[f.id], flowerMat, SPOTS.length); m.frustumCulled = false; m.count = 0; m.visible = false; scene.add(m); }
+  const rings = new T.InstancedMesh(new T.RingGeometry(.3, .38, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ transparent: true, opacity: .8 }), SPOTS.length);
   rings.frustumCulled = false; rings.count = 0; scene.add(rings);
-  const beam = new T.Mesh(new T.CylinderGeometry(.35, .5, 14, 16, 1, true), new T.MeshBasicMaterial({ color: '#ffcf3a', transparent: true, opacity: .32, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending, fog: false }));
+  const beam = new T.Mesh(new T.CylinderGeometry(.35, .5, 20, 16, 1, true), new T.MeshBasicMaterial({ color: '#ffcf3a', transparent: true, opacity: .32, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending, fog: false }));
   scene.add(beam);
   const ringCol = D.RARITY.map(r => new T.Color(r.color));
-  let gardenDirty = true, target = null;
+  let gardenDirty = true, target = null, drawnX = 0, drawnZ = 0;
+  const upload = (a, n) => { a.clearUpdateRanges(); a.addUpdateRange(0, n); a.needsUpdate = true; };
 
   function drawGarden(now) {
-    const n = {}; let k = 0, daisy = null, moving = false;
+    let k = 0, daisy = null, moving = false; drawnX = P.x; drawnZ = P.z;
+    for (const set of [yardNear, yardFar]) for (const id in set) set[id].count = 0;
     for (const g of S.garden) {
-      const s = SPOTS[g.spot], age = g.born ? (now - g.born) / 900 : 1, m = gardenMesh[g.id];
+      const s = SPOTS[g.spot], age = g.born ? (now - g.born) / 900 : 1, m = (Math.hypot(s.x - P.x, s.z - P.z) < 8 ? yardNear : yardFar)[g.id];
       if (age < 1) moving = true;
       const grow = age < 1 ? Math.sin(Math.min(1, age) * 1.9) / Math.sin(1.9) : 1;
-      n[g.id] = n[g.id] || 0;
-      setInst(m, n[g.id]++, s.x, s.y, s.z, (g.spot * 2.1) % 1.2 - .6, Math.max(.01, grow) * (target?.g === g ? 1.9 : 1.6));
+      setInst(m, m.count++, s.x, 0, s.z, (g.spot * 2.1) % 6.28, Math.max(.01, grow) * (target?.g === g ? 1.95 : 1.65));
       const r = D.BY_ID[g.id].rarity;
-      if (r >= 1) { setInst(rings, k, s.x, s.y + .07, s.z, 0, 1); rings.setColorAt(k++, ringCol[r]); }
+      if (r >= 1) { setInst(rings, k, s.x, .06, s.z, 0, 1); rings.setColorAt(k++, ringCol[r]); }
       if (r === 4) daisy = s;
     }
-    for (const id in gardenMesh) { const m = gardenMesh[id]; m.count = n[id] || 0; m.visible = m.count > 0; if (m.count) m.instanceMatrix.needsUpdate = true; }
-    rings.count = k; rings.visible = k > 0; if (k) { rings.instanceMatrix.needsUpdate = true; rings.instanceColor.needsUpdate = true; }
-    beam.visible = !!daisy; if (daisy) beam.position.set(daisy.x, 7, daisy.z);
+    for (const set of [yardNear, yardFar]) for (const id in set) { const m = set[id]; if (m.count) upload(m.instanceMatrix, m.count * 16); }
+    rings.count = k; if (k) { upload(rings.instanceMatrix, k * 16); upload(rings.instanceColor, k * 3); }
+    beam.visible = !!daisy; if (daisy) beam.position.set(daisy.x, 10, daisy.z);
     gardenDirty = moving;
   }
-  function drawBeds() { const n = D.bedCount(S.up); world.beds.forEach((b, i) => { b.visible = i < n; }); }
 
   // ---------- people ----------
   const cashier = person({ shirt: '#ffffff', apron: '#e8638f', pants: '#4a2140', hairC: '#7a3b1d', long: true });
@@ -118,7 +119,7 @@ async function start(handed) {
       if (!c) return;
       const p = c.p.position, to = c.path[0];
       if (to) {
-        const dx = to[0] - p.x, dz = to[1] - p.z, d = Math.hypot(dx, dz), step = 2.3 * dt;
+        const dx = to[0] - p.x, dz = to[1] - p.z, d = Math.hypot(dx, dz), step = 3.2 * dt;
         if (d <= step) { p.x = to[0]; p.z = to[1]; c.path.shift(); if (!c.path.length) { if (c.state === 'out') { dropCustomer(c); customers[i] = null; return; } c.state = 'wait'; play('bell'); ui.toast('A customer is waiting with an order'); } }
         else { p.x += dx / d * step; p.z += dz / d * step; turn(c.p, Math.atan2(dx, dz), dt); }
       } else {
@@ -136,18 +137,18 @@ async function start(handed) {
   const mkArm = () => new T.Mesh(new Mesher().box(0, -.05, .06, .09, .09, .17, '#f3c39b').box(0, -.056, .3, .102, .102, .34, '#5ab4f0').build(), armMat);
   const right = new T.Group(), left = new T.Group(); right.add(mkArm()); left.add(mkArm());
   const rightHold = new T.Mesh(GEO.rose, flowerMat), leftHold = new T.Mesh(GEO.rose, flowerMat); right.add(rightHold); left.add(leftHold);
-  for (const h of [rightHold, leftHold]) { h.position.set(0, -.17, .06); h.rotation.x = -.12; }
+  rightHold.position.set(0, -.17, .06); leftHold.position.set(0, -.02, .06); rightHold.rotation.x = leftHold.rotation.x = -.12;
   for (const g of [right, left]) { g.traverse(o => { o.layers.set(2); o.frustumCulled = false; }); camera.add(g); }
   let pump = 0;
   function placeHands() {
-    const w = Math.min(1, camera.aspect); rightHold.scale.setScalar(w < 1 ? .58 : .72); leftHold.scale.setScalar(w < 1 ? .55 : .66); right.userData.home = [.12 + .2 * w, -.27, -.62]; left.userData.home = [-.12 - .2 * w, -.27, -.62];
+    const w = Math.min(1, camera.aspect); rightHold.scale.setScalar(w < 1 ? .58 : .72); leftHold.scale.setScalar((w < 1 ? .46 : .6) / Math.max(1, Math.sqrt(S.bouquet?.items.length || 1) / 3.1)); right.userData.home = [.12 + .2 * w, -.27, -.62]; left.userData.home = [-.12 - .2 * w, -.27, -.62];
   }
   const swap = (mesh, geo, own) => { if (mesh.userData.own) mesh.geometry.dispose(); mesh.userData.own = own; mesh.geometry = geo; };
   const bench = new T.Mesh(GEO.rose, flowerMat); bench.position.set(8.1, .95, -3.95); scene.add(bench);
   function refreshHeld() {
     const showing = [];
     if (rightHold.visible = S.hand.length > 0) swap(rightHold, bouquetGeo(S.hand, null, false), true);
-    if (left.visible = !!S.bouquet) swap(leftHold, bouquetGeo(S.bouquet.items, S.bouquet.paper), true);
+    if (left.visible = !!S.bouquet) { swap(leftHold, bouquetGeo(S.bouquet.items, S.bouquet.paper), true); placeHands(); }
     right.rotation.y = .12; left.rotation.y = -.12;
     if (bench.visible = S.bench.length > 0) swap(bench, bouquetGeo(S.bench, S.paper), true);
     if (S.bouquet) showing.push(leftHold); else if (S.hand.length) showing.push(rightHold);
@@ -155,10 +156,10 @@ async function start(handed) {
   }
 
   // ---------- tutorial ----------
-  const bestSpot = () => { const g = S.garden[0]; return g ? [SPOTS[g.spot].x, 1.2, SPOTS[g.spot].z] : null; };
+  const bestSpot = () => { let b = null, d = 1e9; for (const g of S.garden) { const s = SPOTS[g.spot], q = Math.hypot(s.x - P.x, s.z - P.z); if (q < d) { d = q; b = [s.x, .9, s.z]; } } return b; };
   const TUT = [
     { text: 'Walk into the shop', at: () => PLACES.door, done: () => inShop(P.x, P.z) },
-    { text: 'Go through the back door to your garden', at: () => PLACES.back, done: () => P.z < -11 },
+    { text: 'Go through the back door to your backyard', at: () => PLACES.back, done: () => P.z < -11 },
     { text: () => `Pick 3 flowers (${Math.min(3, S.hand.length)}/3)`, at: bestSpot, done: () => S.hand.length >= 3 || S.bench.length >= 3 || S.bouquet },
     { text: 'Take them to the workbench inside', at: () => PLACES.bench, done: () => S.bench.length >= 3 || S.bouquet },
     { text: 'Wrap your bouquet at the workbench', at: () => PLACES.bench, done: () => S.bouquet },
@@ -196,7 +197,7 @@ async function start(handed) {
     sellSingles() { const own = S.hand.filter(x => x.src !== 'u'); if (!own.length) return; S.hand = unpaid(); earn(own.reduce((s, x) => s + D.singlePrice(x), 0)); changed(); },
     toBench(i) {
       const x = S.hand[i]; if (!x) return; if (x.src === 'u') return no('Pay the cashier for that one first');
-      if (S.bench.length >= D.BENCH_MAX) return no(`A bouquet holds ${D.BENCH_MAX} flowers`);
+      if (S.bench.length >= D.BENCH_MAX) return no(`A bouquet holds up to ${D.BENCH_MAX} flowers`);
       S.bench.push(...S.hand.splice(i, 1)); play('place'); changed();
     },
     allToBench() { const ok = S.hand.filter(x => x.src !== 'u').slice(0, D.BENCH_MAX - S.bench.length); if (!ok.length) return no(unpaid().length ? 'Pay the cashier for these first' : 'Nothing to place'); S.hand = S.hand.filter(x => !ok.includes(x)); S.bench.push(...ok); play('place'); changed(); },
@@ -204,10 +205,10 @@ async function start(handed) {
     paper(id) { S.paper = id; play('place'); changed(); },
     wrap() {
       if (S.bouquet) return no('Sell the bouquet you’re holding first'); if (S.bench.length < D.WRAP_MIN) return no(`Use at least ${D.WRAP_MIN} flowers`);
-      S.bouquet = { items: S.bench, paper: S.paper }; S.bench = []; play('wrap'); ui.close(); ui.toast(`Bouquet ready: worth ${money(D.bouquet(S.bouquet.items).price)}`); changed();
+      S.bouquet = { items: S.bench, paper: S.paper }; S.bench = []; play('wrap'); ui.close(); ui.toast(`${D.bouquet(S.bouquet.items).name} bouquet ready: worth ${money(D.bouquet(S.bouquet.items).price)}`); changed();
     },
     unwrap() { if (!S.bouquet) return; if (S.bench.length) return no('Clear the workbench first'); S.bench = S.bouquet.items; S.bouquet = null; play('place'); changed(); },
-    upgrade(k) { const c = D.UPGRADES[k].costs[S.up[k]]; if (c === undefined || !spend(c)) return; S.up[k]++; play('up'); drawBeds(); changed(); },
+    upgrade(k) { const c = D.UPGRADES[k].costs[S.up[k]]; if (c === undefined || !spend(c)) return; S.up[k]++; play('up'); changed(); },
     unlock(f) { f = +f; if (f !== S.floors + 1 || !spend(D.FLOOR_COST[f])) return; S.floors = f; gates(); play('up'); ui.close(); ui.banner(`Floor ${f} is open!`); changed(); },
     lift(f) { f = +f; if (f > S.floors) return no(`Unlock floor ${f} at the stairs first`); ui.close(); ui.fade(() => { P.y = P.eye = (f - 1) * FH; P.x = 10; P.z = -8.4; P.yaw = Math.PI; P.pitch = -.1; }); },
     deliver(i) {
@@ -243,7 +244,7 @@ async function start(handed) {
     const take = (s, t) => { if (s < score) { score = s; best = t; } };
     for (const f of FIXED) if (inside && (!f.when || f.when())) take(aim(...f.at, f.r, .55), f);
     if (inside) { for (const s of STANDS) if (Math.abs(s.y - P.y) < 2 && Math.hypot(s.x - P.x, s.z - P.z) < 4) s.slots.forEach((k, i) => { if (!k.wait) take(aim(k.x, k.y + .6, k.z, 2.5, .42), { s, i }); }); }
-    else for (const g of S.garden) { const k = SPOTS[g.spot]; take(aim(k.x, k.y + .75, k.z, 2.7, .5), { g }); }
+    else for (const g of S.garden) { const k = SPOTS[g.spot]; take(aim(k.x, .85, k.z, 3, .55), { g }); }
     return best;
   }
   const same = (a, b) => a === b || (a && b && a.s === b.s && a.i === b.i && a.g === b.g && a.at === b.at);
@@ -262,7 +263,7 @@ async function start(handed) {
     return { label: 'Pick', title: f.name, sub: t.s ? `${money(D.shopPrice(f.id))} to buy` : `Sells for ${money(f.value)}`, rarity: f.rarity };
   }
 
-  const ui = makeUI({ get S() { return S; }, A, icons, customers, owed, unpaid, goal, act, touch, jump: () => { jump = true; } });
+  const ui = makeUI({ get S() { return S; }, A, icons, papers, customers, owed, unpaid, goal, act, touch, jump: () => { jump = true; } });
 
   // ---------- controls ----------
   const keys = {}, joy = { id: null, x: 0, y: 0 }, look = { id: null }; let jump = false, playing = false;
@@ -309,22 +310,28 @@ async function start(handed) {
   addEventListener('resize', resize);
   document.addEventListener('gesturestart', e => e.preventDefault());
 
-  let warned = 0;
-  function move(dt, now) {
-    let mx = joy.x, mz = joy.y;
-    if (keys.KeyW || keys.ArrowUp) mz--; if (keys.KeyS || keys.ArrowDown) mz++; if (keys.KeyA || keys.ArrowLeft) mx--; if (keys.KeyD || keys.ArrowRight) mx++;
-    if (ui.isOpen() || !playing) mx = mz = 0;
-    const len = Math.hypot(mx, mz), sp = D.walkSpeed(S.up) * Math.min(1, len) * dt, moving = len > .08;
-    const oldZ = P.z, wasIn = inShop(P.x, P.z);
-    if (moving) { const s = Math.sin(P.yaw), c = Math.cos(P.yaw); mx /= len; mz /= len; P.x += (mx * c + mz * s) * sp; P.z += (mz * c - mx * s) * sp; }
+  let warned = 0; const vel = { x: 0, z: 0 };
+  // Pushes you out of walls, shelves and trees.
+  function bump() {
     const R = .34;
     for (const c of colliders) {
-      if (c.on === false || P.y + .5 >= c.y1 || P.y + 1.7 <= c.y0) continue;
+      if (c.on === false || P.y + .5 >= c.y1 || P.y + 1.7 <= c.y0 || P.x < c.x0 - R || P.x > c.x1 + R || P.z < c.z0 - R || P.z > c.z1 + R) continue;
       const nx = Math.max(c.x0, Math.min(P.x, c.x1)), nz = Math.max(c.z0, Math.min(P.z, c.z1)), dx = P.x - nx, dz = P.z - nz, d2 = dx * dx + dz * dz;
       if (d2 >= R * R) continue;
       if (d2 > 1e-8) { const d = Math.sqrt(d2), k = (R - d) / d; P.x += dx * k; P.z += dz * k; }
       else { const o = [P.x - c.x0, c.x1 - P.x, P.z - c.z0, c.z1 - P.z], k = o.indexOf(Math.min(...o)); if (k === 0) P.x = c.x0 - R; else if (k === 1) P.x = c.x1 + R; else if (k === 2) P.z = c.z0 - R; else P.z = c.z1 + R; }
     }
+    for (const [x, z, r] of circles) { const dx = P.x - x, dz = P.z - z, d = Math.hypot(dx, dz), q = r + R; if (d < q && d > 1e-4) { P.x = x + dx / d * q; P.z = z + dz / d * q; } }
+  }
+  function move(dt, now) {
+    let mx = joy.x, mz = joy.y;
+    if (keys.KeyW || keys.ArrowUp) mz--; if (keys.KeyS || keys.ArrowDown) mz++; if (keys.KeyA || keys.ArrowLeft) mx--; if (keys.KeyD || keys.ArrowRight) mx++;
+    if (ui.isOpen() || !playing) mx = mz = 0;
+    const len = Math.hypot(mx, mz), k = len ? D.walkSpeed(S.up) * Math.min(1, len) / len : 0, s = Math.sin(P.yaw), c = Math.cos(P.yaw);
+    const ease = 1 - Math.exp(-dt * 14); // speeds up and slows down smoothly
+    vel.x += ((mx * c + mz * s) * k - vel.x) * ease; vel.z += ((mz * c - mx * s) * k - vel.z) * ease;
+    const speed = Math.hypot(vel.x, vel.z), moving = speed > .5, oldZ = P.z, wasIn = inShop(P.x, P.z), steps = Math.max(1, Math.ceil(speed * dt / .15));
+    for (let i = 0; i < steps; i++) { P.x += vel.x * dt / steps; P.z += vel.z * dt / steps; bump(); P.y = Math.max(P.y, groundAt(P.x, P.z, P.y)); }
     if (wasIn && unpaid().length && Math.abs(P.z) > 9.5) { P.z = Math.sign(oldZ) * 9.5; if (now - warned > 2500) { warned = now; no('Pay the cashier or put the flowers back first'); } }
     if (jump && !P.air && !ui.isOpen()) { P.vy = 4.6; P.air = true; } jump = false;
     const h = groundAt(P.x, P.z, P.y);
@@ -334,12 +341,15 @@ async function start(handed) {
     return moving && !P.air;
   }
 
+  // Without the graphics card everything is slow, whatever this game does. Worth telling the player.
+  function softwareGraphics() { try { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return /swiftshader|llvmpipe|software|basic render/i.test(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); } catch { return false; } }
+
   // ---------- main loop ----------
-  let last = performance.now(), grown = Date.now(), t = 0, walk = 0, saveIn = 5, slow = 0, frames = 0, spent = 0;
+  let last = performance.now(), grown = Date.now(), t = 0, walk = 0, saveIn = 5, slow = 0, frames = 0, spent = 0, before = 0, useless = 0, settled = false;
   function frame(now) {
     requestAnimationFrame(frame);
     const raw = (now - last) / 1000; last = now; const dt = Math.min(.05, Math.max(0, raw)); t += dt; windTime.value = t;
-    const moving = move(dt, now); if (moving) walk += dt * D.walkSpeed(S.up);
+    const moving = move(dt, now); if (moving) walk += dt * D.walkSpeed(S.up) * .55;
 
     const real = Math.min(600, Math.max(0, (Date.now() - grown) / 1000)); grown = Date.now();
     const born = D.growGarden(S, real);
@@ -353,16 +363,20 @@ async function start(handed) {
         const want = k.wait > 0 ? 0 : target?.s === s && target.i === i ? 1.25 : 1;
         if (s.grow[i] !== want) { const d = want - s.grow[i]; s.grow[i] = Math.abs(d) < .02 || !want ? want : s.grow[i] + d * Math.min(1, dt * 12); s.dirty = true; }
       });
+      const inside = inShop(P.x, P.z), near = inside && Math.abs(P.eye - s.y) < 3 && Math.hypot(P.x - s.x, P.z - s.z) < 5, geo = (near ? GEO : GEO_FAR)[s.id];
+      if (s.mesh.geometry !== geo) s.mesh.geometry = geo;
       if (s.dirty) { s.dirty = false; s.slots.forEach((k, i) => setInst(s.mesh, i, k.x, k.y, k.z, (i * 1.7) % 1 - .5, Math.max(.001, s.grow[i] * 1.12))); s.mesh.instanceMatrix.needsUpdate = true; }
-      const inside = inShop(P.x, P.z); s.mesh.visible = inside ? Math.abs(P.eye - s.y) < 3 : s.f === 1 || level === 3;
+      s.mesh.visible = inside ? Math.abs(P.eye - s.y) < 3 : s.f === 1 && P.z > -26;
     }
     updateCustomers(dt, t); cashier.userData.pose(t, false);
 
     camera.position.set(P.x, P.eye + 1.65 + Math.sin(walk * 2.6) * .025, P.z); camera.rotation.set(P.pitch, P.yaw, 0);
     pump = Math.max(0, pump - dt * 4);
     for (const [g, s] of [[right, 1], [left, -1]]) { const h = g.userData.home; g.position.set(h[0] + Math.sin(walk * 1.3) * .008, h[1] + Math.sin(walk * 2.6 + s) * .008 + (s > 0 ? Math.sin(pump * Math.PI) * .07 : 0), h[2]); }
-    const hidden = Math.abs(P.eye) > 2 || Math.hypot(P.x + 11.8, P.z + 7) > 8 || !inShop(P.x, P.z);
-    world.mirror.visible = !hidden && level >= 1; world.dull.visible = !world.mirror.visible;
+    const seeYard = P.z < 9.9; for (const set of [yardNear, yardFar]) for (const id in set) set[id].visible = seeYard && set[id].count > 0; rings.visible = seeYard && rings.count > 0; world.yard.visible = P.z < 11;
+    if (P.z < -9 && Math.hypot(P.x - drawnX, P.z - drawnZ) > 1.2) gardenDirty = true;
+    const hidden = Math.abs(P.eye) > 2 || Math.hypot(P.x + 11.8, P.z + 7) > 6 || !inShop(P.x, P.z);
+    world.mirror.visible = !hidden && level >= 2; world.dull.visible = !world.mirror.visible;
     me.visible = world.mirror.visible; if (me.visible) { me.position.set(P.x, P.y, P.z); me.rotation.y = P.yaw + Math.PI; me.userData.pose(t, moving, meHold.visible); }
 
     const nt = playing && !ui.isOpen() ? findTarget() : null; if (!same(nt, target)) { if (nt?.g || target?.g) gardenDirty = true; target = nt; }
@@ -378,23 +392,28 @@ async function start(handed) {
     if ((saveIn -= dt) <= 0) { saveIn = 5; if (playing) save(); }
     renderer.render(scene, camera);
 
-    // Lower the graphics on phones that struggle.
-    if (raw < .5) { frames++; spent += raw; }
-    if (spent > 2) { const avg = spent / frames; frames = spent = 0; slow = avg > .026 ? slow + 1 : 0; if (slow >= 2 && level > 0 && S.set.quality === 'auto' && playing) { slow = 0; setLevel(level - 1); } }
+    // Lower the graphics quickly when the game isn't smooth. If that doesn't help, the graphics card isn't the problem, so go back.
+    if (raw < .5 && t > 2.5 && playing && S.set.quality === 'auto') { frames++; spent += raw; }
+    if (spent > 1) {
+      const avg = spent / frames; frames = spent = 0;
+      if (before) { if (avg > before * .93 && ++useless >= 2) { settled = true; setLevel(Math.max(level, 1)); } before = 0; }
+      if (!settled && avg > .0195 && level > 0) { if (++slow >= 2) { slow = 0; before = avg; setLevel(level - 1); } } else slow = 0;
+    }
   }
 
   document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); pauseAudio(true); } else pauseAudio(false); });
   addEventListener('pagehide', save);
 
   audio.sound = S.set.sound; audio.music = S.set.music;
-  applyQuality(); drawBeds(); gates(); refreshHeld(); drawGarden(0); ui.hud();
+  applyQuality(); gates(); refreshHeld(); drawGarden(0); ui.hud();
   document.body.classList.add('ready');
   document.getElementById('play').addEventListener('click', () => {
     unlockAudio(); playing = true; document.body.classList.add('playing');
+    if (softwareGraphics()) ui.banner('Your browser isn’t using the graphics card', 'In Chrome: Settings, System, turn on graphics acceleration, then relaunch');
     if (touch) document.documentElement.requestFullscreen?.()?.catch?.(() => {}); else lock();
   });
   requestAnimationFrame(n => { last = n; frame(n); });
-  window.game = { get S() { return S; }, P, A, act, customers, addCustomer, changed, get target() { return target; }, get level() { return level; }, info: renderer.info, redraw: () => { gardenDirty = true; drawBeds(); gates(); } }; // handy for testing in the console
+  window.game = { get S() { return S; }, P, A, act, customers, addCustomer, changed, get target() { return target; }, get level() { return level; }, info: renderer.info, redraw: () => { gardenDirty = true; gates(); } }; // handy for testing in the console
 }
 const SWATCH = { red: '#e8323f', pink: '#ff8dbb', yellow: '#ffd52e', orange: '#ff8a2b', purple: '#9b63ea', blue: '#5b8cf5', white: '#ffffff', black: '#3a1230' };
 

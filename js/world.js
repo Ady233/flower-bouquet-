@@ -1,10 +1,11 @@
 // The street, the three-floor shop, the garden, and everything you can bump into.
 import * as T from '../vendor/three.js';
 import { Mesher } from './mesher.js';
-import { FLOWERS, SPOTS_PER_BED, shopPrice, FLOOR_COST } from './data.js';
+import { FLOWERS, shopPrice, FLOOR_COST, YARD, POND, FOUNTAIN, GAZEBO, BLANKET, HIVES, TREES, pathX } from './data.js';
 
 export const FH = 4.5; // floor height
 export const colliders = []; // { x0,x1,y0,y1,z0,z1, on? }
+export const circles = []; // [x, z, radius]
 const solid = (x, z, w, d, y0 = 0, y1 = 2.4, extra = {}) => {
   const c = { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y0, y1, ...extra };
   colliders.push(c); return c;
@@ -55,12 +56,6 @@ export const STANDS = FLOWERS.map((x, i) => {
   for (let k = 0; k < 8; k++) s.slots.push({ x: s.x - .63 + (k % 4) * .42, y: s.y + .62, z: s.z + (k < 4 ? .24 : -.24), wait: 0 });
   return s;
 });
-
-// ---------- garden beds ----------
-export const BEDS = [[-5.5, -16], [5.5, -16], [-5.5, -21.5], [5.5, -21.5], [-11, -16], [11, -16], [-5.5, -27], [5.5, -27], [-11, -21.5], [11, -21.5], [-11, -27], [11, -27]];
-export const SPOTS = BEDS.flatMap(([x, z]) => Array.from({ length: SPOTS_PER_BED }, (_, k) => ({
-  x: x + (k % 3 - 1) * 1.15 + ((k * 7) % 3 - 1) * .1, z: z + (k < 3 ? .65 : -.65), y: .22
-})));
 
 export const PLACES = {
   door: [0, 1.5, 9.5], back: [0, 1.5, -10.5], bench: [8.2, 1.3, -4], cashier: [9, 1.5, 5.2],
@@ -218,7 +213,7 @@ export function buildWorld(scene) {
   [['Floor 1 · Everyday flowers', 0], ['Floor 2 · Garden favourites', 1], ['Floor 3 · Rare flowers', 2]].forEach(([t, f]) => { const s = sign(t, 4.4, .6, '#ffffff', DEEP); s.position.set(0, f * FH + 3.35, f ? 3 : 5); scene.add(s); });
   const hang = (t, x, y, z, ry, bg) => { const s = sign(t, 2.2, .5, bg, '#ffffff'); s.position.set(x, y, z); s.rotation.y = ry; scene.add(s); };
   hang('Cashier', 9, 3, 5.2, -Math.PI / 2, '#c2255c'); hang('Workbench', 8.2, 2.75, -4, 0, '#b9773f'); hang('Customers', -6.5, 3.05, 8.2, 0, '#2f7fc4');
-  hang('Garden', 0, 3.1, -9.7, 0, '#3f7f5f'); hang('Shop', 0, 3.1, -10.45, Math.PI, '#c2255c');
+  hang('Backyard', 0, 3.1, -9.7, 0, '#3f7f5f'); hang('Shop', 0, 3.1, -10.45, Math.PI, '#c2255c');
   flat(-6.5, .03, 8.2, 4.6, 1.6, '#9fd0f5');
 
   // locked gates at the bottom of each staircase
@@ -240,25 +235,51 @@ export function buildWorld(scene) {
   solid(0, 34.5, 80, 2, 0, 9); solid(-19.5, 21, 2, 28, 0, 9); solid(19.5, 21, 2, 28, 0, 9);
   for (const s of [-1, 1]) { solid(18.2 * s, 10, 12, 1, 0, 9); M.box(18.2 * s, 0, 10, 12, 1.6, 1, '#4c9a4a'); M.box(18.2 * s, 1.6, 10, 11.8, .2, .8, '#6cc05a'); }
 
-  // --- garden ---
-  flat(0, .005, -21.5, 29, 22, '#7cc557'); flat(0, .015, -20.6, 3, 21, '#eadbc0'); flat(0, .014, -18.75, 28, 1.6, '#eadbc0'); flat(0, .014, -24.25, 28, 1.6, '#eadbc0'); flat(0, .014, -12.3, 28, 2.6, '#eadbc0');
-  const fence = (x, z, along) => { M.box(x, 0, z, along ? .3 : .09, 1.25, along ? .09 : .3, '#ffffff'); };
-  for (let x = -14.5; x <= 14.5; x += .5) fence(x, -32.5, true);
-  for (let z = -32.5; z <= -11; z += .5) { fence(-14.7, z); fence(14.7, z); }
-  for (const h of [.35, .85]) { M.box(0, h, -32.45, 29.4, .12, .06, '#f1e6e9'); M.box(-14.65, h, -21.7, .06, .12, 21.6, '#f1e6e9'); M.box(14.65, h, -21.7, .06, .12, 21.6, '#f1e6e9'); }
-  for (const s of [-1, 1]) { M.box(13.4 * s, 0, -10.8, 2.8, 1.6, .7, '#4c9a4a'); solid(13.6 * s, -10.8, 3, .7, 0, 9); solid(14.9 * s, -21, .6, 24, 0, 9); }
-  solid(0, -32.7, 32, .6, 0, 9);
-  [[-18, -14], [-19, -22], [-17, -30], [18, -16], [19, -25], [17, -33], [-9, -37], [0, -38], [9, -36]].forEach(([x, z], i) => tree(x, z, 1.2 + (i % 3) * .15, i % 3 ? '#4fa84a' : '#ffb3cf'));
+  // --- backyard ---
+  const Y = new Mesher(), box = (...a) => Y.box(...a), put = (...a) => Y.at(...a), rnd = i => { const q = Math.sin(i * 91.7) * 43758.5; return q - Math.floor(q); };
+  const disc = new T.CylinderGeometry(1, 1, 1, 20), post = (x, y, z, r, h, c) => put(cyl, x, y + h / 2, z, c, 0, V(r, h, r)), slab = (x, y, z, rx, rz, c, h = .02) => put(disc, x, y, z, c, 0, V(rx, h, rz));
+  const midZ = (YARD.far - 10) / 2, depth = -YARD.far - 10;
+  put(plane, 0, .004, midZ, '#7cc557', 0, V(YARD.x * 2, 1, depth));
+  for (let i = 0; i < 46; i++) { const x = (rnd(i) * 2 - 1) * (YARD.x - 5), z = -19 - rnd(i + 60) * (depth - 14); slab(x, .006 + i * .0004, z, 2 + rnd(i + 9) * 3, 1.6 + rnd(i + 30) * 2.4, i % 2 ? '#86cf60' : '#72bb4f', .004); }
+  const blade = new T.BufferGeometry(); blade.setAttribute('position', new T.BufferAttribute(new Float32Array([-.03, -.15, 0, .03, -.15, 0, .01, .17, 0, .03, -.15, .01, -.03, -.15, .01, .01, .17, .01]), 3)); blade.setAttribute('normal', new T.BufferAttribute(new Float32Array(Array(6).fill([0, 1, 0]).flat()), 3)); // tufts of grass
+  for (let i = 0; i < 900; i++) { const x = (rnd(i + 200) * 2 - 1) * (YARD.x - 1), z = -16 - rnd(i + 900) * (depth - 8); if (Math.hypot(x - POND[0], z - POND[1]) < 6.6 || Math.abs(x - pathX(z)) < 1.2) continue; for (let k = 0; k < 3; k++) put(blade, x + (k - 1) * .07, .11 + (k % 2) * .03, z + rnd(i + k) * .1, ['#5fae42', '#69b94a', '#4f9d3a'][k], i, V(1, .8 + rnd(i * 3 + k) * .5, 1)); }
+  for (let i = 0; i < 46; i++) { const z = -15.2 - i * .95; if (Math.abs(z + 30) < 2.2 && Math.abs(pathX(z)) < 1.6) continue; slab(pathX(z), .03, z, .62 + rnd(i) * .14, .42 + rnd(i + 5) * .08, i % 2 ? '#e4d9c6' : '#d6c8b2', .05); }
+  // wooden deck with string lights and a table
+  for (let i = 0; i < 16; i++) box(0, 0, -10.45 - i * .28, 17, .05, .265, i % 2 ? '#c99561' : '#d3a06b');
+  for (const x of [-8.2, 8.2]) { post(x, 0, -14.6, .07, 3.1, '#8a5a3b'); circles.push([x, -14.6, .15]); }
+  for (let i = 0; i <= 24; i++) { const t = i / 24, x = -8.2 + t * 16.4, y = 3 - Math.sin(t * Math.PI * 3) ** 2 * .45; G.at(ico, x, y, -14.6, ['#ffe58a', '#ffb3cf', '#a9e4ff'][i % 3], 0, .085); if (i < 24) { const y2 = 3 - Math.sin((i + 1) / 24 * Math.PI * 3) ** 2 * .45, dx = 16.4 / 24, dy = y2 - y, m = new T.Matrix4().makeRotationZ(Math.atan2(dy, dx)); m.multiply(new T.Matrix4().makeScale(Math.hypot(dx, dy), .015, .015)).setPosition(x + dx / 2, (y + y2) / 2 + .08, -14.6); Y.add(new T.BoxGeometry(1, 1, 1), m, '#5a4636'); } }
+  post(-5.6, 0, -12.6, .09, .8, '#8a5a3b'); slab(-5.6, .82, -12.6, .85, .85, '#fff4ee', .06); circles.push([-5.6, -12.6, .85]); for (const s of [-1, 1]) { post(-5.6 + s * 1.35, 0, -12.6, .3, .48, '#e8638f'); }
+  // fence and hedges
+  const pick = (x, z, along) => { box(x, 0, z, along ? .34 : .08, 1.2, along ? .08 : .34, '#ffffff'); };
+  for (let x = -YARD.x; x <= YARD.x; x += .75) pick(x, YARD.far, true);
+  for (let z = YARD.far; z <= -11.2; z += .75) { pick(-YARD.x, z); pick(YARD.x, z); }
+  for (const h of [.35, .85]) { box(0, h, YARD.far + .06, YARD.x * 2, .12, .06, '#f1e6e9'); for (const s of [-1, 1]) box((YARD.x - .06) * s, h, midZ, .06, .12, depth, '#f1e6e9'); }
+  for (const s of [-1, 1]) { box(21.3 * s, 0, -10.8, 18, 1.7, .8, '#4c9a4a'); box(21.3 * s, 1.7, -10.8, 17.8, .2, .6, '#6cc05a'); solid(21.3 * s, -10.8, 18, .8, 0, 9); solid((YARD.x + .2) * s, midZ, .8, depth + 2, 0, 9); }
+  solid(0, YARD.far - .2, YARD.x * 2 + 2, .8, 0, 9);
+  // trees inside and all around
+  const bigTree = (x, z, s, pink) => {
+    post(x, 0, z, .24 * s, 2.3 * s, '#8a5a3b'); const c = pink ? ['#ffb3cf', '#ff9fc0', '#ffc9de'] : ['#4fa84a', '#3f8f45', '#6cc05a'];
+    [[0, 3.1, 0, 1.5], [1, 2.6, .4, .95], [-.95, 2.7, -.3, 1], [.2, 2.6, -1, .9], [-.3, 2.5, .95, .85], [.1, 4.1, 0, 1]].forEach(([a, b, d, r], i) => put(ico, x + a * s, b * s, z + d * s, c[i % 3], i, r * s));
+  };
+  TREES.forEach(([x, z, s], i) => { bigTree(x, z, s, i % 3 === 1); circles.push([x, z, .32 * s]); });
+  for (let i = 0; i < 26; i++) { const a = i < 8 ? [-35 - rnd(i) * 4, -14 - i * 8] : i < 16 ? [35 + rnd(i) * 4, -14 - (i - 8) * 8] : [-34 + (i - 16) * 7.5, -76 - rnd(i) * 4]; bigTree(a[0], a[1], 1.3 + rnd(i + 3) * .5, i % 5 === 0); }
+  { // tyre swing on the big tree
+    const [x, z] = TREES[0]; box(x - 1.7, 3.5, z + .9, 3.4, .16, .16, '#8a5a3b', .5); for (const s of [-.35, .35]) box(x - 2.7 + s, .75, z + 1.45, .03, 2.8, .03, '#e9d7b5'); box(x - 2.7, .7, z + 1.45, .95, .08, .4, '#e8638f'); }
+  // pond with lily pads
+  { const [x, z, r] = POND; slab(x, .02, z, r, r * .9, '#d8cba9', .05); slab(x, .04, z, r * .93, r * .83, '#58b8e8', .04); slab(x + .6, .063, z - .4, r * .6, r * .5, '#7bcdf3', .005); circles.push([x, z, r * .9]);
+    for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283, q = r * (.97 + rnd(i) * .08); put(ico, x + Math.cos(a) * q, .08, z + Math.sin(a) * q * .9, ['#b9bec7', '#cfd4db', '#a6acb6'][i % 3], i, V(.3 + rnd(i + 4) * .25, .22, .28)); }
+    [[-2, 1.5], [1.8, 2.2], [2.6, -1.8], [-2.8, -1.6], [.2, -.2]].forEach(([a, b], i) => { slab(x + a, .085, z + b, .55, .5, '#4c9a4a', .02); if (i % 2 === 0) { put(ico, x + a, .2, z + b, '#ff9cc4', 0, V(.2, .12, .2)); put(ico, x + a, .26, z + b, '#ffe27a', 0, .07); } });
+    for (let i = 0; i < 9; i++) { post(x - r * .8 + rnd(i) * 1.4, 0, z - r * .6 + rnd(i + 8) * 1.2, .025, 1.3 + rnd(i) * .5, '#5b9b48'); post(x - r * .8 + rnd(i) * 1.4, 1.2 + rnd(i) * .5, z - r * .6 + rnd(i + 8) * 1.2, .06, .3, '#8a5a3b'); } }
   // fountain
-  pole(0, 0, -21.5, 1.15, .5, '#d8dee6'); pole(0, .5, -21.5, 1, .02, '#6cc7f2'); pole(0, .4, -21.5, .16, 1.1, '#d8dee6'); pole(0, 1.45, -21.5, .55, .12, '#d8dee6'); pole(0, 1.57, -21.5, .46, .02, '#8fd8f8'); G.at(ico, 0, 1.75, -21.5, '#d6f3ff', 0, V(.14, .3, .14)); solid(0, -21.5, 2, 2, 0, 2.6);
-  // little greenhouse shed at the end
-  M.box(0, 0, -31, 5, .4, 1.6, '#b9773f'); for (let i = 0; i < 9; i++) M.at(ico, -2.1 + i * .52, .62, -31 + (i % 2) * .3, ['#5aa850', '#ffb3cf', '#ffffff'][i % 3], i, .34); solid(0, -31, 5, 1.6, 0, 2.6);
-
-  const beds = BEDS.map(([x, z]) => {
-    const b = new Mesher(); b.box(x, 0, z, 4.1, .2, 3, '#b9773f'); b.box(x, .14, z, 3.86, .09, 2.76, '#6b4630');
-    for (const k of [-.9, 0, .9]) b.box(x, .2, z + k, 3.6, .05, .22, '#7d553c');
-    const m = new T.Mesh(b.build(), new T.MeshLambertMaterial({ vertexColors: true })); m.receiveShadow = true; scene.add(m); return m;
-  });
+  { const [x, z, r] = FOUNTAIN; slab(x, .25, z, r, r, '#d8dee6', .5); slab(x, .51, z, r * .86, r * .86, '#6cc7f2', .02); post(x, .4, z, .16, 1.1, '#d8dee6'); slab(x, 1.5, z, .58, .58, '#d8dee6', .12); slab(x, 1.57, z, .48, .48, '#8fd8f8', .02); G.at(ico, x, 1.78, z, '#d6f3ff', 0, V(.14, .32, .14)); circles.push([x, z, r]); }
+  // gazebo
+  { const [x, z] = GAZEBO; slab(x, .06, z, 3.6, 3.6, '#f1e6e9', .12); slab(x, .125, z, 3.3, 3.3, '#d3a06b', .02);
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + Math.PI / 8, px = x + Math.cos(a) * 3.2, pz = z + Math.sin(a) * 3.2; post(px, 0, pz, .1, 2.9, '#ffffff'); circles.push([px, pz, .16]); put(ico, px, 2.9, pz, ['#ffb3cf', '#ff8dbb'][i % 2], i, .32); }
+    put(new T.ConeGeometry(4, 1.6, 8), x, 3.7, z, '#e8638f'); put(ico, x, 4.6, z, '#ffd34d', 0, .22); post(x, .1, z, .3, .5, '#ffffff'); slab(x, .65, z, .75, .75, '#ffffff', .07); circles.push([x, z, .75]); }
+  // picnic blanket and beehives
+  { const [x, z] = BLANKET; for (let i = 0; i < 6; i++) for (let k = 0; k < 6; k++) box(x - 1.5 + i * .6, .01, z - 1.5 + k * .6, .6, .02, .6, (i + k) % 2 ? '#ffffff' : '#ee5a6f'); box(x + .5, .03, z - .3, .8, .4, .5, '#c98d5c'); box(x + .5, .43, z - .3, .84, .06, .54, '#a86f42'); put(ico, x - .5, .13, z + .4, '#e8323f', 0, .12); put(ico, x - .75, .12, z + .25, '#ffd34d', 0, .11); circles.push([x + .5, z - .3, .5]); }
+  { const [x, z] = HIVES; for (const s of [-.8, .8]) { box(x + s, 0, z, .7, .35, .6, '#8a5a3b'); box(x + s, .35, z, .8, .9, .7, s > 0 ? '#ffe08a' : '#a9d6e5'); box(x + s, 1.25, z, .92, .1, .82, '#ffffff'); box(x + s, .5, z + .36, .3, .06, .02, '#4a2140'); } circles.push([x, z, 1.3]); }
+  const yardMesh = new T.Mesh(Y.build(), new T.MeshLambertMaterial({ vertexColors: true })); yardMesh.castShadow = yardMesh.receiveShadow = true; scene.add(yardMesh);
 
   const mat = new T.MeshLambertMaterial({ vertexColors: true });
   const main = new T.Mesh(M.build(), mat); main.castShadow = main.receiveShadow = true; scene.add(main);
@@ -274,5 +295,5 @@ export function buildWorld(scene) {
   mirror.position.set(-11.79, 1.6, -7); mirror.rotation.y = Math.PI / 2; mirror.camera?.layers.enable(1); scene.add(mirror);
   const dull = new T.Mesh(new T.PlaneGeometry(2.2, 2.7), new T.MeshBasicMaterial({ color: '#c7dbe6' })); dull.position.copy(mirror.position); dull.rotation.copy(mirror.rotation); scene.add(dull);
 
-  return { beds, gates, mirror, dull, main };
+  return { gates, mirror, dull, main, yard: yardMesh };
 }

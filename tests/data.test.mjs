@@ -19,7 +19,20 @@ test('buying shop flowers and reselling them always loses money', () => {
 });
 test('adding any flower raises the bouquet price', () => {
   const items = [it('daisy')]; let last = D.bouquet(items).price;
-  for (const x of D.FLOWERS.slice(0, 19)) { items.push(it(x.id, 's')); const p = D.bouquet(items).price; assert.ok(p > last); last = p; }
+  for (const x of [...D.FLOWERS, ...D.FLOWERS].slice(0, 39)) { items.push(it(x.id, 's')); const p = D.bouquet(items).price; assert.ok(p > last); last = p; }
+});
+test('sizes S to GIGA: each one starts at its flower count and pays more', () => {
+  assert.deepEqual(D.SIZES.map(s => s.id), ['S', 'M', 'L', 'XL', 'XXL', 'GIGA']);
+  const of = n => D.bouquet(Array(n).fill(it('tulip')));
+  for (const [i, s] of D.SIZES.entries()) {
+    assert.equal(of(s.min).name, s.id);
+    if (i) { assert.equal(of(s.min - 1).name, D.SIZES[i - 1].id); assert.ok(of(s.min).price / s.min > of(s.min - 1).price / (s.min - 1)); }
+  }
+  assert.ok(D.BENCH_MAX >= D.SIZES.at(-1).min);
+});
+test('backyard spots stay inside the fence and out of the pond', () => {
+  assert.equal(D.SPOTS.length, 210);
+  for (const p of D.SPOTS) { assert.ok(Math.abs(p.x) < D.YARD.x && p.z < D.YARD.near && p.z > D.YARD.far); assert.ok(Math.hypot(p.x - D.POND[0], p.z - D.POND[1]) > D.POND[2]); }
 });
 test('orders: named flowers are matched before colours', () => {
   const order = [{ color: 'red', n: 1 }, { id: 'rose', n: 1 }];
@@ -33,7 +46,7 @@ test('garden: spots never clash, daisies come rarely, rare ones still fit when f
   for (let t = 0; t < H * 3600; t++) {
     daisies += D.growGarden(S, 1).filter(g => g.id === 'daisy').length;
     S.garden = S.garden.filter(g => g.id !== 'daisy');
-    if (t % 500 === 0) { const s = S.garden.map(g => g.spot); assert.equal(new Set(s).size, s.length); assert.ok(Math.max(...s) < 24); }
+    if (t % 500 === 0) { const s = S.garden.map(g => g.spot); assert.equal(new Set(s).size, s.length); assert.ok(Math.max(...s) < 90); }
   }
   assert.ok(daisies / H > 4 && daisies / H < 6, 'per hour ' + daisies / H);
 });

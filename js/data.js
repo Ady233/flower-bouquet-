@@ -48,30 +48,71 @@ export const FLOWERS = [
 export const BY_ID = Object.fromEntries(FLOWERS.map(x => [x.id, x]));
 
 export const HAND_MAX = 5;
-export const BENCH_MAX = 20;
+export const BENCH_MAX = 40;
 export const WRAP_MIN = 3;
 export const FLOOR_COST = [0, 0, 600, 5000]; // index = floor number
 export const START_MONEY = 40;
 
+// Bouquet sizes: how many flowers each needs, and how much it multiplies the garden flowers' value.
+export const SIZES = [
+  { id: 'S', min: 3, mult: 1 },
+  { id: 'M', min: 6, mult: 1.2 },
+  { id: 'L', min: 10, mult: 1.45 },
+  { id: 'XL', min: 15, mult: 1.75 },
+  { id: 'XXL', min: 20, mult: 2.1 },
+  { id: 'GIGA', min: 30, mult: 2.75 }
+];
+export const sizeIndex = n => Math.max(0, SIZES.findLastIndex(s => n >= s.min));
+
+// style: plain, stripes, checks, bands, fade, zigzag or confetti. alt is its second colour.
 export const PAPERS = [
   { id: 'kraft', name: 'Kraft', color: '#c99a66', ribbon: '#e0457b' },
   { id: 'mint', name: 'Mint', color: '#9ed9bf', ribbon: '#ffffff' },
   { id: 'pink', name: 'Pink', color: '#ffb3cd', ribbon: '#c2255c' },
   { id: 'sky', name: 'Sky', color: '#9fd0f5', ribbon: '#ffd23f' },
   { id: 'lemon', name: 'Lemon', color: '#ffe28a', ribbon: '#ef6a3a' },
-  { id: 'night', name: 'Night', color: '#3b3566', ribbon: '#f2ab0c' }
+  { id: 'night', name: 'Night', color: '#3b3566', ribbon: '#f2ab0c' },
+  { id: 'candy', name: 'Candy stripes', color: '#ff7fac', alt: '#ffffff', style: 'stripes', ribbon: '#d6336c' },
+  { id: 'sailor', name: 'Sailor stripes', color: '#2b4c8c', alt: '#ffffff', style: 'stripes', ribbon: '#e03e3e' },
+  { id: 'picnic', name: 'Picnic checks', color: '#e8433f', alt: '#ffffff', style: 'checks', ribbon: '#4c9a4a' },
+  { id: 'gingham', name: 'Blue gingham', color: '#7fb4ee', alt: '#eef7ff', style: 'checks', ribbon: '#ffffff' },
+  { id: 'sunset', name: 'Sunset', color: '#ff6b81', alt: '#ffd166', style: 'fade', ribbon: '#ffffff' },
+  { id: 'ocean', name: 'Ocean', color: '#1f6fb5', alt: '#8ff0e0', style: 'fade', ribbon: '#fff2b8' },
+  { id: 'melon', name: 'Watermelon', color: '#3aa655', alt: '#ff6f7d', style: 'fade', ribbon: '#2b2b2b' },
+  { id: 'bee', name: 'Honey bee', color: '#ffc928', alt: '#3a2a1d', style: 'bands', ribbon: '#ffffff' },
+  { id: 'rainbow', name: 'Rainbow', color: '#ff5d5d', style: 'rainbow', ribbon: '#ffffff' },
+  { id: 'party', name: 'Confetti', color: '#ffffff', style: 'confetti', ribbon: '#ff4f9a' },
+  { id: 'zig', name: 'Zigzag', color: '#18a999', alt: '#eafff7', style: 'zigzag', ribbon: '#ff8a5c' },
+  { id: 'gold', name: 'Gold foil', color: '#e0a21b', alt: '#ffe89a', style: 'stripes', ribbon: '#7a1f3d' }
 ];
 
 export const UPGRADES = {
   growth: { name: 'Fertilizer', text: 'All flowers grow faster', costs: [150, 500, 1500, 5000, 15000] },
-  plots: { name: 'More garden beds', text: 'Two more beds each time', costs: [300, 1500, 6000, 20000] },
+  plots: { name: 'Greener backyard', text: '30 more flowers fit in the grass each time', costs: [300, 1500, 6000, 20000] },
   luck: { name: 'Lucky watering can', text: 'Rare, epic and daisy flowers come sooner', costs: [400, 1500, 5000, 15000, 40000] },
   shoes: { name: 'Fast shoes', text: 'Walk faster', costs: [100, 400, 1200, 4000] }
 };
 
-export const SPOTS_PER_BED = 6;
-export const bedCount = up => 4 + 2 * up.plots;
-export const walkSpeed = up => 4.6 * (1 + 0.12 * up.shoes);
+export const walkSpeed = up => 7.4 * (1 + 0.1 * up.shoes);
+
+// ---------- the backyard ----------
+export const YARD = { x: 30, near: -16.5, far: -70 };
+// Things flowers must not grow in: [x, z, radius]. The 3D world draws and blocks the same circles.
+export const POND = [-17, -32, 6.4], FOUNTAIN = [0, -30, 1.3], GAZEBO = [0, -60, 4.2], BLANKET = [13, -45, 2.4], HIVES = [-24, -58, 1.9];
+export const TREES = [[17, -28, 1.7], [-25, -19, 1.1], [26, -18, 1.2], [-26, -45, 1.3], [25, -52, 1.2], [18, -65, 1.25], [-14, -66, 1.15], [-9, -47, .95], [8, -20, .85]];
+const maxSpots = 210;
+export const spotCount = up => Math.min(maxSpots, 90 + 30 * up.plots);
+export const SPOTS = (() => {
+  let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; // same yard for everyone, every time
+  const keepOut = [POND, FOUNTAIN, GAZEBO, BLANKET, HIVES, ...TREES.map(([x, z]) => [x, z, 1.5])], out = [];
+  while (out.length < maxSpots) {
+    const x = (r() * 2 - 1) * (YARD.x - 2), z = YARD.near + r() * (YARD.far - YARD.near + 2);
+    if (Math.abs(x - pathX(z)) < 1.5 || keepOut.some(([a, b, c]) => Math.hypot(x - a, z - b) < c + .5) || out.some(p => Math.hypot(p.x - x, p.z - z) < 1.35)) continue;
+    out.push({ x, z });
+  }
+  return out;
+})();
+export function pathX(z) { return Math.sin((z + 14) * .13) * 3.2 * Math.min(1, (-14 - z) / 8) + (Math.abs(z + 30) < 7 ? 3 * Math.cos((z + 30) / 7 * Math.PI / 2) : 0); }
 
 export const shopPrice = id => Math.max(3, Math.round(BY_ID[id].value * 0.35));
 
@@ -83,11 +124,11 @@ export function bouquet(items) {
   const n = items.length, types = new Set(items.map(x => x.id)).size;
   let garden = 0, shop = 0;
   for (const x of items) x.src === 'g' ? garden += BY_ID[x.id].value : shop += shopPrice(x.id);
-  const size = 1 + 0.06 * Math.max(0, n - 1), variety = 1 + 0.05 * Math.max(0, types - 1);
+  const si = sizeIndex(n), size = SIZES[si].mult * (1 + 0.02 * Math.max(0, n - 1)), variety = 1 + 0.05 * Math.max(0, types - 1);
   const price = Math.round(garden * size * variety + shop * 0.8);
   const best = items.reduce((m, x) => Math.max(m, BY_ID[x.id].rarity), 0);
   const points = n * 0.12 + types * 0.18 + best * 0.45;
-  return { n, types, garden, shop, size, variety, price, stars: n ? Math.max(1, Math.min(5, Math.round(points + 0.5))) : 0 };
+  return { n, types, name: SIZES[si].id, next: SIZES[si + 1], garden, shop, size, variety, price, stars: n ? Math.max(1, Math.min(5, Math.round(points + 0.5))) : 0 };
 }
 
 export function makeOrder(floors, rnd = Math.random) {
@@ -125,7 +166,7 @@ export function newTimers(rnd = Math.random) {
 
 // Advances the garden by dt seconds. Returns the flowers that appeared.
 export function growGarden(S, dt, rnd = Math.random) {
-  const spots = bedCount(S.up) * SPOTS_PER_BED, born = [];
+  const spots = spotCount(S.up), born = [];
   for (const x of FLOWERS) {
     let speed = 1 / 0.85 ** S.up.growth;
     if (x.rarity >= 2) speed /= 0.85 ** S.up.luck;
@@ -146,8 +187,10 @@ export function growGarden(S, dt, rnd = Math.random) {
       }
       const taken = new Set(S.garden.map(g => g.spot)), free = [];
       for (let i = 0; i < spots; i++) if (!taken.has(i)) free.push(i);
-      const g = { id: x.id, spot: free[Math.floor(rnd() * free.length)] };
-      S.garden.push(g); born.push(g);
+      // Common flowers come up as a patch of 4, uncommon as a pair, the rest alone.
+      const first = SPOTS[free[Math.floor(rnd() * free.length)]];
+      free.sort((a, b) => Math.hypot(SPOTS[a].x - first.x, SPOTS[a].z - first.z) - Math.hypot(SPOTS[b].x - first.x, SPOTS[b].z - first.z));
+      for (const spot of free.slice(0, [4, 2, 1, 1, 1][x.rarity])) { const g = { id: x.id, spot }; S.garden.push(g); born.push(g); }
     }
   }
   return born;
@@ -160,7 +203,7 @@ export function newGame() {
     book: {}, tut: 0, stats: { earned: 0, sold: 0, orders: 0, best: 0 },
     set: { sound: true, music: true, look: 1, quality: 'auto' }, time: Date.now()
   };
-  growGarden(S, 45);
+  growGarden(S, 150);
   S.garden = S.garden.filter(g => g.id !== 'daisy');
   return S;
 }

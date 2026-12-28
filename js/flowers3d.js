@@ -1,250 +1,280 @@
-// Builds every flower as a small mesh from petals, blobs and stems.
+// Builds every flower from curved, shaded petals. Each flower comes in two versions:
+// GEO is the detailed one for close up, GEO_FAR is a light one for flowers further away.
 import * as T from '../vendor/three.js';
-import { Mesher, col } from './mesher.js';
+import { Mesher, merge, col } from './mesher.js';
 import { FLOWERS, PAPERS } from './data.js';
 
 const D = Math.PI / 180;
-const profiles = {
-  round: t => Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.86)) ** 0.6,
-  point: t => Math.sin(Math.PI * Math.min(1, 0.1 + t * 0.9)) ** 0.9,
-  strap: t => t < 0.75 ? 0.55 + t * 0.6 : 1 - (t - 0.75) * 2.4,
-  fan: t => 0.25 + 0.75 * t
+let HI = true;
+const mix = (a, b, t) => a + (b - a) * t;
+
+// Petal outline: how wide it is at t (0 = base, 1 = tip). k is where it is widest, p how blunt the tip is.
+const outline = (b, k, p, end = 0) => t => t < k ? b + (1 - b) * Math.sin(Math.PI / 2 * t / k) : end + (1 - end) * Math.max(0, 1 - ((t - k) / (1 - k)) ** p) ** (1 / p);
+const SHAPES = {
+  round: outline(.35, .62, 2), point: outline(.4, .42, 1.25), strap: outline(.5, .6, 2.6), drop: outline(.22, .7, 2.1),
+  fan: outline(.18, .82, 2.4, .72), thin: outline(.6, .3, 1.15)
 };
 
-// One petal growing along +x, curling upwards. Angles are in degrees above flat.
-function petal({ len, wid, tilt = 20, bend = 0, cup = 0.2, shape = 'round', c0, c1, seg = 4 }) {
-  const P = [], C = [], I = [], a = col(c0), b = col(c1 || c0), w = profiles[shape];
-  let x = 0, y = 0;
-  for (let i = 0; i <= seg; i++) {
-    const t = i / seg, ang = (tilt + bend * t) * D, hw = wid * w(t) / 2;
-    if (i) { x += Math.cos(ang) * len / seg; y += Math.sin(ang) * len / seg; }
-    for (const s of [-1, 0, 1]) {
-      const up = Math.abs(s) * cup * hw;
-      P.push(x - Math.sin(ang) * up, y + Math.cos(ang) * up, s * hw);
-      C.push(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t);
+// One petal growing along +x and curling upwards. Angles are degrees above flat.
+// notch dents the tip, ruf ruffles the edge, vein darkens the middle line, rim lightens the edge.
+function petal({ len, wid, tilt = 20, bend = 0, cup = .25, shape = 'round', c0, c1, seg = 7, notch = 0, ruf = 0, vein = .12, rim = .16, ao = .3 }) {
+  const n = HI ? seg : Math.min(seg, 3), across = HI && wid >= .07 ? (ruf ? 6 : 4) : 2, W = across + 1;
+  const P = [], C = [], I = [], a = col(c0), b = col(c1 || c0), w = SHAPES[shape];
+  let x = 0, y = 0, last = 0;
+  for (let i = 0; i <= n; i++) {
+    const t = 1 - (1 - i / n) ** 1.35, ang = (tilt + bend * t) * D, hw = wid * w(t) / 2;
+    x += Math.cos(ang) * len * (t - last); y += Math.sin(ang) * len * (t - last); last = t;
+    for (let j = 0; j <= across; j++) {
+      const s = j / across * 2 - 1, e = Math.abs(s);
+      const up = cup * hw * s * s * 1.3 + (ruf ? ruf * wid * Math.sin(s * 6 + t * 5) * t * t * (.35 + e * .65) : 0);
+      const back = t ** 5 * len * (notch * (1 - e) + (shape === 'fan' ? s ** 4 * .2 : 0));
+      P.push(x - Math.sin(ang) * up - Math.cos(ang) * back, y + Math.cos(ang) * up - Math.sin(ang) * back, s * hw);
+      const q = t * t * (3 - 2 * t), k = (1 - ao * (1 - Math.min(1, t * 2.4))) * (1 - vein * (1 - Math.min(1, e * 2.2)) * (1 - t * .6)), l = rim * e * e * t;
+      C.push(mix(mix(a.r, b.r, q) * k, 1, l), mix(mix(a.g, b.g, q) * k, 1, l), mix(mix(a.b, b.b, q) * k, 1, l));
     }
-    if (i) { const k = i * 3; for (const j of [0, 1]) I.push(k + j - 3, k + j - 2, k + j, k + j, k + j - 2, k + j + 1); }
+    if (i) for (let j = 0; j < across; j++) { const o = i * W + j; I.push(o - W, o - W + 1, o, o, o - W + 1, o + 1); }
   }
   const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.BufferAttribute(new Float32Array(P), 3));
-  g.setAttribute('color', new T.BufferAttribute(new Float32Array(C), 3));
+  g.setAttribute('position', new T.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('color', new T.BufferAttribute(new Float32Array(C), 3));
   g.setIndex(I); g.computeVertexNormals();
   return g;
 }
 
-const ico = new T.IcosahedronGeometry(1, 1), icoLow = new T.IcosahedronGeometry(1, 0);
-const stemGeo = new T.CylinderGeometry(0.011, 0.015, 1, 5, 1, true);
+const ball = new T.SphereGeometry(1, 14, 10), ballFar = new T.SphereGeometry(1, 7, 5), bead = new T.SphereGeometry(1, 6, 4), beadFar = new T.SphereGeometry(1, 4, 2);
 const M4 = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) =>
   new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz, 'YXZ')), new T.Vector3(sx, sy, sz));
+const wob = i => { const s = Math.sin(i * 127.1 + 3.7) * 43758.5; return (s - Math.floor(s)) * 2 - 1; }; // repeatable -1..1
 
 class Head extends Mesher {
-  constructor(base) { super(); this.base = base; }
-  put(g, m, c) { return this.add(g, this.base.clone().multiply(m), c); }
+  constructor(base = M4(0, 0, 0)) { super(); this.base = base; this.k = 0; }
+  put(g, m, c, shade) { return this.add(g, this.base.clone().multiply(m), c, shade); }
+  // Petals in a circle. No two are quite the same, like on a real flower.
   ring(n, o) {
-    const g = petal(o);
+    const g = petal(o), loose = o.loose ?? 1;
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + (o.off || 0), wob = o.wob ? Math.sin(i * 7.3) * o.wob : 0;
-      this.put(g, M4(0, o.y || 0, 0, 0, a, wob).multiply(M4(o.r || 0, 0, 0)));
+      const j = ++this.k, a = (i / n) * Math.PI * 2 + (o.off || 0) + wob(j) * .07 * loose, s = 1 + wob(j + 50) * .06 * loose;
+      this.put(g, M4(0, o.y || 0, 0, 0, a, wob(j + 90) * .075 * loose).multiply(M4(o.r || 0, 0, 0, wob(j + 20) * .1 * loose, 0, 0, s)), null, 1 + wob(j + 130) * .07);
     }
     return this;
   }
-  blob(x, y, z, r, c, sy = 1, low) { return this.put(low ? icoLow : ico, M4(x, y, z, 0, 0, 0, r, r * sy, r), c); }
-  dots(n, r, y, size, c) {
-    for (let i = 0; i < n; i++) { const a = i * 2.4, q = r * Math.sqrt((i + 0.5) / n); this.blob(Math.cos(a) * q, y - q * 0.25, Math.sin(a) * q, size, c, 1, 1); }
+  ball(x, y, z, r, c, sy = 1) { return this.put(HI ? ball : ballFar, M4(x, y, z, 0, 0, 0, r, r * sy, r), c); }
+  // Little beads in a sunflower spiral over a dome of radius r.
+  seeds(n, r, y, size, cs, dome = .35, inner = 0) {
+    if (!HI) { n = Math.ceil(n / 4); size *= 1.7; }
+    for (let i = 0; i < n; i++) { const a = i * 2.39996, f = Math.sqrt(inner * inner + (1 - inner * inner) * (i + .5) / n), q = r * f; this.put(HI ? bead : beadFar, M4(Math.cos(a) * q, y + dome * r * (1 - f * f), Math.sin(a) * q, 0, 0, 0, size), cs[Math.floor(f * cs.length * .999)], 1 + wob(i) * .1); }
+    return this;
+  }
+  // Thin threads with a bead on top.
+  threads(n, r, h, c, top, size = .009) {
+    if (!HI) n = Math.ceil(n / 3);
+    for (let i = 0; i < n; i++) { const a = i / n * 6.283 + wob(i) * .1, q = r * (1 + wob(i + 9) * .2), hh = h * (1 + wob(i + 5) * .15); this.put(rod, M4(Math.cos(a) * q * .5, hh / 2, Math.sin(a) * q * .5, 0, -a, -Math.atan2(q, hh), .003, Math.hypot(q, hh), .003), c); this.put(HI ? bead : beadFar, M4(Math.cos(a) * q, hh, Math.sin(a) * q, 0, 0, 0, size), top); }
     return this;
   }
 }
+const rod = new T.CylinderGeometry(1, 1, 1, 4, 1, true);
+const layers = (h, rows) => rows.forEach((r, i) => h.ring(r.n, { off: i * .62, ...r }));
+const floret = f => { const h = new Head(); f(h); return h.build(); };
+const GA = 2.39996, STEM = .5, FACE = .5;
 
-// layers of petals that open wider from the middle outwards (roses, peonies...)
-function layers(h, rows) { rows.forEach((r, i) => h.ring(r.n, { off: i * 0.55, ...r })); }
+const roseOf = (dark, mid, lite) => h => {
+  layers(h, [
+    { n: 5, len: .175, wid: .185, tilt: 2, bend: 62, cup: .35, shape: 'drop', c0: mid, c1: lite },
+    { n: 5, len: .165, wid: .175, tilt: 24, bend: 58, cup: .45, shape: 'drop', c0: dark, c1: lite, y: .006 },
+    { n: 5, len: .155, wid: .155, tilt: 44, bend: 52, cup: .6, shape: 'drop', c0: dark, c1: mid, y: .01 },
+    { n: 4, len: .15, wid: .13, tilt: 60, bend: 44, cup: .8, shape: 'drop', c0: dark, c1: mid, y: .014 },
+    { n: 4, len: .145, wid: .1, tilt: 74, bend: 28, cup: 1, shape: 'drop', c0: dark, c1: mid, y: .018 },
+    { n: 3, len: .14, wid: .066, tilt: 84, bend: 14, cup: 1.2, shape: 'drop', c0: dark, c1: dark, y: .02 }]);
+  sepals(h);
+};
+const sepals = (h, len = .1, n = 5) => h.ring(n, { len, wid: .035, tilt: -12, bend: -35, shape: 'point', c0: '#3f8a41', c1: '#79bf5c', y: -.004 });
 
-const STEM = 0.5;
-const face = 0.5; // how far flat flowers lean towards you
 const RECIPES = {
-  tulip: { make(h) { layers(h, [
-    { n: 3, len: .2, wid: .15, tilt: 62, bend: 42, cup: .5, c0: '#f4b13c', c1: '#e8323f' },
-    { n: 3, len: .21, wid: .16, tilt: 48, bend: 58, cup: .5, c0: '#f4b13c', c1: '#f64a50' }]); } },
-  crocus: { stem: .3, make(h) { layers(h, [
-    { n: 3, len: .19, wid: .1, tilt: 70, bend: 20, cup: .5, shape: 'point', c0: '#d9c2ff', c1: '#8a4fe0' },
-    { n: 3, len: .19, wid: .11, tilt: 58, bend: 22, cup: .5, shape: 'point', c0: '#e6d6ff', c1: '#9b63ea' }]);
-    h.blob(0, .1, 0, .025, '#ff9c1a', 3); } },
-  poppy: { lean: face * .7, make(h) { layers(h, [
-    { n: 3, len: .17, wid: .22, tilt: 20, bend: 35, cup: .25, shape: 'fan', c0: '#5b0d18', c1: '#ff3b2f' },
-    { n: 3, len: .15, wid: .19, tilt: 38, bend: 30, cup: .25, shape: 'fan', c0: '#5b0d18', c1: '#f0261f', y: .01 }]);
-    h.blob(0, .035, 0, .035, '#26331e').dots(10, .06, .045, .008, '#1b1622'); } },
-  marigold: { make(h) { layers(h, [
-    { n: 11, len: .12, wid: .07, tilt: 8, bend: 15, c0: '#e2590c', c1: '#ff9a1c' },
-    { n: 9, len: .1, wid: .065, tilt: 32, bend: 15, y: .015, c0: '#e2590c', c1: '#ffa928' },
-    { n: 6, len: .08, wid: .055, tilt: 58, bend: 15, y: .02, c0: '#e2590c', c1: '#ffb83a' }]); h.blob(0, .05, 0, .03, '#ffb53a'); } },
-  bluebell: { spike: 1, make(h) {
-    const g = new Head(M4(0, 0, 0)); g.ring(5, { len: .1, wid: .055, tilt: 62, bend: -45, cup: .4, shape: 'strap', c0: '#3c55d8', c1: '#86a2ff' });
-    const bell = g.build();
-    for (let i = 0; i < 9; i++) { const a = i * 2.4, y = -.02 + i * .034, r = .075 - i * .004; h.put(bell, M4(Math.cos(a) * r, y, Math.sin(a) * r, 0, -a, -2.3, 1 - i * .05)); } } },
-  daffodil: { lean: face * 1.5, make(h) {
-    h.ring(6, { len: .16, wid: .1, tilt: 6, bend: -6, shape: 'point', c0: '#ffe45c', c1: '#fff09a' });
-    h.ring(8, { len: .12, wid: .06, tilt: 78, bend: -25, cup: .3, shape: 'fan', r: .025, c0: '#ff9d14', c1: '#ff7a0a' }); } },
-  carnation: { make(h) { layers(h, [
-    { n: 9, len: .13, wid: .1, tilt: 14, bend: 10, shape: 'fan', wob: .2, c0: '#e0407f', c1: '#ffa1c6' },
-    { n: 8, len: .12, wid: .09, tilt: 38, bend: 10, shape: 'fan', wob: .2, c0: '#e0407f', c1: '#ff8db9' },
-    { n: 6, len: .11, wid: .08, tilt: 65, bend: 10, shape: 'fan', wob: .15, c0: '#d8336f', c1: '#ff7dae' }]); h.blob(0, -.02, 0, .035, '#5d9b4e', 1.6); } },
-  cosmos: { lean: face, make(h) { h.ring(8, { len: .18, wid: .105, tilt: 6, bend: 6, shape: 'fan', c0: '#c2347f', c1: '#ff8ec4' }); h.blob(0, .015, 0, .035, '#ffc928', .7); } },
-  gerbera: { lean: face, make(h) { layers(h, [
-    { n: 16, len: .19, wid: .055, tilt: 4, bend: 8, shape: 'strap', c0: '#ff5a1f', c1: '#ff8a3c' },
-    { n: 13, len: .14, wid: .045, tilt: 16, bend: 8, y: .012, shape: 'strap', c0: '#ff6a22', c1: '#ffa254' }]);
-    h.blob(0, .02, 0, .05, '#4b2417', .6).dots(12, .055, .05, .01, '#ffd24a'); } },
-  sunflower: { lean: face * 1.3, stem: .62, thick: 1.6, make(h) { layers(h, [
-    { n: 17, len: .15, wid: .065, r: .08, tilt: 4, bend: 10, shape: 'point', c0: '#f59d0a', c1: '#ffd21f' },
-    { n: 15, len: .12, wid: .06, r: .08, tilt: 24, bend: 10, shape: 'point', c0: '#f59d0a', c1: '#ffdc3d' }]);
-    h.blob(0, .005, 0, .105, '#4a2a14', .42).dots(26, .085, .05, .011, '#7d4a1d'); } },
-  rose: { make(h) { layers(h, [
-    { n: 5, len: .15, wid: .15, tilt: 18, bend: 40, cup: .3, c0: '#8e0f28', c1: '#f0364e' },
-    { n: 5, len: .145, wid: .14, tilt: 42, bend: 45, cup: .4, c0: '#8e0f28', c1: '#dd2440' },
-    { n: 4, len: .14, wid: .12, tilt: 62, bend: 45, cup: .5, c0: '#7a0c22', c1: '#cc1b37' },
-    { n: 3, len: .13, wid: .09, tilt: 78, bend: 35, cup: .6, c0: '#6b0a1e', c1: '#b81430' }]); } },
-  lavender: { spike: 1, make(h) { for (let i = 0; i < 26; i++) { const a = i * 2.4, y = i * .0115, r = .034 * (1 - i / 34); h.blob(Math.cos(a) * r, y, Math.sin(a) * r, .021, i % 3 ? '#8d62dd' : '#b592f5', 1.4, 1); } } },
-  hyacinth: { spike: 1, thick: 1.5, stem: .34, make(h) {
-    const g = new Head(M4(0, 0, 0)); g.ring(5, { len: .055, wid: .034, tilt: 35, bend: -45, seg: 2, shape: 'point', c0: '#ff5fa0', c1: '#ffb3d3' });
-    const s = g.build();
-    for (let i = 0; i < 30; i++) { const a = i * 2.4, y = i * .0095, r = .058 * (1 - i / 60); h.put(s, M4(Math.cos(a) * r, y, Math.sin(a) * r, 0, -a, -1.25 + i * .02)); }
-    h.blob(0, .13, 0, .045, '#f0508f', 3.2); } },
-  iris: { make(h) {
-    h.ring(3, { len: .21, wid: .13, tilt: 38, bend: -115, cup: .2, c0: '#ffc629', c1: '#6a35d6' });
-    h.ring(3, { len: .19, wid: .11, tilt: 60, bend: 55, cup: .4, off: 1.05, c0: '#a77cf5', c1: '#8350e6' }); } },
-  anemone: { lean: face, make(h) { layers(h, [
-    { n: 6, len: .16, wid: .13, tilt: 10, bend: 14, c0: '#d8ccf5', c1: '#ffffff' },
-    { n: 5, len: .14, wid: .12, tilt: 20, bend: 14, y: .008, c0: '#c9b8f0', c1: '#fbf8ff' }]);
-    h.blob(0, .03, 0, .038, '#1d1838', .8).dots(16, .075, .045, .009, '#2a2350'); } },
-  mum: { lean: face * .5, make(h) { [[15, 4, .16], [14, 20, .15], [12, 38, .13], [9, 56, .11], [6, 74, .09]].forEach(([n, tilt, len], i) =>
-    h.ring(n, { len, wid: .036, tilt, bend: 24, off: i * .3, y: i * .006, seg: 3, shape: 'strap', c0: '#e8a50c', c1: i > 2 ? '#ffe04d' : '#ffd02e' })); } },
-  lily: { lean: face * 1.2, make(h) {
-    h.ring(3, { len: .24, wid: .1, tilt: 48, bend: -70, cup: .3, shape: 'point', c0: '#b9dd8a', c1: '#ffffff' });
-    h.ring(3, { len: .24, wid: .085, tilt: 44, bend: -70, cup: .3, shape: 'point', off: 1.05, c0: '#ffb6cf', c1: '#fff4f8' });
-    for (let i = 0; i < 6; i++) { const a = i * 1.05 + .5; h.blob(Math.cos(a) * .05, .13, Math.sin(a) * .05, .014, '#c4501a', .7, 1); }
-    h.blob(0, .07, 0, .008, '#bfe08f', 9, 1); } },
-  ranunculus: { make(h) { [[8, 12, .15], [8, 32, .14], [7, 48, .125], [6, 62, .11], [5, 74, .095]].forEach(([n, tilt, len], i) =>
-    h.ring(n, { len, wid: .11 - i * .012, tilt, bend: 45, cup: .4, off: i * .4, seg: 3, c0: '#ef6a35', c1: ['#ffb489', '#ffa676', '#ff9762', '#ff8850', '#f67a42'][i] }));
-    h.blob(0, .05, 0, .028, '#7fae3f'); } },
-  hydrangea: { thick: 1.4, make(h) {
-    const cs = ['#5f8ff0', '#7da8ff', '#8f9bff', '#a9c6ff'];
-    const fl = cs.map(c => new Head(M4(0, 0, 0)).ring(4, { len: .042, wid: .046, tilt: 14, bend: 0, seg: 2, c0: '#dfe8ff', c1: c }).build());
-    h.blob(0, .06, 0, .125, '#5277cf', .8);
-    for (let i = 0; i < 46; i++) { const t = (i + .5) / 46, ph = Math.acos(1 - 1.55 * t), a = i * 2.4;
-      const n = new T.Vector3(Math.sin(ph) * Math.cos(a), Math.cos(ph), Math.sin(ph) * Math.sin(a));
-      h.put(fl[i % 4], new T.Matrix4().compose(new T.Vector3(n.x * .14, .06 + n.y * .115, n.z * .14), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), n), new T.Vector3(1, 1, 1))); } } },
-  peony: { make(h) { layers(h, [
-    { n: 8, len: .19, wid: .16, tilt: 8, bend: 45, cup: .3, c0: '#e8558f', c1: '#ffc2d8' },
-    { n: 8, len: .17, wid: .14, tilt: 30, bend: 50, cup: .4, c0: '#e04a86', c1: '#ffa8c8' },
-    { n: 7, len: .15, wid: .12, tilt: 50, bend: 50, cup: .4, wob: .15, c0: '#d63f7c', c1: '#ff92ba' },
-    { n: 6, len: .13, wid: .1, tilt: 68, bend: 40, cup: .5, wob: .2, c0: '#cc3472', c1: '#ff80ae' }]); } },
-  calla: { make(h) {
-    const P = [], C = [], I = [], n = 12, a = col('#d9ecb4'), b = col('#ffffff');
-    for (let j = 0; j <= 5; j++) for (let i = 0; i <= n; i++) {
-      const t = j / 5, an = i / n * Math.PI * 2, tip = Math.max(0, Math.cos(an)), r = .014 + .09 * t ** 1.8 + tip ** 3 * .06 * t ** 4;
-      P.push(Math.cos(an) * r, .2 * t + tip ** 2 * .06 * t ** 3 - (1 - tip) * .03 * t ** 4, Math.sin(an) * r);
-      C.push(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t);
-      if (j && i) { const k = j * (n + 1) + i; I.push(k - n - 2, k - 1, k - n - 1, k - n - 1, k - 1, k); }
+  tulip: { leaf: 'long', make(h) { const o = { cup: .55, shape: 'drop', c0: '#ffc04a', c1: '#ef2f3f', rim: .22, loose: .5 };
+    layers(h, [{ n: 3, len: .235, wid: .185, tilt: 40, bend: 72, ...o, off: 0 }, { n: 3, len: .235, wid: .18, tilt: 50, bend: 56, ...o, off: 1.047, c1: '#ff5055' }]); h.ball(0, .01, 0, .035, '#ffb544', .8); h.threads(5, .03, .13, '#f5e07a', '#3a2140'); } },
+  crocus: { stem: .3, leaf: 'long', make(h) { const o = { cup: .5, shape: 'drop', c0: '#efe2ff', c1: '#8749dd', vein: .28, loose: .6 };
+    layers(h, [{ n: 3, len: .21, wid: .12, tilt: 36, bend: 44, ...o, off: 0 }, { n: 3, len: .205, wid: .115, tilt: 54, bend: 30, ...o, off: 1.047, c1: '#a06cf0' }]); h.threads(4, .02, .15, '#ffb31a', '#ff8a00', .012); } },
+  poppy: { lean: FACE * .75, make(h) { const o = { cup: .3, shape: 'fan', ruf: .09, c0: '#3d0a14', c1: '#ff3a2c', rim: .1 };
+    layers(h, [{ n: 2, len: .2, wid: .27, tilt: 14, bend: 44, ...o, off: 0 }, { n: 2, len: .195, wid: .26, tilt: 18, bend: 44, ...o, off: 1.571 }, { n: 4, len: .15, wid: .17, tilt: 34, bend: 40, ...o, off: .78, c1: '#f2281e' }]);
+    h.ball(0, .035, 0, .036, '#4d6b2f', 1.1); h.threads(22, .065, .05, '#1d1226', '#1d1226', .009); } },
+  marigold: { make(h) { const o = { shape: 'fan', ruf: .16, c0: '#d64a05', loose: 1.4 };
+    layers(h, [{ n: 12, len: .135, wid: .085, tilt: -4, bend: 24, c1: '#ff8f14', ...o }, { n: 11, len: .125, wid: .08, tilt: 18, bend: 22, y: .012, c1: '#ff9d1f', ...o }, { n: 9, len: .11, wid: .074, tilt: 38, bend: 20, y: .02, c1: '#ffab30', ...o }, { n: 7, len: .095, wid: .066, tilt: 58, bend: 16, y: .024, c1: '#ffb93f', ...o }, { n: 5, len: .08, wid: .055, tilt: 76, bend: 8, y: .026, c1: '#ffc650', ...o }]); h.ball(0, -.02, 0, .034, '#5a9a45', 1.3); } },
+  bluebell: { spike: 1, leaf: 'long', make(h) {
+    const bell = floret(b => { b.ring(6, { len: .1, wid: .052, tilt: 74, bend: -88, cup: .5, shape: 'strap', c0: '#4054d6', c1: '#9db6ff', loose: .3 }); b.ball(0, .005, 0, .016, '#3a49b8'); });
+    const n = HI ? 11 : 8; for (let i = 0; i < n; i++) { const a = i * GA, y = .02 + i * .3 / n, r = .07 - i * .0035; h.put(rod, M4(Math.cos(a) * r * .5, y + .012, Math.sin(a) * r * .5, 0, -a, Math.PI / 2 - .2, .004, r, .004), '#5f9a55'); h.put(bell, M4(Math.cos(a) * r, y, Math.sin(a) * r, 0, -a, -2.5, 1.02 - i * .045), null, 1 + wob(i) * .08); } } },
+  daffodil: { lean: FACE * 1.5, leaf: 'long', make(h) {
+    layers(h, [{ n: 3, len: .185, wid: .13, tilt: 4, bend: -8, shape: 'point', c0: '#ffd83a', c1: '#fff08a', off: 0 }, { n: 3, len: .18, wid: .12, tilt: 12, bend: -8, shape: 'point', c0: '#ffd83a', c1: '#fff5a8', off: 1.047 }]);
+    h.ring(9, { len: .125, wid: .062, tilt: 86, bend: -52, cup: .2, shape: 'fan', ruf: .25, r: .03, c0: '#f59a0c', c1: '#ff6f00', ao: .45, loose: .4 }); h.threads(6, .015, .09, '#ffe27a', '#ffd23f'); } },
+  carnation: { make(h) { const o = { shape: 'fan', ruf: .3, c0: '#cc2f6c', loose: 1.7, rim: .4 };
+    layers(h, [{ n: 9, len: .155, wid: .135, tilt: 2, bend: 26, c1: '#ff9cc4', ...o }, { n: 9, len: .15, wid: .125, tilt: 24, bend: 24, c1: '#ff8cba', ...o }, { n: 8, len: .14, wid: .115, tilt: 44, bend: 20, c1: '#ff7db0', ...o }, { n: 7, len: .135, wid: .1, tilt: 62, bend: 14, c1: '#ff74aa', ...o }, { n: 5, len: .13, wid: .085, tilt: 78, bend: 6, c1: '#ff6aa3', ...o }]); h.ball(0, -.035, 0, .034, '#5d9b4e', 1.8); sepals(h, .05); } },
+  cosmos: { lean: FACE, make(h) { h.ring(8, { len: .2, wid: .14, tilt: 6, bend: 10, shape: 'fan', notch: .07, c0: '#b81e70', c1: '#ff93c8', vein: .2 }); h.ball(0, .008, 0, .032, '#d98a0c', .6); h.seeds(34, .034, .02, .0075, ['#ffd23f', '#ffb81c'], .5); sepals(h, .09, 8); } },
+  gerbera: { lean: FACE, make(h) { layers(h, [
+    { n: 19, len: .2, wid: .058, tilt: 0, bend: 10, shape: 'strap', c0: '#f04410', c1: '#ff9040' }, { n: 17, len: .17, wid: .052, tilt: 13, bend: 10, y: .01, shape: 'strap', c0: '#f55014', c1: '#ffa354' }, { n: 14, len: .085, wid: .026, tilt: 30, bend: 8, y: .016, r: .022, shape: 'thin', seg: 3, c0: '#ff7a2a', c1: '#ffc98a' }]);
+    h.ball(0, .014, 0, .044, '#3c1a14', .5); h.seeds(46, .05, .028, .0072, ['#6b2c1a', '#ffd24a', '#ffe48a'], .3); sepals(h, .12, 9); } },
+  sunflower: { lean: FACE * 1.3, stem: .64, thick: 1.8, leaf: 'wide', make(h) { layers(h, [
+    { n: 19, len: .165, wid: .075, r: .085, tilt: -2, bend: 16, shape: 'point', c0: '#ef8f05', c1: '#ffd01a', vein: .2 }, { n: 18, len: .15, wid: .07, r: .083, tilt: 14, bend: 18, shape: 'point', c0: '#f29a08', c1: '#ffda34', vein: .2, y: .006 }]);
+    h.ball(0, -.004, 0, .108, '#3b200f', .32); h.seeds(110, .105, .022, .0098, ['#5b3a14', '#3b2210', '#6d431b', '#c98a1f'], .14); sepals(h, .19, 13); } },
+  rose: { make: roseOf('#7c0a20', '#d51f3b', '#ff5a6e') },
+  lavender: { spike: 1, make(h) { const f = floret(b => { b.ring(5, { len: .026, wid: .022, tilt: 40, bend: -40, seg: 2, c0: '#6c46c4', c1: '#c3a6ff' }); b.ball(0, -.006, 0, .011, '#5a3da8', 1.5); });
+    const n = HI ? 38 : 20; for (let i = 0; i < n; i++) { const t = i / n, a = i * GA, y = t * .3 + Math.floor(t * 7) * .004, r = .036 * (1 - t * .6); h.put(f, M4(Math.cos(a) * r, y, Math.sin(a) * r, 0, -a, -1 + t * .5, HI ? 1.1 : 1.6), null, 1 + wob(i) * .14); } h.ball(0, .14, 0, .02, '#7a56cf', 7); } },
+  hyacinth: { spike: 1, thick: 1.6, stem: .34, leaf: 'long', make(h) {
+    const f = floret(b => b.ring(6, { len: .06, wid: .026, tilt: 42, bend: -80, seg: 4, shape: 'point', c0: '#ee4a90', c1: '#ffc2dc', loose: .4 }));
+    const n = HI ? 44 : 24; for (let i = 0; i < n; i++) { const t = i / n, a = i * GA, r = .056 * (1 - t * .45); h.put(f, M4(Math.cos(a) * r, t * .31, Math.sin(a) * r, 0, -a, -1.35 + t * .75, HI ? 1 : 1.35), null, 1 + wob(i) * .09); } h.ball(0, .15, 0, .045, '#d83c80', 3.6); } },
+  iris: { leaf: 'long', make(h) {
+    h.ring(3, { len: .245, wid: .165, tilt: 46, bend: -138, cup: .1, shape: 'drop', ruf: .1, c0: '#ffce3a', c1: '#5a2bc8', vein: .3, loose: .4 });
+    h.ring(3, { len: .225, wid: .15, tilt: 58, bend: 62, cup: .4, shape: 'drop', ruf: .1, off: 1.047, c0: '#b18cff', c1: '#8653ea', loose: .4 });
+    h.ring(3, { len: .1, wid: .045, tilt: 38, bend: -30, y: .012, c0: '#fff0a8', c1: '#a67bf5', loose: .3 }); } },
+  anemone: { lean: FACE, make(h) { layers(h, [
+    { n: 6, len: .185, wid: .16, tilt: 6, bend: 20, shape: 'drop', c0: '#b7a3e6', c1: '#ffffff', vein: .07 }, { n: 6, len: .165, wid: .145, tilt: 18, bend: 20, y: .008, shape: 'drop', c0: '#a892df', c1: '#fdfbff', vein: .07 }]);
+    h.ball(0, .024, 0, .034, '#17122e', .85); h.threads(26, .068, .04, '#2a2350', '#17122e', .0085); } },
+  mum: { lean: FACE * .5, make(h) { [[19, -6, .185], [18, 10, .175], [16, 26, .16], [14, 42, .14], [11, 58, .12], [8, 74, .1]].forEach(([n, tilt, len], i) =>
+    h.ring(n, { len, wid: .04, tilt, bend: 30, off: i * .3, y: i * .006, seg: 5, cup: .7, shape: 'strap', c0: '#dd940a', c1: i > 3 ? '#ffe96b' : '#ffd43a' })); } },
+  lily: { lean: FACE * 1.2, make(h) { const o = { cup: .3, shape: 'point', bend: -96, seg: 9, loose: .5 };
+    h.ring(3, { len: .28, wid: .11, tilt: 60, ...o, c0: '#c3e08a', c1: '#ffffff' }); h.ring(3, { len: .275, wid: .13, tilt: 56, ...o, off: 1.047, c0: '#ff8fb8', c1: '#fff6fa', vein: .16 });
+    h.threads(6, .075, .17, '#cfe8a0', '#b5451a', .015); h.put(rod, M4(0, .1, 0, 0, 0, 0, .006, .2, .006), '#cfe8a0'); h.ball(0, .2, 0, .012, '#8a5fa8', .7); } },
+  ranunculus: { make(h) { [[9, 2, .175], [9, 20, .165], [8, 36, .15], [8, 50, .135], [7, 62, .12], [6, 73, .105], [5, 82, .092]].forEach(([n, tilt, len], i) =>
+    h.ring(n, { len, wid: .135 - i * .013, tilt, bend: 52 - i * 4, cup: .5, off: i * .4, y: i * .003, seg: 5, shape: 'drop', c0: '#e8551f', c1: ['#ffc7a0', '#ffb88c', '#ffa978', '#ff9a64', '#ff8c53', '#f97f45', '#ee7138'][i] })); h.ball(0, .05, 0, .024, '#7fae3f'); } },
+  hydrangea: { thick: 1.5, leaf: 'wide', make(h) {
+    const fl = ['#5b86ee', '#7aa3ff', '#9a93ff', '#8ec5ff', '#b8a4ff'].map(c => floret(b => { b.ring(4, { len: .043, wid: .046, tilt: 8, bend: 10, seg: HI ? 4 : 2, shape: 'drop', c0: '#e9f0ff', c1: c }); if (HI) b.put(bead, M4(0, .005, 0, 0, 0, 0, .006), '#f5f2c0'); }));
+    h.ball(0, .06, 0, .12, '#4469bd', .8); const N = HI ? 72 : 44;
+    for (let i = 0; i < N; i++) { const t = (i + .5) / N, ph = Math.acos(1 - 1.6 * t), a = i * GA, n = new T.Vector3(Math.sin(ph) * Math.cos(a), Math.cos(ph), Math.sin(ph) * Math.sin(a)), r = 1 + wob(i) * .05;
+      h.put(fl[i * 3 % 5], new T.Matrix4().compose(new T.Vector3(n.x * .148 * r, .06 + n.y * .12 * r, n.z * .148 * r), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), n).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), i)), new T.Vector3().setScalar(HI ? 1 : 1.25)), null, 1 + wob(i + 7) * .08); } } },
+  peony: { leaf: 'wide', make(h) { const o = { cup: .45, shape: 'drop', ruf: .1, rim: .3 }; layers(h, [
+    { n: 7, len: .22, wid: .2, tilt: -4, bend: 58, c0: '#e8558f', c1: '#ffd3e3', ...o }, { n: 8, len: .2, wid: .18, tilt: 18, bend: 58, c0: '#e04a86', c1: '#ffbfd6', ...o }, { n: 8, len: .18, wid: .155, tilt: 38, bend: 54, c0: '#da4280', c1: '#ffabc9', ...o },
+    { n: 8, len: .165, wid: .13, tilt: 54, bend: 46, c0: '#d33a78', c1: '#ff9abf', ...o, ruf: .2, loose: 1.6 }, { n: 7, len: .15, wid: .105, tilt: 70, bend: 30, c0: '#cc3472', c1: '#ff8ab5', ...o, ruf: .25, loose: 1.8 }, { n: 5, len: .14, wid: .085, tilt: 82, bend: 14, c0: '#c42d6a', c1: '#ff7cac', ...o, ruf: .25 }]); } },
+  calla: { leaf: 'wide', make(h) {
+    const P = [], C = [], I = [], n = HI ? 26 : 12, m = HI ? 10 : 5, a = col('#b9d98a'), b = col('#fffdf6');
+    for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) {
+      const t = j / m, an = (i / n - .5) * 6.6, tip = Math.max(0, Math.cos(an * .955)), r = .013 + .1 * t ** 2 + tip ** 3 * .075 * t ** 4 + (i / n) * .006, curl = t ** 6 * .025;
+      P.push(Math.cos(an) * r, .21 * t + tip ** 2 * .07 * t ** 3 - (1 - tip) * .045 * t ** 3 - curl, Math.sin(an) * r); const k = 1 - .2 * (1 - t);
+      C.push(mix(a.r, b.r, t ** .7) * k, mix(a.g, b.g, t ** .7) * k, mix(a.b, b.b, t ** .7) * k); if (j && i) { const q = j * (n + 1) + i; I.push(q - n - 2, q - 1, q - n - 1, q - n - 1, q - 1, q); }
     }
-    const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('color', new T.BufferAttribute(new Float32Array(C), 3));
-    g.setIndex(I); g.computeVertexNormals(); h.put(g, M4(0, 0, 0, .25, -.8)); h.blob(0, .13, 0, .016, '#ffc21a', 5); } },
-  dahlia: { lean: face * .5, make(h) { [[14, 2, .19], [13, 18, .175], [11, 36, .15], [9, 54, .125], [6, 72, .1]].forEach(([n, tilt, len], i) =>
-    h.ring(n, { len, wid: .062, tilt, bend: 14, cup: .7, off: i * .25, y: i * .008, seg: 3, shape: 'point', c0: '#6d0b2c', c1: ['#ff6d7c', '#f24a62', '#e2334f', '#cc2243', '#b01438'][i] })); } },
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('color', new T.BufferAttribute(new Float32Array(C), 3)); g.setIndex(I); g.computeVertexNormals();
+    h.put(g, M4(0, 0, 0, .3, -.8)); h.put(HI ? ball : ballFar, M4(.012, .13, .02, .3, 0, 0, .0125, .075, .0125), '#ffc21a'); } },
+  dahlia: { lean: FACE * .5, make(h) { [[16, -4, .21], [15, 12, .2], [14, 28, .18], [12, 44, .155], [10, 60, .125], [7, 76, .1]].forEach(([n, tilt, len], i) =>
+    h.ring(n, { len, wid: .068 - i * .004, tilt, bend: 16, cup: .95, off: i * .22, y: i * .008, seg: 5, shape: 'point', c0: '#5f0725', c1: ['#ff7f8c', '#fa5b70', '#ea3d58', '#d62a49', '#bd1c3d', '#a01233'][i] })); } },
   delphinium: { spike: 1, stem: .36, make(h) {
-    const g = new Head(M4(0, 0, 0)).ring(5, { len: .058, wid: .05, tilt: 18, bend: 6, seg: 2, c0: '#ffffff', c1: '#3a62ee' }); const s = g.build();
-    for (let i = 0; i < 20; i++) { const a = i * 2.4, k = 1 - i / 32, r = .05 * k; h.put(s, M4(Math.cos(a) * r, i * .02, Math.sin(a) * r, 0, -a, -1.2, k * 1.05)); }
-    h.blob(0, .18, 0, .014, '#5d9b4e', 14); } },
-  orchid: { lean: face * 1.9, make(h) {
-    const one = new Head(M4(0, 0, 0));
-    one.ring(3, { len: .13, wid: .085, tilt: 4, bend: 10, off: Math.PI / 2, shape: 'point', c0: '#ffffff', c1: '#d77cf0' });
-    for (const s of [0, Math.PI]) one.put(petal({ len: .15, wid: .15, tilt: 8, bend: 8, c0: '#fbeaff', c1: '#c451e6' }), M4(0, .008, 0, 0, s + (s ? .25 : -.25) * -1));
-    one.put(petal({ len: .08, wid: .07, tilt: 45, bend: -60, cup: .8, c0: '#ffcf2f', c1: '#8f1cab' }), M4(0, .012, 0, 0, -Math.PI / 2));
-    one.blob(0, .025, .01, .016, '#fff3b0');
-    const g = one.build(); h.put(g, M4(0, .06, 0, 0, 0, 0, 1)); h.put(g, M4(.1, .03, .17, .12, .2, -.1, .82)); h.put(g, M4(-.1, .02, -.14, -.1, -.2, .1, .72)); } },
-  paradise: { thick: 1.7, make(h) {
-    h.put(petal({ len: .3, wid: .07, tilt: 12, bend: 10, cup: 1.4, shape: 'point', c0: '#3f8d52', c1: '#d8434f' }), M4(-.05, 0, 0));
-    [[70, .24], [88, .26], [106, .24], [124, .2], [52, .2]].forEach(([tilt, len], i) => h.put(petal({ len, wid: .06, tilt, bend: 6, cup: .5, shape: 'point', c0: '#ff6a00', c1: '#ffab1a' }), M4(0, .02, (i - 2) * .012, 0, (i - 2) * .12)));
-    h.put(petal({ len: .24, wid: .045, tilt: 38, bend: 4, cup: .9, shape: 'point', c0: '#2636c9', c1: '#4a63ff' }), M4(0, .03, 0)); } },
-  bluepoppy: { lean: face, make(h) { layers(h, [
-    { n: 4, len: .2, wid: .22, tilt: 10, bend: 30, cup: .25, shape: 'fan', c0: '#5a49d8', c1: '#35b8ff' },
-    { n: 4, len: .17, wid: .19, tilt: 26, bend: 30, cup: .25, shape: 'fan', off: .78, c0: '#5a49d8', c1: '#5fcbff' }]);
-    h.blob(0, .04, 0, .026, '#a5d65a', 1.3).dots(18, .07, .055, .011, '#ffb91f'); } },
-  lotus: { thick: 1.4, make(h) { [[9, 14, .22, '#ff9cc4'], [8, 36, .2, '#ffb3d1'], [7, 56, .175, '#ffc9de']].forEach(([n, tilt, len, c1], i) =>
-    h.ring(n, { len, wid: .09, tilt, bend: 34, cup: .55, off: i * .4, shape: 'point', c0: '#fff6e8', c1 }));
-    h.blob(0, .06, 0, .042, '#ffd640', .8).dots(9, .035, .1, .008, '#7f9c2f'); } },
-  protea: { thick: 1.6, make(h) { [[12, 38, .21, '#ff6f9d'], [11, 54, .21, '#ff8fb1'], [10, 68, .2, '#ffb0c6']].forEach(([n, tilt, len, c1], i) =>
-    h.ring(n, { len, wid: .056, tilt, bend: 24, cup: .5, off: i * .28, shape: 'point', c0: '#7c9b57', c1 }));
-    h.blob(0, .09, 0, .066, '#fff0e6', 1.4).dots(16, .06, .185, .014, '#e8b8c8'); } },
-  blackrose: { make(h) { layers(h, [
-    { n: 5, len: .16, wid: .16, tilt: 18, bend: 40, cup: .3, c0: '#12060f', c1: '#4a1a3c' },
-    { n: 5, len: .15, wid: .145, tilt: 42, bend: 45, cup: .4, c0: '#12060f', c1: '#3a1230' },
-    { n: 4, len: .14, wid: .12, tilt: 62, bend: 45, cup: .5, c0: '#0d040b', c1: '#5b1c43' },
-    { n: 3, len: .13, wid: .09, tilt: 78, bend: 35, cup: .6, c0: '#0d040b', c1: '#7a2456' }]); } },
-  daisy: { lean: face * 1.1, make(h) { layers(h, [
-    { n: 15, len: .17, wid: .06, r: .03, tilt: 3, bend: 10, shape: 'strap', c0: '#ffe9b8', c1: '#ffffff' },
-    { n: 13, len: .15, wid: .055, r: .03, tilt: 14, bend: 10, y: .01, shape: 'strap', c0: '#fff2d0', c1: '#ffffff' }]);
-    h.blob(0, .02, 0, .06, '#ffbe0b', .62).dots(18, .05, .06, .01, '#ffe066'); } }
+    const f = floret(b => { b.ring(5, { len: .062, wid: .054, tilt: 16, bend: 12, seg: HI ? 4 : 2, shape: 'drop', c0: '#7fa0ff', c1: '#2f55e6', loose: .5 }); b.ring(3, { len: .022, wid: .02, tilt: 45, y: .004, seg: 2, c0: '#ffffff', c1: '#ffffff' }); });
+    const n = HI ? 28 : 20; for (let i = 0; i < n; i++) { const t = i / n, a = i * GA, k = 1 - t * .68, r = .055 * k; h.put(f, M4(Math.cos(a) * r, t * .38, Math.sin(a) * r, 0, -a, -1.25 + t * .3, k * 1.08), null, 1 + wob(i) * .1); } h.ball(0, .2, 0, .012, '#5d9b4e', 17); } },
+  orchid: { lean: FACE * 1.7, leaf: 'wide', make(h) {
+    const one = floret(b => {
+      b.ring(3, { len: .145, wid: .095, tilt: 2, bend: 12, off: Math.PI / 2, c0: '#ffffff', c1: '#dd8bf2', vein: .16, loose: .3 });
+      const side = petal({ len: .165, wid: .185, tilt: 6, bend: 12, shape: 'drop', c0: '#fdf1ff', c1: '#c451e6', vein: .2 }); b.put(side, M4(0, .008, 0, 0, .28)); b.put(side, M4(0, .008, 0, 0, Math.PI - .28));
+      const lip = petal({ len: .1, wid: .08, tilt: 58, bend: -110, cup: .8, shape: 'fan', ruf: .1, c0: '#ffd02e', c1: '#8a1aa6' }); b.put(lip, M4(0, .012, 0, 0, -Math.PI / 2)); for (const s of [-.7, .7]) b.put(petal({ len: .045, wid: .032, tilt: 62, bend: 20, c0: '#ffd02e', c1: '#a02fc0' }), M4(0, .014, 0, 0, -Math.PI / 2 + s)); b.ball(0, .03, .004, .014, '#fff3b0', 1.2); });
+    h.put(one, M4(0, .05, 0)); h.put(one, M4(.1, .03, .17, .12, .2, -.1, .84)); h.put(one, M4(-.1, .02, -.14, -.1, -.2, .1, .74)); } },
+  paradise: { thick: 1.9, leaf: 'wide', make(h) {
+    h.put(petal({ len: .34, wid: .085, tilt: 8, bend: 18, cup: 2.2, shape: 'thin', c0: '#3f8d52', c1: '#e0455a' }), M4(-.07, -.01, 0));
+    [[62, .24, -.2], [80, .29, .14], [98, .28, -.12], [114, .23, .2], [48, .19, .1]].forEach(([tilt, len, a], i) => h.put(petal({ len, wid: .066, tilt, bend: 10, cup: .8, shape: 'point', c0: '#ff5a00', c1: '#ffb521', vein: .22 }), M4(0, .02, (i - 2) * .01, 0, a)));
+    h.put(petal({ len: .26, wid: .05, tilt: 34, bend: 8, cup: 1.4, shape: 'thin', c0: '#1c2bb8', c1: '#5a78ff' }), M4(0, .035, .006, 0, .08)); h.put(petal({ len: .2, wid: .04, tilt: 46, bend: 8, cup: 1.4, shape: 'thin', c0: '#1c2bb8', c1: '#4a63ff' }), M4(0, .035, -.006, 0, -.12)); } },
+  bluepoppy: { lean: FACE, make(h) { const o = { cup: .3, shape: 'fan', ruf: .09, c0: '#6a4be0' }; layers(h, [
+    { n: 4, len: .22, wid: .26, tilt: 6, bend: 36, c1: '#2fb4ff', ...o }, { n: 4, len: .19, wid: .21, tilt: 22, bend: 36, off: .78, c1: '#6fd4ff', ...o }]); h.ball(0, .04, 0, .025, '#a5d65a', 1.4); h.threads(30, .07, .06, '#ffe08a', '#ffb20f', .0095); } },
+  lotus: { thick: 1.5, make(h) { const o = { cup: .6, shape: 'point', seg: 8, vein: .16, c0: '#fff3dc' }; [[9, 4, .25, '#ff86b6'], [9, 24, .235, '#ff9bc4'], [8, 42, .215, '#ffb0d0'], [7, 58, .19, '#ffc6dc']].forEach(([n, tilt, len, c1], i) =>
+    h.ring(n, { len, wid: .115 - i * .006, tilt, bend: 44, off: i * .37, c1, ...o })); h.put(new T.CylinderGeometry(.045, .026, .07, 14), M4(0, .05, 0), '#e8d24a'); h.seeds(11, .036, .088, .0065, ['#7f9c2f'], 0); h.threads(26, .062, .07, '#ffe58a', '#ffc21f', .008); } },
+  protea: { thick: 1.8, leaf: 'wide', make(h) { const o = { cup: .7, shape: 'point', rim: .45 }; [[13, 26, .235, '#f4527f'], [13, 40, .235, '#ff6f97'], [12, 54, .23, '#ff8cad'], [11, 66, .215, '#ffa9c1']].forEach(([n, tilt, len, c1], i) =>
+    h.ring(n, { len, wid: .068, tilt, bend: 28, off: i * .25, c0: '#86a05c', c1, ...o })); h.ball(0, .085, 0, .07, '#f3cfd0', 1.3); h.seeds(80, .068, .115, .009, ['#8e3b5a', '#e9a5b6', '#fff0ea'], 1); } },
+  blackrose: { make: roseOf('#0b0309', '#33102a', '#74305c') },
+  daisy: { lean: FACE * 1.1, make(h) { const o = { shape: 'strap', vein: .06, ao: .16 }; layers(h, [
+    { n: 17, len: .185, wid: .068, r: .03, tilt: -2, bend: 14, c0: '#f3e7c4', c1: '#ffffff', ...o }, { n: 16, len: .17, wid: .062, r: .03, tilt: 9, bend: 14, y: .008, c0: '#fff2d0', c1: '#ffffff', ...o }]);
+    h.ball(0, .008, 0, .056, '#e89c08', .5); h.seeds(90, .058, .022, .0078, ['#ffd843', '#ffc51f', '#f7ab0a'], .35); sepals(h, .1, 10); } }
 };
 
 function buildFlower(id) {
-  const r = RECIPES[id], stem = r.stem || STEM, th = r.thick || 1;
-  const h = new Head(M4(0, stem, 0, r.lean || 0));
-  r.make(h);
-  h.add(stemGeo, M4(0, stem / 2, 0, 0, 0, 0, th, stem, th), '#4d9148');
-  const leaf = petal({ len: .24, wid: .07, tilt: 58, bend: -40, cup: .4, shape: 'point', c0: '#3f8440', c1: '#72bf5c' });
-  h.add(leaf, M4(0, stem * .22, 0, 0, .6)); h.add(leaf, M4(0, stem * .38, 0, 0, 3.5, 0, .8));
-  return h.build();
+  const r = RECIPES[id], stem = r.stem || STEM, th = (r.thick || 1) * .0115;
+  const h = new Head(M4(0, stem, 0, r.lean || 0)); r.make(h);
+  // a gently bent stem
+  const curve = [[0, 0, 0], [.012, stem * .35, .006], [-.004, stem * .7, .008], [0, stem + .006, 0]], n = HI ? 4 : 1;
+  const pt = t => { const i = Math.min(2, Math.floor(t * 3)), f = t * 3 - i; return new T.Vector3().fromArray(curve[i]).lerp(new T.Vector3().fromArray(curve[i + 1]), f); };
+  const seg = new T.CylinderGeometry(1, 1.06, 1, HI ? 8 : 4, 1, true);
+  for (let i = 0; i < n; i++) { const a = pt(i / n), b = pt((i + 1) / n), d = b.clone().sub(a), l = d.length(); h.add(seg, new T.Matrix4().compose(a.add(b).multiplyScalar(.5), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()), new T.Vector3(th, l * 1.03, th)), '#4a8f45', .85 + i * .06); }
+  const cut = { v: h.p.length / 3, i: h.i.length }; // bouquets use the flower without its leaves
+  const L = { long: { len: stem * .85, wid: .055, tilt: 78, bend: -38, cup: .9, shape: 'thin' }, wide: { len: .23, wid: .13, tilt: 50, bend: -62, cup: .4, shape: 'point' } }[r.leaf] || { len: .21, wid: .085, tilt: 52, bend: -50, cup: .5, shape: 'point' };
+  const leaf = petal({ ...L, c0: '#2f7438', c1: '#74bf58', vein: -.22, rim: .06 });
+  if (r.leaf === 'long') for (const a of [.6, 2.9, 4.9]) h.add(leaf, M4(0, .01, 0, 0, a, 0, 1 + Math.sin(a) * .12));
+  else [[.2, .6, 1], [.36, 3.4, .9], [.55, 5.2, .7]].forEach(([y, a, s]) => h.add(leaf, M4(0, stem * y, 0, 0, a, 0, s)));
+  const g = h.build(); g.userData.cut = cut; return g;
 }
-export const GEO = Object.fromEntries(FLOWERS.map(x => [x.id, buildFlower(x.id)]));
+const buildAll = hi => { HI = hi; const o = Object.fromEntries(FLOWERS.map(x => [x.id, buildFlower(x.id)])); HI = true; return o; };
+export const GEO = buildAll(true), GEO_FAR = buildAll(false);
 
 export const windTime = { value: 0 };
 export const flowerMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
-flowerMat.onBeforeCompile = s => { // planted flowers sway a little
+flowerMat.onBeforeCompile = s => {
   s.uniforms.uWind = windTime;
   s.vertexShader = 'uniform float uWind;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-  #ifdef USE_INSTANCING
+  #ifdef USE_INSTANCING // planted flowers sway a little
     float sway = sin(uWind * 1.7 + instanceMatrix[3].x * 1.9 + instanceMatrix[3].z * 1.3) * 0.06 * position.y * position.y;
     transformed.x += sway; transformed.z += sway * 0.6;
   #endif`);
+  // Petals let some light through, so their shaded side keeps its colour.
+  s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, diffuseColor.rgb, 0.3);\n#include <opaque_fragment>');
 };
 
-const cone = new T.CylinderGeometry(1, .22, 1, 14, 1, true);
-const torus = new T.TorusGeometry(1, .22, 6, 14);
-// A wrapped bouquet as one mesh. Its handle is at the origin, flowers point up.
+// ---------- bouquets ----------
+const RAINBOW = ['#ff5d5d', '#ff9f43', '#ffd93d', '#5fc96b', '#4aa8ff', '#9b6bff'], PARTY = ['#ff4f9a', '#ffd23f', '#37c2a8', '#5b8cf5'];
+function paperColor(p, u, v, nu) { // u = panel number around, v = 0 bottom to 1 top
+  const alt = p.alt || '#ffffff';
+  switch (p.style) {
+    case 'stripes': return u % 4 < 2 ? p.color : alt;
+    case 'checks': return (Math.floor(u / 2) + Math.floor(v * 7)) % 2 ? p.color : alt;
+    case 'bands': return Math.floor(v * 7) % 2 ? alt : p.color;
+    case 'zigzag': return (Math.floor(v * 14 + Math.abs(u % 6 - 3))) % 5 < 2 ? alt : p.color;
+    case 'rainbow': return RAINBOW[Math.floor(u / nu * 12) % 6];
+    case 'confetti': { const r = Math.abs(wob(u * 13 + Math.floor(v * 14) * 7)); return r > .72 ? PARTY[Math.floor(r * 97) % 4] : p.color; }
+    case 'fade': return [p.color, alt, v];
+    default: return p.color;
+  }
+}
+// A paper cone with a wavy top edge, drawn panel by panel so patterns stay crisp.
+function wrapCone(p, bottom, top, y0, y1, wave, plain) {
+  const nu = p.style && !plain ? 48 : 32, nv = p.style && !plain ? 14 : 3, P = [], C = [], c = new T.Color();
+  const at = (u, v) => { const a = u / nu * Math.PI * 2, r = mix(bottom, top, v ** 1.15) * (1 + Math.cos(a * 8) * wave * v), y = mix(y0, y1, v) + Math.cos(a * 8) * wave * .5 * v * v; return [Math.cos(a) * r, y, Math.sin(a) * r]; };
+  for (let u = 0; u < nu; u++) for (let j = 0; j < nv; j++) {
+    const v = j / nv, w = (j + 1) / nv, k = plain ? plain : paperColor(p, u, v, nu); if (Array.isArray(k)) c.copy(col(k[0])).lerp(col(k[1]), k[2]); else c.copy(col(k));
+    const s = .84 + .16 * v + (u % 4 === 0 ? -.05 : 0);
+    P.push(...at(u, v), ...at(u + 1, w), ...at(u + 1, v), ...at(u, v), ...at(u, w), ...at(u + 1, w)); for (let q = 0; q < 6; q++) C.push(c.r * s, c.g * s, c.b * s);
+  }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('color', new T.BufferAttribute(new Float32Array(C), 3)); g.computeVertexNormals(); return g;
+}
+const torus = new T.TorusGeometry(1, .16, 8, 24);
+const bowCache = {};
+// A bouquet as one mesh. Its handle is at the origin, flowers point up. More flowers make it wider and taller.
 export function bouquetGeo(items, paperId, wrapped = true) {
-  const M = new Mesher(), n = items.length, spread = Math.min(.62, .16 + n * .035);
-  items.forEach((x, i) => {
-    const q = Math.sqrt((i + .3) / Math.max(1, n)) * spread, a = i * 2.4;
-    const axis = new T.Vector3(Math.cos(a), 0, Math.sin(a));
-    const m = new T.Matrix4().makeRotationAxis(axis, q); // lean outwards from the handle
-    m.multiply(M4(0, .02 - q * .06, 0, 0, a * .3, 0, 1));
-    M.add(GEO[x.id], m);
+  const n = items.length, spread = Math.min(.82, .16 + Math.sqrt(n) * .125), extra = wrapped ? Math.max(0, Math.sqrt(n) - 2) * .075 : 0;
+  // In big bouquets only the dozen flowers facing you get the detailed version.
+  const facing = new Set(items.map((_, i) => [i, Math.sin(-i * GA) * Math.sqrt(i) - (i < 4 ? 9 : 0)]).sort((a, b) => a[1] - b[1]).slice(0, 13).map(x => x[0]));
+  const parts = items.map((x, i) => {
+    const q = Math.sqrt((i + .3) / Math.max(1, n)) * spread, a = i * GA;
+    return { geo: (facing.has(i) ? GEO : GEO_FAR)[x.id], m: new T.Matrix4().makeRotationAxis(new T.Vector3(Math.cos(a), 0, Math.sin(a)), q).multiply(M4(0, .02 + extra - q * .05, 0, 0, a * .3)) };
   });
   if (wrapped) {
-    const p = PAPERS.find(x => x.id === paperId) || PAPERS[0], top = Math.tan(spread) * .42 + .08;
-    M.add(cone, M4(0, .22, 0, 0, 0, 0, top, .46, top), p.color);
-    M.add(cone, M4(0, .19, 0, 0, .3, 0, top * 1.07, .4, top * 1.07), '#ffffff');
-    M.add(torus, M4(0, .06, 0, Math.PI / 2, 0, 0, top * .42), p.ribbon);
-    const bow = petal({ len: .1, wid: .07, tilt: 20, bend: 40, c0: p.ribbon, c1: p.ribbon });
-    for (const a of [-1.0, -2.14]) M.add(bow, M4(0, .06, top * .42, 0, a));
+    const p = PAPERS.find(x => x.id === paperId) || PAPERS[0], h = .4 + extra * .75, top = Math.tan(Math.min(.8, spread)) * h * .92 + .07, tie = .045 + top * .12, W = new Mesher();
+    W.add(wrapCone(p, tie * .8, top * .97, .03, h * 1.13, .05, '#fffdfa')); W.add(wrapCone(p, tie, top, 0, h, .035));
+    W.add(wrapCone(p, tie, tie * 1.7, .03, -.09, .06)); // the gathered end below the ribbon
+    W.add(torus, M4(0, .035, 0, Math.PI / 2, 0, 0, tie * 1.12, tie * 1.12, tie * 1.6), p.ribbon);
+    const key = p.ribbon; bowCache[key] ||= [petal({ len: .13, wid: .085, tilt: 34, bend: -50, cup: .9, shape: 'drop', c0: key, c1: key, rim: .1 }), petal({ len: .17, wid: .04, tilt: -50, bend: -30, shape: 'fan', c0: key, c1: key, rim: .1 })];
+    const s = .75 + top;
+    for (const a of [-.75, -2.39]) W.add(bowCache[key][0], M4(0, .035, tie * 1.1, 0, a, 0, s)); for (const a of [-1.2, -1.94]) W.add(bowCache[key][1], M4(0, .035, tie * 1.1, 0, a, 0, s)); W.add(ball, M4(0, .04, tie * 1.25, 0, 0, 0, .02 * s), p.ribbon);
+    parts.push({ geo: W.build(), m: M4(0, 0, 0) });
   }
-  return M.build();
+  return merge(parts);
 }
 
-// Draws every flower once with the game's own renderer to make the menu pictures.
-export function makeIcons(renderer, size = 128) {
-  const scene = new T.Scene(), cam = new T.PerspectiveCamera(27, 1, .1, 10), out = {};
-  scene.add(new T.HemisphereLight('#ffffff', '#b9a5c9', 2.6));
-  const sun = new T.DirectionalLight('#fff3df', 2); sun.position.set(1, 2, 2); scene.add(sun);
-  const mesh = new T.Mesh(GEO.rose, flowerMat); scene.add(mesh);
-  renderer.setPixelRatio(1); renderer.setSize(size, size, false); renderer.setClearColor(0, 0);
+// Draws every flower and paper once to make the menu pictures. Uses its own small renderer, then throws it away.
+export function makeIcons(size = 128) {
+  const renderer = new T.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(27, 1, .1, 10), out = { flowers: {}, papers: {} };
+  scene.add(new T.HemisphereLight('#ffffff', '#c9b5d4', 2.3));
+  const sun = new T.DirectionalLight('#fff3df', 2.2); sun.position.set(1.5, 2, 1.5); scene.add(sun);
+  const mat = flowerMat.clone(); mat.onBeforeCompile = flowerMat.onBeforeCompile;
+  const mesh = new T.Mesh(GEO.rose, mat); scene.add(mesh); renderer.setSize(size, size, false);
+  const snap = () => { renderer.render(scene, cam); const c = document.createElement('canvas'); c.width = c.height = size; c.getContext('2d').drawImage(renderer.domElement, 0, 0); return c; };
   for (const x of FLOWERS) {
-    mesh.geometry = GEO[x.id];
-    const r = RECIPES[x.id], y = (r.stem || STEM) + (r.spike ? .13 : .04), d = r.spike ? 1.05 : .95;
-    cam.position.set(0, y + d * .55, d); cam.lookAt(0, y, 0);
-    renderer.render(scene, cam);
-    const c = document.createElement('canvas'); c.width = c.height = size;
-    c.getContext('2d').drawImage(renderer.domElement, 0, 0);
-    out[x.id] = c;
+    mesh.geometry = GEO[x.id].clone();
+    const r = RECIPES[x.id], y = (r.stem || STEM) + (r.spike ? .13 : .04), d = r.spike ? 1.1 : 1;
+    cam.position.set(0, y + d * .6, d); cam.lookAt(0, y, 0); out.flowers[x.id] = snap(); mesh.geometry.dispose();
   }
+  const few = ['daisy', 'cosmos', 'rose', 'daisy', 'cosmos', 'rose'].map(id => ({ id }));
+  cam.position.set(0, .62, 1.75); cam.lookAt(0, .3, 0);
+  for (const p of PAPERS) { mesh.geometry = bouquetGeo(few, p.id); out.papers[p.id] = snap(); mesh.geometry.dispose(); }
+  mat.dispose(); renderer.dispose(); renderer.forceContextLoss();
   return out;
 }
