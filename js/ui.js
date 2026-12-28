@@ -96,13 +96,13 @@ export function makeUI(g) {
 
   // Menus are drawn at one size and scaled to fit, so a phone held sideways and a computer show the same thing. Narrow screens get a stacked layout.
   function fit() {
-    const c = getComputedStyle(sheet), w = innerWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), h = innerHeight - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom), tall = w < 560;
-    let z = Math.min(1.7, (innerHeight > 560 ? w * .9 : w) / PANEL_W, (innerHeight > 560 ? h * .85 : h) / PANEL_H);
+    const c = getComputedStyle(sheet), W = sheet.clientWidth, H = sheet.clientHeight, w = W - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), h = H - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom), tall = w < 560;
+    let z = Math.min(1.7, (H > 560 ? w * .9 : w) / PANEL_W, (H > 560 ? h * .85 : h) / PANEL_H);
     if (z < 1) z = Math.min(1, Math.max(z, Math.min(w / 700, h / 346))); // small phones squeeze the gaps before shrinking the buttons
     panel.className = tall ? 'tall' : h / z < 376 ? 'low' : ''; panel.style.zoom = tall ? '' : z;
     panel.style.width = tall ? '' : Math.min(PANEL_W, w / z) + 'px'; panel.style.height = tall ? '' : Math.min(PANEL_H, h / z) + 'px';
   }
-  addEventListener('resize', () => { if (open) fit(); });
+  new ResizeObserver(() => { if (open) fit(); }).observe(sheet); // not the resize event: iPhones can send it before the new size is known
 
   function render() {
     const focus = document.activeElement?.dataset?.a, top = body.scrollTop, side = body.querySelector('.tray')?.scrollLeft; shot = null;
@@ -143,6 +143,11 @@ export function makeUI(g) {
     if (a === 'set') return g.A.set(x, x === 'quality' ? v : x === 'look' ? +v : v === '1');
     g.A[a](x);
   });
+  // Phones don't send a click for a second finger, so buttons would do nothing while the other thumb is walking. Press them from the touch itself.
+  // Jump and Pick answer at once. The rest wait for the finger to lift, which full screen needs. Then the click that may follow must not press again.
+  let skip = 0; document.addEventListener('click', e => { if (e.isTrusted && performance.now() < skip) { skip = 0; e.stopPropagation(); e.preventDefault(); } }, true);
+  const press = now => e => { const b = e.target.closest('button'); if (!b || b.disabled || /^(jump|act)$/.test(b.id) !== now) return; if (e.cancelable) e.preventDefault(); else skip = performance.now() + 500; const t = e.changedTouches[0]; if (now || b.contains(document.elementFromPoint(t.clientX, t.clientY))) b.click(); };
+  $('hud').addEventListener('touchstart', press(true), { passive: false }); $('hud').addEventListener('touchend', press(false), { passive: false });
   sheet.addEventListener('pointerdown', e => { if (e.target === sheet) api.close(); });
   return api;
 }

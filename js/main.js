@@ -47,8 +47,9 @@ async function start(handed) {
   // Each graphics level has a pixel budget, so a big monitor costs no more than a small one.
   let level = 3;
   function setLevel(n) { level = n; if (sun.castShadow !== n >= 2) { sun.castShadow = n >= 2; renderer.shadowMap.needsUpdate = true; } resize(); }
+  let viewW = 0, viewH = 0;
   function resize() {
-    const w = innerWidth, h = innerHeight, budget = [450e3, 900e3, 1400e3, 2100e3, 4000e3][level];
+    const w = viewW = canvas.clientWidth || innerWidth, h = viewH = canvas.clientHeight || innerHeight, budget = [450e3, 900e3, 1400e3, 2100e3, 4000e3][level];
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2, Math.sqrt(budget / Math.max(1, w * h)))); renderer.setSize(w, h, false);
     camera.aspect = w / h; camera.fov = w < h ? 82 : 68; camera.updateProjectionMatrix(); placeHands();
   }
@@ -279,7 +280,7 @@ async function start(handed) {
   canvas.addEventListener('pointerdown', e => {
     if (!playing || ui.isOpen()) return;
     if (e.pointerType === 'mouse') { if (locked()) { if (e.button === 0) act(); return; } }
-    if (e.pointerType !== 'mouse' && joy.id === null && e.clientX < innerWidth * .45) {
+    if (e.pointerType !== 'mouse' && joy.id === null && e.clientX < viewW * .45) {
       Object.assign(joy, { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0, t: performance.now() }); stick.style.cssText = `left:${e.clientX}px;top:${e.clientY}px;bottom:auto`; stick.classList.add('on');
     } else if (look.id === null) Object.assign(look, { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, t: performance.now() });
     try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
@@ -313,7 +314,6 @@ async function start(handed) {
   });
   addEventListener('keyup', e => { keys[e.code] = false; });
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
-  addEventListener('resize', resize);
   document.addEventListener('gesturestart', e => e.preventDefault());
 
   let warned = 0; const vel = { x: 0, z: 0 };
@@ -354,6 +354,8 @@ async function start(handed) {
   let last = performance.now(), grown = Date.now(), t = 0, walk = 0, saveIn = 5, slow = 0, frames = 0, spent = 0, before = 0, useless = 0, settled = false, chirp = 2;
   function frame(now) {
     requestAnimationFrame(frame);
+    // Checked every frame: an iPhone game opened from the Home Screen still reports the old size when 'resize' fires.
+    if (canvas.clientWidth !== viewW || canvas.clientHeight !== viewH) resize();
     const raw = (now - last) / 1000; last = now; const dt = Math.min(.05, Math.max(0, raw)); t += dt; windTime.value = t;
     const moving = move(dt, now); if (moving) { const was = Math.floor(walk / 1.21); walk += dt * D.walkSpeed(S.up) * .55; if (Math.floor(walk / 1.21) !== was) play('step', P.z > -10); }
     if (playing && !inShop(P.x, P.z) && (chirp -= dt) < 0) { chirp = 3 + Math.random() * 6; play('bird'); }
