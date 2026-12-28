@@ -196,9 +196,13 @@ export function growGarden(S, dt, rnd = Math.random) {
   return born;
 }
 
+// Bouquets you've made, newest first. While you hold one, it's the first in the list.
+export const MADE_MAX = 12;
+export function remember(S) { S.made = [{ items: S.bouquet.items, paper: S.bouquet.paper }, ...S.made].slice(0, MADE_MAX); }
+
 export function newGame() {
   const S = {
-    v: 1, money: START_MONEY, floors: 1, hand: [], bench: [], bouquet: null, paper: 'kraft',
+    v: 1, money: START_MONEY, floors: 1, hand: [], bench: [], bouquet: null, made: [], paper: 'kraft',
     garden: [], timers: newTimers(), up: { growth: 0, plots: 0, luck: 0, shoes: 0 },
     book: {}, tut: 0, stats: { earned: 0, sold: 0, orders: 0, best: 0 },
     set: { sound: true, look: 1, quality: 'auto' }, time: Date.now()
@@ -215,6 +219,8 @@ export function loadGame(raw) {
   const known = x => BY_ID[x.id];
   S.garden = S.garden.filter(known); S.bench = S.bench.filter(known);
   S.hand = S.hand.filter(x => known(x) && x.src !== 'u'); // unpaid flowers go back on the shelf
+  S.made = S.made.map(m => ({ ...m, items: m.items.filter(known) })).filter(m => m.items.length);
+  if (S.bouquet && !S.made.length) remember(S);
   // The garden keeps growing for up to 10 minutes while you're away.
   growGarden(S, Math.max(0, Math.min(600, (Date.now() - S.time) / 1000)));
   return S;
