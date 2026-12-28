@@ -1,0 +1,325 @@
+// The street, the three-floor shop, the garden, and everything you can bump into.
+import * as T from '../vendor/three.js';
+import { Mesher } from './mesher.js';
+import { GEO_FAR } from './flowers3d.js';
+import { leafBall, treeGeo } from './trees.js';
+import { PROPS } from './props.js';
+import { FLOWERS, shopPrice, FLOOR_COST, YARD, POND, FOUNTAIN, GAZEBO, BLANKET, HIVES, TREES, pathX } from './data.js';
+
+export const FH = 4.5; // floor height
+export const colliders = []; // { x0,x1,y0,y1,z0,z1, on? }
+export const circles = []; // [x, z, radius]
+const solid = (x, z, w, d, y0 = 0, y1 = 2.4, extra = {}) => {
+  const c = { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y0, y1, ...extra };
+  colliders.push(c); return c;
+};
+const inHole = (f, x, z) => z > -4 && z < 5 && (f === 1 ? x < -9 : x > 9);
+
+// Height of the floor under (x, z) for someone whose feet are at y.
+export function groundAt(x, z, y) {
+  let h = 0; const top = y + 0.6;
+  if (Math.abs(x) <= 12 && Math.abs(z) <= 10) {
+    for (const f of [1, 2]) {
+      if (!inHole(f, x, z)) { if (f * FH <= top) h = Math.max(h, f * FH); }
+      else { const r = (f - 1) * FH + (5 - z) / 9 * FH; if (r <= top) h = Math.max(h, r); }
+    }
+  }
+  return h;
+}
+export const inShop = (x, z) => Math.abs(x) < 12 && Math.abs(z) < 10;
+
+// ---------- signs ----------
+function textCanvas(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return c;
+}
+export function canvasTex(c) { const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; }
+const FONT = 'Fredoka, "Trebuchet MS", sans-serif';
+// Largest font up to `size` px that keeps the text inside `room` px.
+function fitText(g, text, size, room, weight = 600) {
+  g.font = `${weight} ${size}px ${FONT}`; const wide = g.measureText(text).width;
+  if (wide > room) g.font = `${weight} ${Math.floor(size * room / wide)}px ${FONT}`;
+}
+export function sign(text, w, h, bg = '#ffffff', fg = '#4a2140', sub) {
+  const px = 200, c = textCanvas(w * px, h * px, (g, W, H) => {
+    const edge = Math.min(W, H) * .05, room = W - H * .3 - edge * 2; // empty space on both sides
+    g.fillStyle = bg; g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, H * .2); g.fill();
+    if (h > .7) { g.strokeStyle = fg; g.globalAlpha = .35; g.lineWidth = edge * .4; g.beginPath(); g.roundRect(edge + 4, edge + 4, W - 2 * edge - 8, H - 2 * edge - 8, H * .15); g.stroke(); g.globalAlpha = 1; }
+    g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+    fitText(g, text, H * (sub ? .36 : .58), room); g.fillText(text, W / 2, H * (sub ? .4 : .53));
+    if (sub) { fitText(g, sub, H * .2, room * .94, 500); g.fillText(sub, W / 2, H * .7); }
+  });
+  const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: canvasTex(c), transparent: true }));
+  const back = new T.Mesh(m.geometry, m.material); back.rotation.y = Math.PI; m.add(back); // readable from behind too
+  return m;
+}
+
+// ---------- shop shelves ----------
+const stand = (x, z, f) => ({ x, z, y: (f - 1) * FH, f });
+const SPOT_LIST = [
+  ...[4, 0, -4].flatMap(z => [stand(-6.9, z, 1), stand(-3.9, z, 1)]), ...[4, .8, -2.4, -5.6].map(z => stand(4.1, z, 1)),
+  ...[2, 3].flatMap(f => [[-6, 5.5], [-2, 6.5], [2, 6.5], [6, 5.5], [-6, .5], [6, .5], [-6, -4.8], [-2, -6.2], [2, -6.2], [6, -4.8]].map(([x, z]) => stand(x, z, f)))
+];
+export const STANDS = FLOWERS.map((x, i) => {
+  const s = { ...SPOT_LIST[i], id: x.id, slots: [] };
+  for (let k = 0; k < 8; k++) s.slots.push({ x: s.x - .63 + (k % 4) * .42, y: s.y + .62, z: s.z + (k < 4 ? .24 : -.24), wait: 0 });
+  return s;
+});
+
+export const PLACES = {
+  door: [0, 1.5, 9.5], back: [0, 1.5, -10.5], bench: [8.2, 1.3, -4], cashier: [9, 1.5, 5.2],
+  board: [11.7, 1.7, .6], lift: [10, 1.5, -9.4], gate2: [-10.5, 1.2, 5.6], gate3: [10.5, FH + 1.2, 5.6], waitA: [-5.2, 0, 8.2], waitB: [-7.8, 0, 8.2]
+};
+
+export function buildWorld(scene) {
+  const M = new Mesher(), G = new Mesher(); // G is unlit: lamps, clouds
+  const ico = new T.IcosahedronGeometry(1, 1), cyl = new T.CylinderGeometry(1, 1, 1, 12);
+  const V = (x, y, z) => new T.Vector3(x, y, z);
+  const pole = (x, y, z, r, h, c, r2 = r) => M.at(cyl, x, y + h / 2, z, c, 0, V(r, h, r2));
+  const plane = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const flat = (x, y, z, w, d, c) => M.at(plane, x, y, z, c, 0, V(w, 1, d));
+
+  // --- ground and street ---
+  flat(0, -.02, 0, 160, 160, '#8ccf63');
+  flat(0, 0, 14, 90, 8, '#e6dccf'); flat(0, 0, 24, 160, 12, '#5d6170');
+  for (let i = -9; i <= 9; i++) { flat(i * 4, .01, 24, 2, .22, '#f6e58d'); flat(i * 4, .011, 14, .06, 8, '#cfc3b4'); }
+  M.box(0, 0, 18.1, 160, .14, .3, '#cfc6bb'); M.box(0, 0, 30, 160, .14, .3, '#cfc6bb');
+  for (let i = -3; i <= 3; i++) flat(i * .9, .012, 24, .5, 11, '#ffffff');
+  flat(0, 0, 33, 160, 6, '#e6dccf');
+  const house = (x, z, w, h, d, c, roof) => {
+    const s = Math.sign(z - 0) > 0 ? -1 : 1, fz = z + s * d / 2;
+    M.box(x, 0, z, w, h, d, c); M.box(x, h, z, w + .6, .5, d + .6, roof);
+    for (let fy = 1; fy < h - 2; fy += 3.2) for (let k = -1; k <= 1; k++) { M.box(x + k * w * .3, fy + .4, fz, w * .18, 1.6, .14, '#ffffff'); M.box(x + k * w * .3, fy + .52, fz + s * .04, w * .14, 1.36, .14, '#8fc7ea'); }
+  };
+  [[-30, 9, '#ffd59e', '#e07a5f'], [-19, 12, '#a9d6e5', '#457b9d'], [-8, 8, '#f7b2bd', '#b5506d'], [3, 11, '#d9c7f2', '#7b5ea7'], [14, 9, '#b9e3c6', '#4c956c'], [26, 13, '#ffe08a', '#d98b26']].forEach(([x, h, c, r]) => house(x, 41, 10, h, 9, c, r));
+  house(-25, 4, 11, 8, 11, '#ffc9a8', '#c96f4a'); house(25, 4, 11, 10, 11, '#bfe0f0', '#4a7fa5');
+
+  // Trees are collected here and drawn as a few instanced meshes at the end.
+  const trees = { green: [], fresh: [], pink: [], greenFar: [], pinkFar: [] };
+  const tree = (x, z, s = 1, kind = 'green') => trees[kind].push([x, z, s]);
+  const bush = (to, x, y, z, r, kind, i = 0) => to.at(leafBall(kind), x, y, z, null, i * 1.7, V(r, r * .9, r));
+  for (const x of [-15.5, 15.5]) { tree(x, 14.5, .9, 'pink'); }
+  [[-26, 16], [27, 16], [-34, 31.5], [-12, 34], [9, 34], [21, 32]].forEach(([x, z], i) => tree(x, z, 1.1, i % 2 ? 'fresh' : 'green'));
+  for (const x of [-8.5, 8.5]) { // street lamps and benches
+    pole(x, 0, 17.2, .07, 3.4, '#3d4457'); G.at(ico, x, 3.6, 17.2, '#fff3c4', 0, .26);
+    M.box(x, .42, 15.4, 2, .1, .5, '#b9773f'); M.box(x, .1, 15.4, 1.6, .34, .3, '#3d4457');
+  }
+  for (let i = 0; i < 9; i++) for (let k = 0; k < 4; k++) G.at(ico, -70 + i * 18 + k * 2.6, 34 + (i * 5) % 9 + (k % 2), -60 + (i * 37) % 120, '#ffffff', k, V(3.2 - Math.abs(k - 1.5), 1.3, 2));
+
+  // parked cars, hot dog stand and traffic lights
+  const prop = (to, k, x, z, ry = 0) => to.at(PROPS[k], x, 0, z, null, ry);
+  prop(M, 'van', 10, 19.5, Math.PI / 2); solid(10, 19.5, 5.4, 2.4); prop(M, 'sedan', -11.5, 19.5, Math.PI / 2); solid(-11.5, 19.5, 4.4, 2.1); prop(M, 'hatch', 11.5, 28.6, -Math.PI / 2); solid(11.5, 28.6, 4.2, 2);
+  for (let i = 0; i < 15; i++) M.at(GEO_FAR[['tulip', 'rose', 'sunflower', 'peony', 'cosmos'][i % 5]], 7.75 + (i % 5) * .42, 1.05, 18.95 + Math.floor(i / 5) * .55, null, i, 1.1);
+  M.box(8.6, .83, 19.5, 2.2, .22, 1.7, '#e2b07a'); M.box(8.6, 1.05, 19.5, 2.08, .015, 1.58, '#6b4630');
+  prop(M, 'hotdog', -7.5, 32.4, Math.PI); solid(-7.5, 32.4, 2.1, 2.4);
+  prop(M, 'light', -4.3, 17.3, Math.PI / 2); prop(M, 'light', 4.3, 30.7, -Math.PI / 2); circles.push([-4.3, 17.3, .3], [4.3, 30.7, .3]);
+
+  // --- the shop ---
+  const WALL = '#fff4ee', TRIM = '#e8638f', DEEP = '#a83a66';
+  const inner = ['#ffdfe8', '#d9f2e4', '#e6dcfa'], tiles = [['#fff7f0', '#f7d9dd'], ['#fbfff9', '#c9e8d2'], ['#fdf9ff', '#dac9f3']];
+  for (let f = 0; f < 3; f++) {
+    const y = f * FH;
+    for (let x = -12; x < 12; x += 1.5) for (let z = -10; z < 10; z += 1) {
+      if (f && inHole(f, x + .75, z + .5)) continue;
+      flat(x + .75, y + (f ? .003 : .02), z + .5, 1.5, 1, tiles[f][(Math.floor(x / 1.5 + 100) + Math.floor(z / 2 + 100)) % 2]);
+    }
+    if (f) { // slab with a hole for the stairs
+      const s = f === 1 ? 1 : -1, c = '#fffaf5';
+      M.box(1.5 * s, y - .3, 0, 21, .297, 20, c); M.box(-10.5 * s, y - .3, -7, 3, .297, 6, c); M.box(-10.5 * s, y - .3, 7.5, 3, .297, 5, c);
+    }
+    for (const s of [-1, 1]) { // side walls, with a painted lining
+      M.box(12.15 * s, y, 0, .3, FH, 20.6, WALL); M.box(11.97 * s, y, 0, .06, FH, 19.7, inner[f]); M.box(11.93 * s, y, 0, .06, .35, 19.7, '#ffffff');
+    }
+    for (const s of [-1, 1]) { // front and back walls with windows
+      const z = 10 * s;
+      for (let k = 0; k < 6; k++) {
+        const x = -10 + k * 4, door = f === 0 && (k === 2 || k === 3), lift = s < 0 && k === 5;
+        if (!door) M.box(x, y, z, 4, lift ? 3.6 : .8, .3, WALL);
+        if (f === 0 && !door) M.box(x, 0, z + .17 * s, 4, .8, .06, TRIM);
+        M.box(x, y + 3.6, z, 4, .9, .3, WALL);
+        if (!door && !lift) { M.box(x, y + .8, z - .05 * s, 3.7, .08, .5, '#ffffff'); M.box(x, y + .8, z, .08, 2.8, .1, '#ffffff'); M.box(x, y + 2.7, z, 4, .08, .1, '#ffffff'); }
+      }
+      for (let k = 0; k <= 6; k++) if (!(f === 0 && k === 3)) M.box(-12 + k * 4, y, z, .36, FH, .42, '#ffffff');
+      M.box(0, y + FH - .32, z + .2 * s, 24.8, .32, .3, TRIM);
+      if (f === 0) { M.box(-2 - .1, 0, z, .3, 3.6, .5, DEEP); M.box(2.1, 0, z, .3, 3.6, .5, DEEP); M.box(0, 3.4, z, 4.4, .25, .5, DEEP); }
+    }
+    for (const [lx, lz] of [[-6, -5], [0, -5], [6, -5], [-6, 3], [6, 3]]) { pole(lx, y + FH - 1.05, lz, .015, .8, '#8b6b7c'); G.at(ico, lx, y + FH - 1.15, lz, '#fff2c9', 0, V(.3, .24, .3)); }
+  }
+  for (let i = 0; i < 26; i++) for (const s of [1, -1]) { // striped awnings
+    const m = new T.Matrix4().makeRotationX(.5 * s); m.multiply(new T.Matrix4().makeScale(.95, .08, 1.7)).setPosition(-11.9 + i * .952, 3.75, 10.9 * s);
+    M.add(new T.BoxGeometry(1, 1, 1), m, i % 2 ? '#ffffff' : TRIM);
+  }
+  M.box(0, 3 * FH, 0, 25, .4, 21, '#ffffff'); M.box(0, 3 * FH + .4, 0, 24, .15, 20, '#c9d6df');
+  for (const s of [-1, 1]) { M.box(0, 3 * FH + .4, 10.3 * s, 25, .7, .3, TRIM); M.box(12.3 * s, 3 * FH + .4, 0, .3, .7, 20.6, TRIM); }
+  M.box(0, 3 * FH + .4, 10.3, 13, 2.6, .5, DEEP);
+  const big = sign('Bouquet Shop', 12, 2.2, '#fff4f7', '#c2255c'); big.position.set(0, 3 * FH + 1.7, 10.6); scene.add(big);
+  for (const s of [-1, 1]) for (let k = 0; k < 6; k++) { // roses on the roof edge and window boxes
+    if (k === 2 || k === 3) continue;
+    M.box(-10 + k * 4, .02, 10 * s + .75 * s, 3, .5, .7, '#b9773f');
+    for (let q = 0; q < 6; q++) bush(M, -11.2 + k * 4 + q * .48, .5, 10.75 * s, .26, 'green', q); for (let q = 0; q < 8; q++) M.at(GEO_FAR[['cosmos', 'tulip', 'crocus', 'poppy'][(q + k) % 4]], -11.3 + k * 4 + q * .37, .38, (10.75 + (q % 2 - .5) * .24) * s, null, q, 1);
+  }
+
+  for (let i = 0; i < 4; i++) M.at(PROPS.basket, 3, .02 + i * .13, 8.8, null, i * .12); circles.push([3, 8.8, .3]);
+
+  // stairs
+  const stairs = (x, y, rail) => {
+    for (let i = 0; i < 15; i++) { M.box(x, y, 5 - .3 - i * .6, 3, (i + 1) * .3 - .003, .6, i % 2 ? '#e9c79f' : '#dcb488'); M.box(x, y + (i + 1) * .3 - .06, 5 - i * .6, 3, .06, .05, DEEP); }
+    const m = new T.Matrix4().makeRotationX(Math.atan2(4.5, 9)); m.multiply(new T.Matrix4().makeScale(.1, .1, 10.06)).setPosition(rail, y + 2.25 + 1.05, .5);
+    M.add(new T.BoxGeometry(1, 1, 1), m, DEEP);
+    for (let i = 0; i <= 6; i++) M.box(rail, y + i * .75, 5 - i * 1.5, .07, 1.05, .07, '#ffffff');
+    for (let i = 0; i <= 9; i++) M.box(rail, y + FH, 5 - i, .06, 1, .06, '#ffffff');
+    M.box(rail, y + FH + 1, .5, .1, .08, 9.1, DEEP); M.box(x, y + FH + 1, 5, 3, .08, .1, DEEP);
+    for (let i = 0; i < 4; i++) M.box(x - 1.3 + i * .87, y + FH, 5, .06, 1, .06, '#ffffff');
+    solid(rail, .5, .2, 9, y, y + FH + 2.4); solid(x, 5, 3, .2, y + FH + .1, y + FH + 2.4); solid(x, -3.95, 3, .12, y, y + 3.5);
+  };
+  stairs(-10.5, 0, -9); stairs(10.5, FH, 9);
+
+  // lift doors on each floor
+  for (let f = 0; f < 3; f++) {
+    const y = f * FH; M.box(10, y, -9.7, 2.6, 3.1, .5, '#d9b26a'); M.box(9.45, y + .05, -9.48, 1.05, 2.65, .14, '#c7d3de'); M.box(10.55, y + .05, -9.48, 1.05, 2.65, .14, '#b6c4d1');
+    const s = sign(`Lift · Floor ${f + 1}`, 2, .42, '#4a2140', '#ffffff'); s.position.set(10, y + 2.92, -9.42); scene.add(s);
+  }
+  solid(10, -9.7, 2.6, .6, 0, 3 * FH);
+
+  // shelves with their price tags
+  STANDS.forEach((s, i) => {
+    const wood = ['#d49a6a', '#c98d5c'][i % 2], soil = '#6b4630';
+    M.box(s.x, s.y, s.z, 1.8, .16, 1.1, '#8a5a3b'); M.box(s.x, s.y + .16, s.z, 1.9, .5, 1.2, wood);
+    for (const k of [-.5, 0, .5]) M.box(s.x + k * 1.2, s.y + .16, s.z, .05, .5, 1.24, '#f0c79b');
+    M.box(s.x, s.y + .6, s.z, 1.74, .09, 1.04, soil); M.box(s.x, s.y + .62, s.z, 1.96, .06, 1.26, '#f0c79b');
+    M.box(s.x, s.y + .625, s.z, 1.74, .075, 1.04, soil);
+    solid(s.x, s.z, 1.9, 1.2, s.y + .1, s.y + 2.4);
+  });
+  for (let f = 1; f <= 3; f++) {
+    const list = STANDS.filter(s => s.f === f), cw = 256, ch = 80;
+    const c = textCanvas(cw, ch * list.length, g => list.forEach((s, i) => {
+      const x = FLOWERS.find(q => q.id === s.id), y = i * ch;
+      g.fillStyle = '#fffdf8'; g.fillRect(0, y, cw, ch); g.fillStyle = '#c2255c'; g.fillRect(168, y, 88, ch);
+      g.textBaseline = 'middle'; g.fillStyle = '#4a2140'; fitText(g, x.name, 34, 144);
+      g.textAlign = 'left'; g.fillText(x.name, 10, y + ch / 2); g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = `600 36px ${FONT}`; g.fillText('$' + shopPrice(x.id), 212, y + ch / 2);
+    }));
+    const P = [], U = [];
+    list.forEach((s, i) => {
+      const v1 = 1 - i / list.length, v0 = 1 - (i + 1) / list.length;
+      for (const [nx, nz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+        const cx = s.x + nx * .985, cz = s.z + nz * .635, cy = s.y + .4, hw = .5, hh = .157, rx = nz, rz = -nx;
+        const q = (a, b) => [cx + rx * a * hw, cy + b * hh, cz + rz * a * hw];
+        P.push(...q(-1, -1), ...q(1, -1), ...q(1, 1), ...q(-1, -1), ...q(1, 1), ...q(-1, 1)); U.push(0, v0, 1, v0, 1, v1, 0, v0, 1, v1, 0, v1);
+      }
+    });
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(U), 2));
+    scene.add(new T.Mesh(g, new T.MeshBasicMaterial({ map: canvasTex(c) })));
+  }
+
+  // cashier desk
+  M.box(9, 0, 5.2, 1, 1, 4.4, TRIM); M.box(9, 1, 5.2, 1.2, .1, 4.6, '#ffffff'); for (let i = 0; i < 5; i++) M.box(8.48, .15, 3.6 + i * .8, .06, .7, .5, '#ffd6e2');
+  M.box(9.05, 1.1, 4.2, .5, .32, .55, '#3d4457'); M.box(8.98, 1.42, 4.2, .12, .4, .5, '#2b3040'); M.box(8.91, 1.47, 4.2, .02, .3, .42, '#7ff0c0');
+  solid(9, 5.2, 1.1, 4.5); solid(10.7, 7.5, 2.6, .2); solid(10.7, 3, 2.6, .2); M.box(10.7, 0, 7.5, 2.4, 1, .12, TRIM); M.box(10.7, 0, 3, 2.4, 1, .12, TRIM);
+  // workbench
+  M.box(8.2, .85, -4, 3, .12, 1.4, '#e9b67c'); M.box(8.2, .3, -4, 2.7, .08, 1.1, '#c98d5c');
+  for (const a of [-1.35, 1.35]) for (const b of [-.55, .55]) M.box(8.2 + a, 0, -4 + b, .14, .86, .14, '#9c6a41');
+  ['#ff8fb5', '#9ed9bf', '#ffe28a', '#9fd0f5'].forEach((c, i) => { const m = new T.Matrix4().makeRotationZ(Math.PI / 2); m.multiply(new T.Matrix4().makeScale(.07, .9, .07)).setPosition(9.1, 1.04 + (i > 1 ? .13 : 0), -4.4 + (i % 2) * .15); M.add(cyl, m, c); });
+  solid(8.2, -4, 3, 1.4);
+  // upgrades board
+  M.box(11.85, .9, .6, .12, 1.9, 2.8, '#9c6a41');
+  const ups = sign('Upgrades', 2.5, 1.6, '#3f7f5f', '#ffffff', 'Grow your shop'); ups.position.set(11.77, 1.85, .6); ups.rotation.y = -Math.PI / 2; scene.add(ups);
+  // middle of floors 2 and 3
+  const planter = (y, c) => { pole(0, y, 0, 1.7, .5, '#ffffff'); pole(0, y + .5, 0, 1.55, .04, '#6b4630'); solid(0, 0, 3, 3, y + .1, y + 2.4); for (let i = 0; i < 12; i++) bush(M, Math.cos(i * .524) * 1.22, y + .6, Math.sin(i * .524) * 1.22, .28, c[i % c.length], i); };
+  planter(FH, ['pink', 'green']); M.at(treeGeo('pink', 1), 0, FH + .5, 0, null, 0, .62);
+  planter(2 * FH, ['green', 'fresh']); for (let i = 0; i < 14; i++) M.at(GEO_FAR[['lotus', 'daisy', 'orchid'][i % 3]], Math.cos(i * 2.4) * (.15 + i * .05), 2 * FH + .5, Math.sin(i * 2.4) * (.15 + i * .05), null, i, 1.9 - i * .05);
+
+  // floor signs
+  [['Floor 1 · Everyday flowers', 0], ['Floor 2 · Garden favourites', 1], ['Floor 3 · Rare flowers', 2]].forEach(([t, f]) => { const s = sign(t, 4.4, .6, '#ffffff', DEEP); s.position.set(0, f * FH + 3.35, f ? 3 : 5); scene.add(s); });
+  const hang = (t, x, y, z, ry, bg) => { const s = sign(t, 2.2, .5, bg, '#ffffff'); s.position.set(x, y, z); s.rotation.y = ry; scene.add(s); };
+  hang('Cashier', 9, 3, 5.2, -Math.PI / 2, '#c2255c'); hang('Workbench', 8.2, 2.75, -4, 0, '#b9773f'); hang('Customers', -6.5, 3.05, 8.2, 0, '#2f7fc4');
+  hang('Backyard', 0, 3.1, -9.7, 0, '#3f7f5f'); hang('Shop', 0, 3.1, -10.45, Math.PI, '#c2255c');
+  flat(-6.5, .03, 8.2, 4.6, 1.6, '#9fd0f5');
+
+  // locked gates at the bottom of each staircase
+  const gates = {};
+  for (const [f, x] of [[2, -10.5], [3, 10.5]]) {
+    const y = (f - 2) * FH, g = new T.Group(), mm = new Mesher();
+    mm.box(0, 0, 0, .16, 1.5, .16, DEEP).box(-1.4, 0, 0, .14, 1.5, .14, DEEP).box(1.4, 0, 0, .14, 1.5, .14, DEEP); for (const h of [.35, .8, 1.25]) mm.box(0, h, 0, 2.9, .14, .1, '#ffffff');
+    g.add(new T.Mesh(mm.build(), new T.MeshLambertMaterial({ vertexColors: true })));
+    const s = sign(`Unlock floor ${f}`, 2.5, .8, '#ffd34d', '#4a2140', `$${FLOOR_COST[f].toLocaleString('en-US')}`); s.position.set(0, 1.95, .02); g.add(s);
+    g.position.set(x, y, 5.25); scene.add(g);
+    gates[f] = { group: g, col: solid(x, 5.25, 3, .2, y, y + 4) };
+  }
+
+  // walls you can bump into
+  const top = 3 * FH;
+  solid(-7.1, 10, 10.2, .4, 0, top); solid(7.1, 10, 10.2, .4, 0, top); solid(0, 10, 4, .4, FH, top);
+  solid(-7.1, -10, 10.2, .4, 0, top); solid(7.1, -10, 10.2, .4, 0, top); solid(0, -10, 4, .4, FH, top);
+  solid(-12.1, 0, .4, 20.4, 0, top); solid(12.1, 0, .4, 20.4, 0, top);
+  solid(0, 34.5, 80, 2, 0, 9); solid(-19.5, 21, 2, 28, 0, 9); solid(19.5, 21, 2, 28, 0, 9);
+  for (const s of [-1, 1]) { solid(18.2 * s, 10, 12, 1, 0, 9); M.box(18.2 * s, 0, 10, 12, 1.6, 1, '#4c9a4a'); M.box(18.2 * s, 1.6, 10, 11.8, .2, .8, '#6cc05a'); }
+
+  // --- backyard ---
+  const Y = new Mesher(), box = (...a) => Y.box(...a), put = (...a) => Y.at(...a), rnd = i => { const q = Math.sin(i * 91.7) * 43758.5; return q - Math.floor(q); };
+  const disc = new T.CylinderGeometry(1, 1, 1, 20), post = (x, y, z, r, h, c) => put(cyl, x, y + h / 2, z, c, 0, V(r, h, r)), slab = (x, y, z, rx, rz, c, h = .02) => put(disc, x, y, z, c, 0, V(rx, h, rz));
+  const midZ = (YARD.far - 10) / 2, depth = -YARD.far - 10;
+  put(plane, 0, .004, midZ, '#7cc557', 0, V(YARD.x * 2, 1, depth));
+  for (let i = 0; i < 46; i++) { const x = (rnd(i) * 2 - 1) * (YARD.x - 5), z = -19 - rnd(i + 60) * (depth - 14); slab(x, .006 + i * .0004, z, 2 + rnd(i + 9) * 3, 1.6 + rnd(i + 30) * 2.4, i % 2 ? '#86cf60' : '#72bb4f', .004); }
+  const blade = new T.BufferGeometry(); blade.setAttribute('position', new T.BufferAttribute(new Float32Array([-.03, -.15, 0, .03, -.15, 0, .01, .17, 0, .03, -.15, .01, -.03, -.15, .01, .01, .17, .01]), 3)); blade.setAttribute('normal', new T.BufferAttribute(new Float32Array(Array(6).fill([0, 1, 0]).flat()), 3)); // tufts of grass
+  for (let i = 0; i < 900; i++) { const x = (rnd(i + 200) * 2 - 1) * (YARD.x - 1), z = -16 - rnd(i + 900) * (depth - 8); if (Math.hypot(x - POND[0], z - POND[1]) < 6.6 || Math.abs(x - pathX(z)) < 1.2) continue; for (let k = 0; k < 3; k++) put(blade, x + (k - 1) * .07, .11 + (k % 2) * .03, z + rnd(i + k) * .1, ['#5fae42', '#69b94a', '#4f9d3a'][k], i, V(1, .8 + rnd(i * 3 + k) * .5, 1)); }
+  for (let i = 0; i < 46; i++) { const z = -15.2 - i * .95; if (Math.abs(z + 30) < 2.2 && Math.abs(pathX(z)) < 1.6) continue; slab(pathX(z), .03, z, .62 + rnd(i) * .14, .42 + rnd(i + 5) * .08, i % 2 ? '#e4d9c6' : '#d6c8b2', .05); }
+  // wooden deck with string lights and a table
+  for (let i = 0; i < 16; i++) box(0, 0, -10.45 - i * .28, 17, .05, .265, i % 2 ? '#c99561' : '#d3a06b');
+  for (const x of [-8.2, 8.2]) { post(x, 0, -14.6, .07, 3.1, '#8a5a3b'); circles.push([x, -14.6, .15]); }
+  for (let i = 0; i <= 24; i++) { const t = i / 24, x = -8.2 + t * 16.4, y = 3 - Math.sin(t * Math.PI * 3) ** 2 * .45; G.at(ico, x, y, -14.6, ['#ffe58a', '#ffb3cf', '#a9e4ff'][i % 3], 0, .085); if (i < 24) { const y2 = 3 - Math.sin((i + 1) / 24 * Math.PI * 3) ** 2 * .45, dx = 16.4 / 24, dy = y2 - y, m = new T.Matrix4().makeRotationZ(Math.atan2(dy, dx)); m.multiply(new T.Matrix4().makeScale(Math.hypot(dx, dy), .015, .015)).setPosition(x + dx / 2, (y + y2) / 2 + .08, -14.6); Y.add(new T.BoxGeometry(1, 1, 1), m, '#5a4636'); } }
+  post(-5.6, 0, -12.6, .09, .8, '#8a5a3b'); slab(-5.6, .82, -12.6, .85, .85, '#fff4ee', .06); circles.push([-5.6, -12.6, .85]); for (const s of [-1, 1]) { post(-5.6 + s * 1.35, 0, -12.6, .3, .48, '#e8638f'); }
+  // flower stall, signpost, and the farm over the fence
+  prop(Y, 'stall', 12, -13.6, Math.PI / 2); circles.push([11, -13.6, 1], [13, -13.6, 1]);
+  for (let i = 0; i < 14; i++) put(GEO_FAR[['daffodil', 'gerbera', 'hydrangea', 'lily', 'anemone', 'marigold', 'iris'][i % 7]], 10.9 + (i % 7) * .37, 1, -13.42 - Math.floor(i / 7) * .36, null, i, 1);
+  box(12, .72, -13.6, 2.7, .28, .8, '#e2b07a'); box(12, 1, -13.6, 2.58, .015, .68, '#6b4630');
+  prop(Y, 'signpost', 4.4, -15.4); circles.push([4.4, -15.4, .2]); [['Pond', 1.9, -.05], ['Picnic', 1.4, .05]].forEach(([t, y, x]) => { const s = sign(t, .8, .26, '#e98a63', '#fffaf0'); s.position.set(4.4 + x, y, -15.26); scene.add(s); });
+  prop(Y, 'barn', 47, -30, -Math.PI / 2); prop(Y, 'mill', 16, -86);
+  // fence and hedges
+  const pick = (x, z, along) => { box(x, 0, z, along ? .34 : .08, 1.2, along ? .08 : .34, '#ffffff'); };
+  for (let x = -YARD.x; x <= YARD.x; x += .75) pick(x, YARD.far, true);
+  for (let z = YARD.far; z <= -11.2; z += .75) { pick(-YARD.x, z); pick(YARD.x, z); }
+  for (const h of [.35, .85]) { box(0, h, YARD.far + .06, YARD.x * 2, .12, .06, '#f1e6e9'); for (const s of [-1, 1]) box((YARD.x - .06) * s, h, midZ, .06, .12, depth, '#f1e6e9'); }
+  for (const s of [-1, 1]) { box(21.3 * s, 0, -10.8, 18, 1.7, .8, '#4c9a4a'); box(21.3 * s, 1.7, -10.8, 17.8, .2, .6, '#6cc05a'); solid(21.3 * s, -10.8, 18, .8, 0, 9); solid((YARD.x + .2) * s, midZ, .8, depth + 2, 0, 9); }
+  solid(0, YARD.far - .2, YARD.x * 2 + 2, .8, 0, 9);
+  // trees inside and all around
+  TREES.forEach(([x, z, s], i) => { tree(x, z, s, i % 3 === 1 ? 'pink' : i % 3 ? 'fresh' : 'green'); circles.push([x, z, .32 * s]); });
+  for (let i = 0; i < 26; i++) { if (i === 10) continue; /* leaves the barn in view */ const a = i < 8 ? [-35 - rnd(i) * 4, -14 - i * 8] : i < 16 ? [35 + rnd(i) * 4, -14 - (i - 8) * 8] : [-34 + (i - 16) * 7.5, -76 - rnd(i) * 4]; tree(a[0], a[1], 1.3 + rnd(i + 3) * .5, i % 5 ? 'greenFar' : 'pinkFar'); }
+  { // tyre swing on the big tree
+    const [x, z] = TREES[0]; box(x - 1.7, 3.5, z + .9, 3.4, .16, .16, '#8a5a3b', .5); for (const s of [-.35, .35]) box(x - 2.7 + s, .75, z + 1.45, .03, 2.8, .03, '#e9d7b5'); box(x - 2.7, .7, z + 1.45, .95, .08, .4, '#e8638f'); }
+  // pond with lily pads
+  { const [x, z, r] = POND; slab(x, .02, z, r, r * .9, '#d8cba9', .05); slab(x, .04, z, r * .93, r * .83, '#58b8e8', .04); slab(x + .6, .063, z - .4, r * .6, r * .5, '#7bcdf3', .005); circles.push([x, z, r * .9]);
+    for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283, q = r * (.97 + rnd(i) * .08); put(ico, x + Math.cos(a) * q, .08, z + Math.sin(a) * q * .9, ['#b9bec7', '#cfd4db', '#a6acb6'][i % 3], i, V(.3 + rnd(i + 4) * .25, .22, .28)); }
+    [[-2, 1.5], [1.8, 2.2], [2.6, -1.8], [-2.8, -1.6], [.2, -.2]].forEach(([a, b], i) => { slab(x + a, .085, z + b, .55, .5, '#4c9a4a', .02); if (i % 2 === 0) { put(ico, x + a, .2, z + b, '#ff9cc4', 0, V(.2, .12, .2)); put(ico, x + a, .26, z + b, '#ffe27a', 0, .07); } });
+    for (let i = 0; i < 9; i++) { post(x - r * .8 + rnd(i) * 1.4, 0, z - r * .6 + rnd(i + 8) * 1.2, .025, 1.3 + rnd(i) * .5, '#5b9b48'); post(x - r * .8 + rnd(i) * 1.4, 1.2 + rnd(i) * .5, z - r * .6 + rnd(i + 8) * 1.2, .06, .3, '#8a5a3b'); } }
+  // fountain
+  { const [x, z, r] = FOUNTAIN; slab(x, .25, z, r, r, '#d8dee6', .5); slab(x, .51, z, r * .86, r * .86, '#6cc7f2', .02); post(x, .4, z, .16, 1.1, '#d8dee6'); slab(x, 1.5, z, .58, .58, '#d8dee6', .12); slab(x, 1.57, z, .48, .48, '#8fd8f8', .02); G.at(ico, x, 1.78, z, '#d6f3ff', 0, V(.14, .32, .14)); circles.push([x, z, r]); }
+  // gazebo
+  { const [x, z] = GAZEBO; slab(x, .06, z, 3.6, 3.6, '#f1e6e9', .12); slab(x, .125, z, 3.3, 3.3, '#d3a06b', .02);
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + Math.PI / 8, px = x + Math.cos(a) * 3.2, pz = z + Math.sin(a) * 3.2; post(px, 0, pz, .1, 2.9, '#ffffff'); circles.push([px, pz, .16]); bush(Y, px, 2.9, pz, .36, i % 2 ? 'pink' : 'green', i); }
+    put(new T.ConeGeometry(4, 1.6, 8), x, 3.7, z, '#e8638f'); put(ico, x, 4.6, z, '#ffd34d', 0, .22); post(x, .1, z, .3, .5, '#ffffff'); slab(x, .65, z, .75, .75, '#ffffff', .07); circles.push([x, z, .75]); }
+  // picnic blanket and beehives
+  { const [x, z] = BLANKET; for (let i = 0; i < 6; i++) for (let k = 0; k < 6; k++) box(x - 1.5 + i * .6, .01, z - 1.5 + k * .6, .6, .02, .6, (i + k) % 2 ? '#ffffff' : '#ee5a6f'); box(x + .5, .03, z - .3, .8, .4, .5, '#c98d5c'); box(x + .5, .43, z - .3, .84, .06, .54, '#a86f42'); put(ico, x - .5, .13, z + .4, '#e8323f', 0, .12); put(ico, x - .75, .12, z + .25, '#ffd34d', 0, .11); circles.push([x + .5, z - .3, .5]); }
+  { const [x, z] = HIVES; for (const s of [-.8, .8]) { box(x + s, 0, z, .7, .35, .6, '#8a5a3b'); box(x + s, .35, z, .8, .9, .7, s > 0 ? '#ffe08a' : '#a9d6e5'); box(x + s, 1.25, z, .92, .1, .82, '#ffffff'); box(x + s, .5, z + .36, .3, .06, .02, '#4a2140'); } circles.push([x, z, 1.3]); }
+  const leafMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), tm = new T.Matrix4();
+  for (const kind in trees) {
+    const list = trees[kind], far = kind.endsWith('Far'), m = new T.InstancedMesh(treeGeo(kind.replace('Far', ''), far ? .35 : 1), leafMat, list.length);
+    list.forEach(([x, z, s], i) => m.setMatrixAt(i, tm.makeRotationY(i * 2.1).scale(V(s, s * (.94 + (i % 3) * .06), s)).setPosition(x, 0, z)));
+    m.castShadow = !far; scene.add(m);
+  }
+  const yardMesh = new T.Mesh(Y.build(), new T.MeshLambertMaterial({ vertexColors: true })); yardMesh.castShadow = yardMesh.receiveShadow = true; scene.add(yardMesh);
+
+  const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, shadowSide: T.BackSide });
+  const main = new T.Mesh(M.build(), mat); main.castShadow = main.receiveShadow = true; scene.add(main);
+  scene.add(new T.Mesh(G.build(), new T.MeshBasicMaterial({ vertexColors: true, fog: false })));
+
+  const glass = new Mesher();
+  for (let f = 0; f < 3; f++) for (const s of [-1, 1]) for (let k = 0; k < 6; k++) { if ((f === 0 && (k === 2 || k === 3)) || (s < 0 && k === 5)) continue; glass.box(-10 + k * 4, f * FH + .85, 10 * s, 3.7, 2.8, .03, '#cdeeff'); }
+  scene.add(new T.Mesh(glass.build(), new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .22, depthWrite: false })));
+
+  // mirror
+  const frame = new Mesher().box(-11.86, .1, -7, .1, 3, 2.5, '#f2ab0c'); scene.add(new T.Mesh(frame.build(), mat));
+  const mirror = new T.Reflector(new T.PlaneGeometry(2.2, 2.7), { textureWidth: 384, textureHeight: 470, color: 0xe9eef2, multisample: 0 });
+  mirror.position.set(-11.79, 1.6, -7); mirror.rotation.y = Math.PI / 2; mirror.camera?.layers.enable(1); scene.add(mirror);
+  const dull = new T.Mesh(new T.PlaneGeometry(2.2, 2.7), new T.MeshBasicMaterial({ color: '#c7dbe6' })); dull.position.copy(mirror.position); dull.rotation.copy(mirror.rotation); scene.add(dull);
+
+  return { gates, mirror, dull, main, yard: yardMesh };
+}
