@@ -1,6 +1,8 @@
 // The street, the three-floor shop, the garden, and everything you can bump into.
 import * as T from '../vendor/three.js';
 import { Mesher } from './mesher.js';
+import { GEO_FAR } from './flowers3d.js';
+import { leafBall, treeGeo } from './trees.js';
 import { FLOWERS, shopPrice, FLOOR_COST, YARD, POND, FOUNTAIN, GAZEBO, BLANKET, HIVES, TREES, pathX } from './data.js';
 
 export const FH = 4.5; // floor height
@@ -31,14 +33,19 @@ function textCanvas(w, h, draw) {
 }
 export function canvasTex(c) { const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; }
 const FONT = 'Fredoka, "Trebuchet MS", sans-serif';
+// Largest font up to `size` px that keeps the text inside `room` px.
+function fitText(g, text, size, room, weight = 600) {
+  g.font = `${weight} ${size}px ${FONT}`; const wide = g.measureText(text).width;
+  if (wide > room) g.font = `${weight} ${Math.floor(size * room / wide)}px ${FONT}`;
+}
 export function sign(text, w, h, bg = '#ffffff', fg = '#4a2140', sub) {
-  const px = 128, c = textCanvas(w * px, h * px, (g, W, H) => {
+  const px = 200, c = textCanvas(w * px, h * px, (g, W, H) => {
+    const edge = Math.min(W, H) * .05, room = W - H * .3 - edge * 2; // empty space on both sides
     g.fillStyle = bg; g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, H * .2); g.fill();
+    if (h > .7) { g.strokeStyle = fg; g.globalAlpha = .35; g.lineWidth = edge * .4; g.beginPath(); g.roundRect(edge + 4, edge + 4, W - 2 * edge - 8, H - 2 * edge - 8, H * .15); g.stroke(); g.globalAlpha = 1; }
     g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
-    let s = H * (sub ? .42 : .6); g.font = `600 ${s}px ${FONT}`;
-    s *= Math.min(1, W * .88 / g.measureText(text).width); g.font = `600 ${s}px ${FONT}`;
-    g.fillText(text, W / 2, H * (sub ? .36 : .53));
-    if (sub) { g.font = `500 ${H * .25}px ${FONT}`; g.fillText(sub, W / 2, H * .74); }
+    fitText(g, text, H * (sub ? .36 : .58), room); g.fillText(text, W / 2, H * (sub ? .4 : .53));
+    if (sub) { fitText(g, sub, H * .2, room * .94, 500); g.fillText(sub, W / 2, H * .7); }
   });
   const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: canvasTex(c), transparent: true }));
   const back = new T.Mesh(m.geometry, m.material); back.rotation.y = Math.PI; m.add(back); // readable from behind too
@@ -85,12 +92,12 @@ export function buildWorld(scene) {
   [[-30, 9, '#ffd59e', '#e07a5f'], [-19, 12, '#a9d6e5', '#457b9d'], [-8, 8, '#f7b2bd', '#b5506d'], [3, 11, '#d9c7f2', '#7b5ea7'], [14, 9, '#b9e3c6', '#4c956c'], [26, 13, '#ffe08a', '#d98b26']].forEach(([x, h, c, r]) => house(x, 41, 10, h, 9, c, r));
   house(-25, 4, 11, 8, 11, '#ffc9a8', '#c96f4a'); house(25, 4, 11, 10, 11, '#bfe0f0', '#4a7fa5');
 
-  const tree = (x, z, s = 1, c = '#4fa84a') => {
-    pole(x, 0, z, .22 * s, 2 * s, '#8a5a3b'); const d = '#3f8f45';
-    M.at(ico, x, 2.9 * s, z, c, x, 1.35 * s); M.at(ico, x + .8 * s, 2.4 * s, z + .3 * s, d, z, .85 * s); M.at(ico, x - .7 * s, 2.5 * s, z - .4 * s, d, 1, .9 * s); M.at(ico, x + .1 * s, 3.8 * s, z, '#6cc05a', 2, .9 * s);
-  };
-  for (const x of [-15.5, 15.5]) { tree(x, 14.5, .9, '#ff9fc0'); }
-  [[-26, 16], [27, 16], [-34, 31.5], [-12, 34], [9, 34], [21, 32]].forEach(([x, z]) => tree(x, z, 1.1));
+  // Trees are collected here and drawn as a few instanced meshes at the end.
+  const trees = { green: [], fresh: [], pink: [], greenFar: [], pinkFar: [] };
+  const tree = (x, z, s = 1, kind = 'green') => trees[kind].push([x, z, s]);
+  const bush = (to, x, y, z, r, kind, i = 0) => to.at(leafBall(kind), x, y, z, null, i * 1.7, V(r, r * .9, r));
+  for (const x of [-15.5, 15.5]) { tree(x, 14.5, .9, 'pink'); }
+  [[-26, 16], [27, 16], [-34, 31.5], [-12, 34], [9, 34], [21, 32]].forEach(([x, z], i) => tree(x, z, 1.1, i % 2 ? 'fresh' : 'green'));
   for (const x of [-8.5, 8.5]) { // street lamps and benches
     pole(x, 0, 17.2, .07, 3.4, '#3d4457'); G.at(ico, x, 3.6, 17.2, '#fff3c4', 0, .26);
     M.box(x, .42, 15.4, 2, .1, .5, '#b9773f'); M.box(x, .1, 15.4, 1.6, .34, .3, '#3d4457');
@@ -139,7 +146,7 @@ export function buildWorld(scene) {
   for (const s of [-1, 1]) for (let k = 0; k < 6; k++) { // roses on the roof edge and window boxes
     if (k === 2 || k === 3) continue;
     M.box(-10 + k * 4, .02, 10 * s + .75 * s, 3, .5, .7, '#b9773f');
-    for (let q = 0; q < 7; q++) M.at(ico, -11.2 + k * 4 + q * .4, .66 + (q % 2) * .1, (10.75 + (q % 3 - 1) * .12) * s, ['#5aa850', '#ff7fb0', '#ffd34d', '#ffffff'][q % 4], q, .24);
+    for (let q = 0; q < 6; q++) bush(M, -11.2 + k * 4 + q * .48, .5, 10.75 * s, .26, 'green', q); for (let q = 0; q < 8; q++) M.at(GEO_FAR[['cosmos', 'tulip', 'crocus', 'poppy'][(q + k) % 4]], -11.3 + k * 4 + q * .37, .38, (10.75 + (q % 2 - .5) * .24) * s, null, q, 1);
   }
 
   // stairs
@@ -176,7 +183,7 @@ export function buildWorld(scene) {
     const c = textCanvas(cw, ch * list.length, g => list.forEach((s, i) => {
       const x = FLOWERS.find(q => q.id === s.id), y = i * ch;
       g.fillStyle = '#fffdf8'; g.fillRect(0, y, cw, ch); g.fillStyle = '#c2255c'; g.fillRect(168, y, 88, ch);
-      g.textBaseline = 'middle'; g.fillStyle = '#4a2140'; let z = 34; g.font = `600 ${z}px ${FONT}`; z *= Math.min(1, 150 / g.measureText(x.name).width); g.font = `600 ${z}px ${FONT}`;
+      g.textBaseline = 'middle'; g.fillStyle = '#4a2140'; fitText(g, x.name, 34, 144);
       g.textAlign = 'left'; g.fillText(x.name, 10, y + ch / 2); g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = `600 36px ${FONT}`; g.fillText('$' + shopPrice(x.id), 212, y + ch / 2);
     }));
     const P = [], U = [];
@@ -205,9 +212,9 @@ export function buildWorld(scene) {
   M.box(11.85, .9, .6, .12, 1.9, 2.8, '#9c6a41');
   const ups = sign('Upgrades', 2.5, 1.6, '#3f7f5f', '#ffffff', 'Grow your shop'); ups.position.set(11.77, 1.85, .6); ups.rotation.y = -Math.PI / 2; scene.add(ups);
   // middle of floors 2 and 3
-  const planter = (y, c) => { pole(0, y, 0, 1.7, .5, '#ffffff'); pole(0, y + .5, 0, 1.55, .04, '#6b4630'); solid(0, 0, 3, 3, y + .1, y + 2.4); for (let i = 0; i < 12; i++) M.at(ico, Math.cos(i * .524) * 1.25, y + .62, Math.sin(i * .524) * 1.25, c[i % c.length], i, .27); };
-  planter(FH, ['#ff9fc0', '#5aa850', '#ffffff']); pole(0, FH + .5, 0, .13, 1.7, '#8a5a3b'); [[0, 2.7, 0, .8], [.6, 2.4, .2, .5], [-.5, 2.5, -.3, .55]].forEach(([x, y, z, r], i) => M.at(ico, x, FH + y, z, ['#ffb3d1', '#ff9fc0', '#ffc9de'][i], i, r));
-  planter(2 * FH, ['#ffd34d', '#ffffff', '#5aa850']);
+  const planter = (y, c) => { pole(0, y, 0, 1.7, .5, '#ffffff'); pole(0, y + .5, 0, 1.55, .04, '#6b4630'); solid(0, 0, 3, 3, y + .1, y + 2.4); for (let i = 0; i < 12; i++) bush(M, Math.cos(i * .524) * 1.22, y + .6, Math.sin(i * .524) * 1.22, .28, c[i % c.length], i); };
+  planter(FH, ['pink', 'green']); M.at(treeGeo('pink', 1), 0, FH + .5, 0, null, 0, .62);
+  planter(2 * FH, ['green', 'fresh']); for (let i = 0; i < 14; i++) M.at(GEO_FAR[['lotus', 'daisy', 'orchid'][i % 3]], Math.cos(i * 2.4) * (.15 + i * .05), 2 * FH + .5, Math.sin(i * 2.4) * (.15 + i * .05), null, i, 1.9 - i * .05);
 
   // floor signs
   [['Floor 1 · Everyday flowers', 0], ['Floor 2 · Garden favourites', 1], ['Floor 3 · Rare flowers', 2]].forEach(([t, f]) => { const s = sign(t, 4.4, .6, '#ffffff', DEEP); s.position.set(0, f * FH + 3.35, f ? 3 : 5); scene.add(s); });
@@ -257,12 +264,8 @@ export function buildWorld(scene) {
   for (const s of [-1, 1]) { box(21.3 * s, 0, -10.8, 18, 1.7, .8, '#4c9a4a'); box(21.3 * s, 1.7, -10.8, 17.8, .2, .6, '#6cc05a'); solid(21.3 * s, -10.8, 18, .8, 0, 9); solid((YARD.x + .2) * s, midZ, .8, depth + 2, 0, 9); }
   solid(0, YARD.far - .2, YARD.x * 2 + 2, .8, 0, 9);
   // trees inside and all around
-  const bigTree = (x, z, s, pink) => {
-    post(x, 0, z, .24 * s, 2.3 * s, '#8a5a3b'); const c = pink ? ['#ffb3cf', '#ff9fc0', '#ffc9de'] : ['#4fa84a', '#3f8f45', '#6cc05a'];
-    [[0, 3.1, 0, 1.5], [1, 2.6, .4, .95], [-.95, 2.7, -.3, 1], [.2, 2.6, -1, .9], [-.3, 2.5, .95, .85], [.1, 4.1, 0, 1]].forEach(([a, b, d, r], i) => put(ico, x + a * s, b * s, z + d * s, c[i % 3], i, r * s));
-  };
-  TREES.forEach(([x, z, s], i) => { bigTree(x, z, s, i % 3 === 1); circles.push([x, z, .32 * s]); });
-  for (let i = 0; i < 26; i++) { const a = i < 8 ? [-35 - rnd(i) * 4, -14 - i * 8] : i < 16 ? [35 + rnd(i) * 4, -14 - (i - 8) * 8] : [-34 + (i - 16) * 7.5, -76 - rnd(i) * 4]; bigTree(a[0], a[1], 1.3 + rnd(i + 3) * .5, i % 5 === 0); }
+  TREES.forEach(([x, z, s], i) => { tree(x, z, s, i % 3 === 1 ? 'pink' : i % 3 ? 'fresh' : 'green'); circles.push([x, z, .32 * s]); });
+  for (let i = 0; i < 26; i++) { const a = i < 8 ? [-35 - rnd(i) * 4, -14 - i * 8] : i < 16 ? [35 + rnd(i) * 4, -14 - (i - 8) * 8] : [-34 + (i - 16) * 7.5, -76 - rnd(i) * 4]; tree(a[0], a[1], 1.3 + rnd(i + 3) * .5, i % 5 ? 'greenFar' : 'pinkFar'); }
   { // tyre swing on the big tree
     const [x, z] = TREES[0]; box(x - 1.7, 3.5, z + .9, 3.4, .16, .16, '#8a5a3b', .5); for (const s of [-.35, .35]) box(x - 2.7 + s, .75, z + 1.45, .03, 2.8, .03, '#e9d7b5'); box(x - 2.7, .7, z + 1.45, .95, .08, .4, '#e8638f'); }
   // pond with lily pads
@@ -274,14 +277,20 @@ export function buildWorld(scene) {
   { const [x, z, r] = FOUNTAIN; slab(x, .25, z, r, r, '#d8dee6', .5); slab(x, .51, z, r * .86, r * .86, '#6cc7f2', .02); post(x, .4, z, .16, 1.1, '#d8dee6'); slab(x, 1.5, z, .58, .58, '#d8dee6', .12); slab(x, 1.57, z, .48, .48, '#8fd8f8', .02); G.at(ico, x, 1.78, z, '#d6f3ff', 0, V(.14, .32, .14)); circles.push([x, z, r]); }
   // gazebo
   { const [x, z] = GAZEBO; slab(x, .06, z, 3.6, 3.6, '#f1e6e9', .12); slab(x, .125, z, 3.3, 3.3, '#d3a06b', .02);
-    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + Math.PI / 8, px = x + Math.cos(a) * 3.2, pz = z + Math.sin(a) * 3.2; post(px, 0, pz, .1, 2.9, '#ffffff'); circles.push([px, pz, .16]); put(ico, px, 2.9, pz, ['#ffb3cf', '#ff8dbb'][i % 2], i, .32); }
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + Math.PI / 8, px = x + Math.cos(a) * 3.2, pz = z + Math.sin(a) * 3.2; post(px, 0, pz, .1, 2.9, '#ffffff'); circles.push([px, pz, .16]); bush(Y, px, 2.9, pz, .36, i % 2 ? 'pink' : 'green', i); }
     put(new T.ConeGeometry(4, 1.6, 8), x, 3.7, z, '#e8638f'); put(ico, x, 4.6, z, '#ffd34d', 0, .22); post(x, .1, z, .3, .5, '#ffffff'); slab(x, .65, z, .75, .75, '#ffffff', .07); circles.push([x, z, .75]); }
   // picnic blanket and beehives
   { const [x, z] = BLANKET; for (let i = 0; i < 6; i++) for (let k = 0; k < 6; k++) box(x - 1.5 + i * .6, .01, z - 1.5 + k * .6, .6, .02, .6, (i + k) % 2 ? '#ffffff' : '#ee5a6f'); box(x + .5, .03, z - .3, .8, .4, .5, '#c98d5c'); box(x + .5, .43, z - .3, .84, .06, .54, '#a86f42'); put(ico, x - .5, .13, z + .4, '#e8323f', 0, .12); put(ico, x - .75, .12, z + .25, '#ffd34d', 0, .11); circles.push([x + .5, z - .3, .5]); }
   { const [x, z] = HIVES; for (const s of [-.8, .8]) { box(x + s, 0, z, .7, .35, .6, '#8a5a3b'); box(x + s, .35, z, .8, .9, .7, s > 0 ? '#ffe08a' : '#a9d6e5'); box(x + s, 1.25, z, .92, .1, .82, '#ffffff'); box(x + s, .5, z + .36, .3, .06, .02, '#4a2140'); } circles.push([x, z, 1.3]); }
+  const leafMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), tm = new T.Matrix4();
+  for (const kind in trees) {
+    const list = trees[kind], far = kind.endsWith('Far'), m = new T.InstancedMesh(treeGeo(kind.replace('Far', ''), far ? .35 : 1), leafMat, list.length);
+    list.forEach(([x, z, s], i) => m.setMatrixAt(i, tm.makeRotationY(i * 2.1).scale(V(s, s * (.94 + (i % 3) * .06), s)).setPosition(x, 0, z)));
+    m.castShadow = !far; scene.add(m);
+  }
   const yardMesh = new T.Mesh(Y.build(), new T.MeshLambertMaterial({ vertexColors: true })); yardMesh.castShadow = yardMesh.receiveShadow = true; scene.add(yardMesh);
 
-  const mat = new T.MeshLambertMaterial({ vertexColors: true });
+  const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, shadowSide: T.BackSide });
   const main = new T.Mesh(M.build(), mat); main.castShadow = main.receiveShadow = true; scene.add(main);
   scene.add(new T.Mesh(G.build(), new T.MeshBasicMaterial({ vertexColors: true, fog: false })));
 
