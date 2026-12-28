@@ -43,14 +43,49 @@ export const FLOWERS = [
   f('lotus', 'Lotus', 'lotuses', 3, 450, 360, 3, 'pink'),
   f('protea', 'Protea', 'proteas', 3, 500, 420, 3, 'pink'),
   f('blackrose', 'Black rose', 'black roses', 3, 600, 480, 3, 'black'),
-  f('daisy', 'Daisy', 'daisies', 4, 1500, 720, 3, 'white')
+  f('daisy', 'Daisy', 'daisies', 4, 1500, 720, 3, 'white'),
+
+  f('buttercup', 'Buttercup', 'buttercups', 0, 17, 45, 4, 'yellow'),
+  f('forgetme', 'Forget-me-not', 'forget-me-nots', 0, 19, 50, 4, 'blue'),
+  f('pansy', 'Pansy', 'pansies', 0, 23, 60, 4, 'purple'),
+  f('cornflower', 'Cornflower', 'cornflowers', 1, 36, 75, 4, 'blue'),
+  f('zinnia', 'Zinnia', 'zinnias', 1, 40, 80, 4, 'red'),
+  f('petunia', 'Petunia', 'petunias', 1, 44, 85, 4, 'purple'),
+  f('snapdragon', 'Snapdragon', 'snapdragons', 1, 52, 90, 4, 'yellow'),
+  f('foxglove', 'Foxglove', 'foxgloves', 2, 105, 170, 4, 'pink'),
+  f('camellia', 'Camellia', 'camellias', 2, 115, 180, 4, 'red'),
+  f('magnolia', 'Magnolia', 'magnolias', 2, 125, 190, 4, 'white'),
+
+  f('hibiscus', 'Hibiscus', 'hibiscus', 2, 145, 210, 5, 'red'),
+  f('plumeria', 'Plumeria', 'plumerias', 2, 155, 220, 5, 'white'),
+  f('anthurium', 'Anthurium', 'anthuriums', 2, 165, 230, 5, 'red'),
+  f('bougain', 'Bougainvillea', 'bougainvilleas', 2, 170, 240, 5, 'pink'),
+  f('bromeliad', 'Bromeliad', 'bromeliads', 2, 175, 250, 5, 'orange'),
+  f('tigerlily', 'Tiger lily', 'tiger lilies', 2, 185, 260, 5, 'orange'),
+  f('fuchsia', 'Fuchsia', 'fuchsias', 2, 195, 270, 5, 'purple'),
+  f('waterlily', 'Blue water lily', 'blue water lilies', 3, 370, 460, 5, 'blue'),
+  f('heliconia', 'Heliconia', 'heliconias', 3, 400, 490, 5, 'orange'),
+  f('passion', 'Passion flower', 'passion flowers', 3, 440, 520, 5, 'purple'),
+
+  f('star', 'Star flower', 'star flowers', 3, 640, 600, 6, 'yellow'),
+  f('moon', 'Moon flower', 'moon flowers', 3, 680, 610, 6, 'blue'),
+  f('heart', 'Heart blossom', 'heart blossoms', 3, 720, 620, 6, 'pink'),
+  f('rainbow', 'Rainbow rose', 'rainbow roses', 3, 780, 635, 6, 'red'),
+  f('snow', 'Snowflake flower', 'snowflake flowers', 3, 830, 650, 6, 'white'),
+  f('fire', 'Fire lily', 'fire lilies', 3, 880, 660, 6, 'orange'),
+  f('candy', 'Candy swirl', 'candy swirls', 3, 930, 670, 6, 'pink'),
+  f('butterfly', 'Butterfly flower', 'butterfly flowers', 3, 980, 680, 6, 'blue'),
+  f('crystal', 'Crystal flower', 'crystal flowers', 3, 1050, 695, 6, 'purple'),
+  f('galaxy', 'Galaxy lily', 'galaxy lilies', 3, 1200, 710, 6, 'black')
 ];
 export const BY_ID = Object.fromEntries(FLOWERS.map(x => [x.id, x]));
 
 export const HAND_MAX = 5;
 export const BENCH_MAX = 40;
 export const WRAP_MIN = 3;
-export const FLOOR_COST = [0, 0, 600, 5000]; // index = floor number
+export const FLOOR_COST = [0, 0, 600, 5000, 15000, 40000, 100000]; // index = floor number
+export const FLOOR_NAMES = ['', 'Everyday flowers', 'Garden favourites', 'Rare flowers', 'Cottage garden', 'Tropical flowers', 'Magic flowers'];
+export const FLOORS = FLOOR_NAMES.length - 1;
 export const START_MONEY = 40;
 
 // Bouquet sizes: how many flowers each needs, and how much it multiplies the garden flowers' value.
@@ -88,12 +123,12 @@ export const PAPERS = [
 
 export const UPGRADES = {
   growth: { name: 'Fertilizer', text: 'All flowers grow faster', costs: [150, 500, 1500, 5000, 15000] },
-  plots: { name: 'Greener backyard', text: '30 more flowers fit in the grass', costs: [300, 1500, 6000, 20000] },
-  luck: { name: 'Lucky watering can', text: 'Rare flowers come sooner', costs: [400, 1500, 5000, 15000, 40000] },
+  plots: { name: 'Greener backyard', text: 'Room for 30 more flowers', costs: [300, 1500, 6000, 20000] },
+  luck: { name: 'Lucky watering can', text: 'More rare flowers', costs: [400, 1500, 5000, 15000, 40000] },
   shoes: { name: 'Fast shoes', text: 'Walk faster', costs: [100, 400, 1200, 4000] }
 };
 
-export const walkSpeed = up => 7.4 * (1 + 0.1 * up.shoes);
+export const walkSpeed = up => 6.5 * (1 + 0.1 * up.shoes);
 
 // ---------- the backyard ----------
 export const YARD = { x: 30, near: -16.5, far: -70 };
@@ -164,10 +199,14 @@ export function newTimers(rnd = Math.random) {
   return Object.fromEntries(FLOWERS.map(x => [x.id, spawnGap(x, rnd)]));
 }
 
+// Flowers from floors 4 and up start growing outside once you open their floor.
+export const growsYet = (x, S) => x.floor <= Math.max(3, S.floors || 1);
+
 // Advances the garden by dt seconds. Returns the flowers that appeared.
 export function growGarden(S, dt, rnd = Math.random) {
   const spots = spotCount(S.up), born = [];
   for (const x of FLOWERS) {
+    if (!growsYet(x, S)) continue;
     let speed = 1 / 0.85 ** S.up.growth;
     if (x.rarity >= 2) speed /= 0.85 ** S.up.luck;
     S.timers[x.id] -= dt * speed;
