@@ -1,13 +1,12 @@
 // All sounds are made in code, so there are no audio files to download.
-let ctx, out, musicGain, timer = 0, step = 0;
-export const audio = { sound: true, music: true };
+let ctx, out;
+export const audio = { sound: true };
 
 export function unlock() {
   try {
     if (!ctx) {
       ctx = new (window.AudioContext || window.webkitAudioContext)();
       out = ctx.createGain(); out.gain.value = .5; out.connect(ctx.destination);
-      musicGain = ctx.createGain(); musicGain.gain.value = .16; musicGain.connect(out);
     }
     if (ctx.state === 'suspended') ctx.resume();
   } catch { /* the game works without sound */ }
@@ -35,13 +34,3 @@ const SOUNDS = {
   daisy: () => { [784, 988, 1175, 1568, 1976, 2349].forEach((f, i) => note(f, i * .11, .8, 'sine', .28)); }
 };
 export function play(name, x) { if (ctx && audio.sound && ctx.state === 'running') SOUNDS[name](x); }
-
-const CHORDS = [[261, 329, 392, 494], [220, 261, 329, 392], [174, 220, 261, 329], [196, 247, 294, 392]];
-export function musicTick(dt) {
-  if (!ctx || !audio.music || ctx.state !== 'running') return;
-  if ((timer -= dt) > 0) return;
-  timer += .42; if (timer < 0) timer = .42;
-  const c = CHORDS[Math.floor(step / 16) % 4], k = step++ % 16;
-  if (k === 0) note(c[0] / 2, 0, 2.6, 'sine', .5, musicGain);
-  if ([0, 3, 6, 8, 11, 14].includes(k) || Math.random() < .12) note(c[Math.floor(Math.random() * 4)] * 2, 0, 1.1, 'triangle', .35, musicGain);
-}

@@ -30,7 +30,7 @@ The shop price is always 35% of the garden value.
 - `js/people.js`: characters
 - `js/main.js`: controls, actions, game loop
 - `js/ui.js`, `style.css`: menus and buttons
-- `js/audio.js`: sounds and music
+- `js/audio.js`: sounds
 - `vendor/`: three.js r188 and the Fredoka font, with their licences
 
 ## Run it

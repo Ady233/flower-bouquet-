@@ -5,7 +5,7 @@ import { Mesher } from './mesher.js';
 import { buildWorld, colliders, circles, groundAt, inShop, canvasTex, STANDS, PLACES, FH } from './world.js';
 import { person, randomPerson } from './people.js';
 import { makeLife } from './life.js';
-import { audio, unlock as unlockAudio, pauseAudio, play, musicTick } from './audio.js';
+import { audio, unlock as unlockAudio, pauseAudio, play } from './audio.js';
 import { makeUI, money } from './ui.js';
 
 const { SPOTS } = D;
@@ -218,7 +218,7 @@ async function start(handed) {
       const pay = D.orderPay(S.bouquet.items); S.bouquet = null; S.stats.sold++; S.stats.orders++; S.stats.best = Math.max(S.stats.best, pay); leave(c); ui.close(); earn(pay, 'The customer loves it!'); changed();
     },
     decline(i) { const c = customers[i]; if (c) leave(c); ui.close(); },
-    set(k, v) { S.set[k] = v; if (k === 'quality') applyQuality(); audio.sound = S.set.sound; audio.music = S.set.music; save(); ui.refresh(); },
+    set(k, v) { S.set[k] = v; if (k === 'quality') applyQuality(); audio.sound = S.set.sound; save(); ui.refresh(); },
     reset() { wiped = true; try { localStorage.removeItem(KEY); } catch { /* nothing saved */ } S = D.newGame(); hot?.snapshot?.(() => S); location.reload(); }
   };
   const gates = () => { for (const f of [2, 3]) { const g = world.gates[f], locked = S.floors < f; g.group.visible = locked; g.col.on = locked; } };
@@ -396,7 +396,6 @@ async function start(handed) {
     arrow.visible = playing && !!at; if (at) { arrow.position.set(at[0], at[1] + 1.1 + Math.sin(t * 4) * .12, at[2]); arrow.rotation.y = t * 2; }
     ui.goal(goal());
 
-    if (playing) musicTick(dt);
     if ((saveIn -= dt) <= 0) { saveIn = 5; if (playing) save(); }
     renderer.render(scene, camera);
 
@@ -412,13 +411,13 @@ async function start(handed) {
   document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); pauseAudio(true); } else pauseAudio(false); });
   addEventListener('pagehide', save);
 
-  audio.sound = S.set.sound; audio.music = S.set.music;
+  audio.sound = S.set.sound;
   applyQuality(); gates(); refreshHeld(); drawGarden(0); ui.hud();
   document.body.classList.add('ready');
   document.getElementById('play').addEventListener('click', () => {
     unlockAudio(); playing = true; document.body.classList.add('playing');
     if (softwareGraphics()) ui.banner('Your browser isn’t using the graphics card', 'In Chrome: Settings, System, turn on graphics acceleration, then relaunch');
-    if (touch) document.documentElement.requestFullscreen?.()?.catch?.(() => {}); else lock();
+    if (touch) ui.goFull(true); else lock();
   });
   requestAnimationFrame(n => { last = n; frame(n); });
   window.game = { life, get S() { return S; }, P, A, act, customers, addCustomer, changed, get target() { return target; }, get level() { return level; }, info: renderer.info, redraw: () => { gardenDirty = true; gates(); } }; // handy for testing in the console
