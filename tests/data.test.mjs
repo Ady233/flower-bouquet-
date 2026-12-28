@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as D from '../js/data.js';
+const it = (id, src = 'g') => ({ id, src });
+
+test('30 flowers, 10 on each floor, unique ids and prices make sense', () => {
+  assert.equal(D.FLOWERS.length, 30);
+  assert.equal(new Set(D.FLOWERS.map(x => x.id)).size, 30);
+  for (const n of [1, 2, 3]) assert.equal(D.FLOWERS.filter(x => x.floor === n).length, 10);
+  for (const x of D.FLOWERS) assert.ok(D.shopPrice(x.id) < x.value / 2, x.id);
+});
+test('daisy is the most expensive and the rarest', () => {
+  for (const x of D.FLOWERS) if (x.id !== 'daisy') { assert.ok(x.value < D.BY_ID.daisy.value); assert.ok(x.every < D.BY_ID.daisy.every); }
+});
+test('buying shop flowers and reselling them always loses money', () => {
+  for (const x of D.FLOWERS) assert.ok(D.singlePrice(it(x.id, 's')) < D.shopPrice(x.id));
+  const all = D.FLOWERS.slice(0, 20).map(x => it(x.id, 's'));
+  assert.ok(D.bouquet(all).price < all.reduce((s, x) => s + D.shopPrice(x.id), 0));
+});
+test('adding any flower raises the bouquet price', () => {
+  const items = [it('daisy')]; let last = D.bouquet(items).price;
+  for (const x of D.FLOWERS.slice(0, 19)) { items.push(it(x.id, 's')); const p = D.bouquet(items).price; assert.ok(p > last); last = p; }
+});
+test('orders: named flowers are matched before colours', () => {
+  const order = [{ color: 'red', n: 1 }, { id: 'rose', n: 1 }];
+  assert.equal(D.orderMissing(order, [it('rose')]).length, 1);
+  assert.deepEqual(D.orderMissing(order, [it('rose'), it('tulip')]), []);
+  for (let i = 0; i < 500; i++) for (const l of D.makeOrder(1 + i % 3)) assert.ok(l.n > 0 && l.id !== 'daisy');
+});
+test('garden: spots never clash, daisies come rarely, rare ones still fit when full', () => {
+  const S = D.newGame(); S.garden = []; S.timers = D.newTimers();
+  let daisies = 0; const H = 20;
+  for (let t = 0; t < H * 3600; t++) {
+    daisies += D.growGarden(S, 1).filter(g => g.id === 'daisy').length;
+    S.garden = S.garden.filter(g => g.id !== 'daisy');
+    if (t % 500 === 0) { const s = S.garden.map(g => g.spot); assert.equal(new Set(s).size, s.length); assert.ok(Math.max(...s) < 24); }
+  }
+  assert.ok(daisies / H > 4 && daisies / H < 6, 'per hour ' + daisies / H);
+});
+test('old or broken saves load', () => {
+  assert.equal(D.loadGame(null).money, D.START_MONEY);
+  const S = D.loadGame({ v: 1, money: 77, hand: [it('rose', 'u'), it('rose')], garden: [{ id: 'nope', spot: 1 }], time: Date.now() });
+  assert.equal(S.money, 77); assert.equal(S.hand.length, 1); assert.equal(S.up.growth, 0);
+});

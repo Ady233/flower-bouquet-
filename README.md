@@ -1,1 +1,41 @@
-# flower-bouquet-
+# Bouquet Shop
+
+A first-person 3D flower shop game that runs in the browser, on phones and computers. No build step and no server code.
+
+**How to play:** walk into the three-floor shop, pick flowers one by one (you can carry 5), pay the cashier, or pick free flowers in the garden behind the shop. Put them on the workbench, wrap a bouquet and sell it. Customers pay extra for orders. The daisy is the rarest and most valuable flower.
+
+| | Phone | Computer |
+|---|---|---|
+| Walk | Drag on the left side | W A S D |
+| Look | Drag on the right side | Mouse |
+| Pick / use | Big button, or tap | E or click |
+| Jump | Arrow button | Space |
+
+## Change the game
+
+Every price, rating, spawn time, upgrade and floor cost is in [`js/data.js`](js/data.js). In the `FLOWERS` list each line is:
+
+`id, name, plural, rarity (0–4), garden value, seconds between spawns, shop floor, colour`
+
+The shop price is always 35% of the garden value.
+
+## Files
+
+- `js/data.js`: rules and numbers
+- `js/flowers3d.js`: the 30 flower models
+- `js/world.js`: street, shop, garden, collisions
+- `js/people.js`: characters
+- `js/main.js`: controls, actions, game loop
+- `js/ui.js`, `style.css`: menus and buttons
+- `js/audio.js`: sounds and music
+- `vendor/`: three.js r188 and the Fredoka font, with their licences
+
+## Run it
+
+```bash
+npm start
+```
+
+Then open http://localhost:8000. `npm test` checks the game rules.
+
+To put it online with GitHub Pages: Settings → Pages → Deploy from a branch → `main`, `/ (root)`.
