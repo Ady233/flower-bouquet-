@@ -143,6 +143,11 @@ export function makeUI(g) {
     if (a === 'set') return g.A.set(x, x === 'quality' ? v : x === 'look' ? +v : v === '1');
     g.A[a](x);
   });
+  // Phones don't send a click for a second finger, so buttons would do nothing while the other thumb is walking. Press them from the touch itself.
+  // Jump and Pick answer at once. The rest wait for the finger to lift, which full screen needs. Then the click that may follow must not press again.
+  let skip = 0; document.addEventListener('click', e => { if (e.isTrusted && performance.now() < skip) { skip = 0; e.stopPropagation(); e.preventDefault(); } }, true);
+  const press = now => e => { const b = e.target.closest('button'); if (!b || b.disabled || /^(jump|act)$/.test(b.id) !== now) return; if (e.cancelable) e.preventDefault(); else skip = performance.now() + 500; const t = e.changedTouches[0]; if (now || b.contains(document.elementFromPoint(t.clientX, t.clientY))) b.click(); };
+  $('hud').addEventListener('touchstart', press(true), { passive: false }); $('hud').addEventListener('touchend', press(false), { passive: false });
   sheet.addEventListener('pointerdown', e => { if (e.target === sheet) api.close(); });
   return api;
 }

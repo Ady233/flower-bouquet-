@@ -21,7 +21,7 @@ h1, h2, h3, p { margin: 0; }
 
 #hud { position: absolute; inset: 0; pointer-events: none; visibility: hidden; }
 .playing #hud { visibility: visible; }
-#hud button { pointer-events: auto; }
+#hud button { pointer-events: auto; touch-action: none; }
 #top { position: absolute; top: calc(10px + var(--st)); left: calc(12px + var(--sl)); right: calc(12px + var(--sr)); display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 #purse { position: relative; flex: none; background: var(--leaf); color: #fff; font-size: 24px; line-height: 48px; height: 48px; padding: 0 16px; border-radius: 15px; font-variant-numeric: tabular-nums; box-shadow: 0 4px 0 #1d5039; }
 #goal { background: #fff; min-height: 48px; display: grid; align-content: center; padding: 6px 16px; border-radius: 15px; font-size: 16px; font-weight: 600; line-height: 1.2; text-align: center; text-wrap: balance; box-shadow: 0 4px 0 #cda9b8; display: block; align-self: flex-start; } #goal b { background: var(--card); color: var(--pink-d); border-radius: 8px; padding: 0 6px; }
