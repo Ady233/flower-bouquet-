@@ -22,9 +22,9 @@ The shop price is always 35% of the garden value.
 ## Files
 
 - `js/data.js`: rules and numbers
-- `js/flowers3d.js`: the 30 flower models
+- `js/flowers3d.js`: the 60 flower models
 - `js/trees.js`: trees and bushes
-- `js/life.js`: shop dog, deer, bees, traffic, petals
+- `js/life.js`: Ady the cat, shop dog, deer, bees, traffic, petals
 - `js/props.js`: free CC0 models (cars, animals, barn, and so on), sources in `models.json`
 - `js/world.js`: street, shop, backyard, collisions
 - `js/people.js`: characters
