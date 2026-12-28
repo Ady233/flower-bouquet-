@@ -193,7 +193,16 @@ async function start(handed) {
       play('place'); changed();
     },
     putBackAll() { for (let i = S.hand.length - 1; i >= 0; i--) if (S.hand[i].src === 'u') A.putBack(i); },
-    pay() { const n = owed(); if (!n || !spend(n)) return; for (const x of unpaid()) x.src = 's'; play('cash'); ui.float('−' + money(n), true); changed(); },
+    // Pays for everything in your hand. to = 'bench' also sends those flowers straight to the workbench.
+    pay(to) {
+      const n = owed(); if (!n || !spend(n)) return; const bought = unpaid(); for (const x of bought) x.src = 's'; play('cash'); ui.float('−' + money(n), true);
+      if (to === 'bench') {
+        const sent = bought.slice(0, D.BENCH_MAX - S.bench.length); S.hand = S.hand.filter(x => !sent.includes(x)); S.bench.push(...sent);
+        const kept = bought.length - sent.length, count = k => `${k} flower${k === 1 ? '' : 's'}`;
+        ui.toast(!sent.length ? 'Paid! The workbench is full, so you’re carrying them' : `Paid! ${count(sent.length)} sent to the workbench${kept ? `, ${kept} didn’t fit` : ''}`);
+      }
+      changed();
+    },
     sellBouquet() {
       if (!S.bouquet) return; const b = D.bouquet(S.bouquet.items); S.bouquet = null; S.made[0].sold = b.price; S.stats.sold++; S.stats.best = Math.max(S.stats.best, b.price); earn(b.price); changed();
     },

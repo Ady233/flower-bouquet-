@@ -33,7 +33,7 @@ export function makeUI(g) {
       return ['Cashier', `<div class="till">
         ${b ? box('big', `Your ${b.name} bouquet`, `${b.n} flowers, ${D.PAPERS.find(p => p.id === S.bouquet.paper)?.name.toLowerCase() || 'kraft'}`, picture(S.bouquet.items, S.bouquet.paper), btn('sellBouquet', `Sell for ${money(b.price)}`, 'main')) : box('big', 'Your bouquet', 'You aren’t holding one', '<p>Wrap 3 or more flowers at the workbench, then sell the bouquet here.</p>', '')}
         ${box('', 'Loose flowers', own.length ? 'Worth more in a bouquet' : 'None in your hand', own.length ? flowers(own) : '<p>Pick some in your backyard.</p>', own.length ? btn('sellSingles', `Sell for ${money(singles)}`, 'main') : '')}
-        ${box('', 'To pay', due ? 'From the shop shelves' : 'Nothing to pay', due ? flowers(g.unpaid()) : '<p>Take flowers from the shelves to buy them.</p>', due ? btn('pay', S.money < due ? `${money(due - S.money)} short` : `Pay ${money(due)}`, 'line', S.money < due) + btn('putBackAll', 'Put back', 'bare') : '')}</div>`];
+        ${box(due ? 'topay' : '', due ? `To pay: ${money(due)}` : 'To pay', due ? 'From the shop shelves' : 'Nothing to pay', due ? flowers(g.unpaid()) : '<p>Take flowers from the shelves to buy them.</p>', !due ? '' : (S.money < due ? btn('pay', `${money(due - S.money)} short`, 'line', true) : btn('pay:bench', 'Pay &amp; send to workbench', 'main') + btn('pay', 'Pay &amp; carry', 'line')) + btn('putBackAll', 'Put back', 'bare'))}</div>`];
     },
     bench() {
       const S = g.S, b = D.bouquet(S.bench), ok = b.n >= D.WRAP_MIN, held = S.bouquet, show = held && !b.n, types = [...new Set(S.bench.map(x => x.id))];
