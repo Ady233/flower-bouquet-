@@ -1,0 +1,20 @@
+{
+  "note": "Free CC0 models used in js/props.js. No credit is required, but here is who made them.",
+  "library": "https://mint.gg/free-3d-models",
+  "models": [
+    {"key": "sedan", "page": "https://mint.gg/free-3d-models/spoiler-sport-sedan", "license": "CC0-1.0"},
+    {"key": "hatch", "page": "https://mint.gg/free-3d-models/sport-hatchback", "license": "CC0-1.0"},
+    {"key": "suv", "page": "https://mint.gg/free-3d-models/luxury-suv", "license": "CC0-1.0"},
+    {"key": "van", "page": "https://mint.gg/free-3d-models/flatbed-delivery-van", "license": "CC0-1.0"},
+    {"key": "hotdog", "page": "https://mint.gg/free-3d-models/hot-dog-stand", "license": "CC0-1.0"},
+    {"key": "light", "page": "https://mint.gg/free-3d-models/street-traffic-light", "license": "CC0-1.0"},
+    {"key": "signpost", "page": "https://mint.gg/free-3d-models/wooden-signpost", "license": "CC0-1.0"},
+    {"key": "basket", "page": "https://mint.gg/free-3d-models/shopping-basket", "license": "CC0-1.0"},
+    {"key": "shiba", "page": "https://mint.gg/free-3d-models/low-poly-shiba-inu", "license": "CC0-1.0"},
+    {"key": "deer", "page": "https://mint.gg/free-3d-models/low-poly-deer-doe", "license": "CC0-1.0"},
+    {"key": "bee", "page": "https://mint.gg/free-3d-models/low-poly-cartoon-bumblebee", "license": "CC0-1.0"},
+    {"key": "barn", "page": "https://mint.gg/free-3d-models/low-poly-red-barn", "license": "CC0-1.0"},
+    {"key": "mill", "page": "https://mint.gg/free-3d-models/low-poly-farm-windmill", "license": "CC0-1.0"},
+    {"key": "stall", "page": "https://mint.gg/free-3d-models/medieval-market-stand", "license": "CC0-1.0"}
+  ]
+}

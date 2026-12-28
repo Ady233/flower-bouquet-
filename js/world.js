@@ -3,6 +3,7 @@ import * as T from '../vendor/three.js';
 import { Mesher } from './mesher.js';
 import { GEO_FAR } from './flowers3d.js';
 import { leafBall, treeGeo } from './trees.js';
+import { PROPS } from './props.js';
 import { FLOWERS, shopPrice, FLOOR_COST, YARD, POND, FOUNTAIN, GAZEBO, BLANKET, HIVES, TREES, pathX } from './data.js';
 
 export const FH = 4.5; // floor height
@@ -104,6 +105,14 @@ export function buildWorld(scene) {
   }
   for (let i = 0; i < 9; i++) for (let k = 0; k < 4; k++) G.at(ico, -70 + i * 18 + k * 2.6, 34 + (i * 5) % 9 + (k % 2), -60 + (i * 37) % 120, '#ffffff', k, V(3.2 - Math.abs(k - 1.5), 1.3, 2));
 
+  // parked cars, hot dog stand and traffic lights
+  const prop = (to, k, x, z, ry = 0) => to.at(PROPS[k], x, 0, z, null, ry);
+  prop(M, 'van', 10, 19.5, Math.PI / 2); solid(10, 19.5, 5.4, 2.4); prop(M, 'sedan', -11.5, 19.5, Math.PI / 2); solid(-11.5, 19.5, 4.4, 2.1); prop(M, 'hatch', 11.5, 28.6, -Math.PI / 2); solid(11.5, 28.6, 4.2, 2);
+  for (let i = 0; i < 15; i++) M.at(GEO_FAR[['tulip', 'rose', 'sunflower', 'peony', 'cosmos'][i % 5]], 7.75 + (i % 5) * .42, 1.05, 18.95 + Math.floor(i / 5) * .55, null, i, 1.1);
+  M.box(8.6, .83, 19.5, 2.2, .22, 1.7, '#e2b07a'); M.box(8.6, 1.05, 19.5, 2.08, .015, 1.58, '#6b4630');
+  prop(M, 'hotdog', -7.5, 32.4, Math.PI); solid(-7.5, 32.4, 2.1, 2.4);
+  prop(M, 'light', -4.3, 17.3, Math.PI / 2); prop(M, 'light', 4.3, 30.7, -Math.PI / 2); circles.push([-4.3, 17.3, .3], [4.3, 30.7, .3]);
+
   // --- the shop ---
   const WALL = '#fff4ee', TRIM = '#e8638f', DEEP = '#a83a66';
   const inner = ['#ffdfe8', '#d9f2e4', '#e6dcfa'], tiles = [['#fff7f0', '#f7d9dd'], ['#fbfff9', '#c9e8d2'], ['#fdf9ff', '#dac9f3']];
@@ -148,6 +157,8 @@ export function buildWorld(scene) {
     M.box(-10 + k * 4, .02, 10 * s + .75 * s, 3, .5, .7, '#b9773f');
     for (let q = 0; q < 6; q++) bush(M, -11.2 + k * 4 + q * .48, .5, 10.75 * s, .26, 'green', q); for (let q = 0; q < 8; q++) M.at(GEO_FAR[['cosmos', 'tulip', 'crocus', 'poppy'][(q + k) % 4]], -11.3 + k * 4 + q * .37, .38, (10.75 + (q % 2 - .5) * .24) * s, null, q, 1);
   }
+
+  for (let i = 0; i < 4; i++) M.at(PROPS.basket, 3, .02 + i * .13, 8.8, null, i * .12); circles.push([3, 8.8, .3]);
 
   // stairs
   const stairs = (x, y, rail) => {
@@ -256,6 +267,12 @@ export function buildWorld(scene) {
   for (const x of [-8.2, 8.2]) { post(x, 0, -14.6, .07, 3.1, '#8a5a3b'); circles.push([x, -14.6, .15]); }
   for (let i = 0; i <= 24; i++) { const t = i / 24, x = -8.2 + t * 16.4, y = 3 - Math.sin(t * Math.PI * 3) ** 2 * .45; G.at(ico, x, y, -14.6, ['#ffe58a', '#ffb3cf', '#a9e4ff'][i % 3], 0, .085); if (i < 24) { const y2 = 3 - Math.sin((i + 1) / 24 * Math.PI * 3) ** 2 * .45, dx = 16.4 / 24, dy = y2 - y, m = new T.Matrix4().makeRotationZ(Math.atan2(dy, dx)); m.multiply(new T.Matrix4().makeScale(Math.hypot(dx, dy), .015, .015)).setPosition(x + dx / 2, (y + y2) / 2 + .08, -14.6); Y.add(new T.BoxGeometry(1, 1, 1), m, '#5a4636'); } }
   post(-5.6, 0, -12.6, .09, .8, '#8a5a3b'); slab(-5.6, .82, -12.6, .85, .85, '#fff4ee', .06); circles.push([-5.6, -12.6, .85]); for (const s of [-1, 1]) { post(-5.6 + s * 1.35, 0, -12.6, .3, .48, '#e8638f'); }
+  // flower stall, signpost, and the farm over the fence
+  prop(Y, 'stall', 12, -13.6, Math.PI / 2); circles.push([11, -13.6, 1], [13, -13.6, 1]);
+  for (let i = 0; i < 14; i++) put(GEO_FAR[['daffodil', 'gerbera', 'hydrangea', 'lily', 'anemone', 'marigold', 'iris'][i % 7]], 10.9 + (i % 7) * .37, 1, -13.42 - Math.floor(i / 7) * .36, null, i, 1);
+  box(12, .72, -13.6, 2.7, .28, .8, '#e2b07a'); box(12, 1, -13.6, 2.58, .015, .68, '#6b4630');
+  prop(Y, 'signpost', 4.4, -15.4); circles.push([4.4, -15.4, .2]); [['Pond', 1.9, -.05], ['Picnic', 1.4, .05]].forEach(([t, y, x]) => { const s = sign(t, .8, .26, '#e98a63', '#fffaf0'); s.position.set(4.4 + x, y, -15.26); scene.add(s); });
+  prop(Y, 'barn', 47, -30, -Math.PI / 2); prop(Y, 'mill', 16, -86);
   // fence and hedges
   const pick = (x, z, along) => { box(x, 0, z, along ? .34 : .08, 1.2, along ? .08 : .34, '#ffffff'); };
   for (let x = -YARD.x; x <= YARD.x; x += .75) pick(x, YARD.far, true);
@@ -265,7 +282,7 @@ export function buildWorld(scene) {
   solid(0, YARD.far - .2, YARD.x * 2 + 2, .8, 0, 9);
   // trees inside and all around
   TREES.forEach(([x, z, s], i) => { tree(x, z, s, i % 3 === 1 ? 'pink' : i % 3 ? 'fresh' : 'green'); circles.push([x, z, .32 * s]); });
-  for (let i = 0; i < 26; i++) { const a = i < 8 ? [-35 - rnd(i) * 4, -14 - i * 8] : i < 16 ? [35 + rnd(i) * 4, -14 - (i - 8) * 8] : [-34 + (i - 16) * 7.5, -76 - rnd(i) * 4]; tree(a[0], a[1], 1.3 + rnd(i + 3) * .5, i % 5 ? 'greenFar' : 'pinkFar'); }
+  for (let i = 0; i < 26; i++) { if (i === 10) continue; /* leaves the barn in view */ const a = i < 8 ? [-35 - rnd(i) * 4, -14 - i * 8] : i < 16 ? [35 + rnd(i) * 4, -14 - (i - 8) * 8] : [-34 + (i - 16) * 7.5, -76 - rnd(i) * 4]; tree(a[0], a[1], 1.3 + rnd(i + 3) * .5, i % 5 ? 'greenFar' : 'pinkFar'); }
   { // tyre swing on the big tree
     const [x, z] = TREES[0]; box(x - 1.7, 3.5, z + .9, 3.4, .16, .16, '#8a5a3b', .5); for (const s of [-.35, .35]) box(x - 2.7 + s, .75, z + 1.45, .03, 2.8, .03, '#e9d7b5'); box(x - 2.7, .7, z + 1.45, .95, .08, .4, '#e8638f'); }
   // pond with lily pads

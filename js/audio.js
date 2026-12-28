@@ -21,7 +21,11 @@ function note(f, at = 0, len = .15, type = 'sine', vol = .3, to = out, slide) {
   o.connect(g); g.connect(to); o.start(t); o.stop(t + len + .02);
 }
 const SOUNDS = {
-  pick: () => { note(520, 0, .1, 'triangle', .35, out, 880); },
+  pick: (n = 0) => { const k = 2 ** ([0, 2, 4, 7, 9][Math.min(4, n)] / 12); note(520 * k, 0, .1, 'triangle', .35, out, 880 * k); },
+  step: hard => note(hard ? 150 : 95, 0, .05, 'triangle', hard ? .07 : .09, out, 60),
+  bark: () => { for (const t of [0, .17]) { note(420, t, .09, 'sawtooth', .12, out, 210); note(620, t, .07, 'triangle', .16, out, 300); } },
+  horn: () => { for (const f of [392, 494]) { note(f, 0, .22, 'square', .05); note(f, .3, .34, 'square', .05); } },
+  bird: () => { const f = 2100 + Math.random() * 900; for (let i = 0; i < 2 + Math.random() * 3; i++) note(f * (1 + i * .04), i * .13, .1, 'sine', .035, out, f * 1.35); },
   place: () => { note(330, 0, .1, 'triangle', .35, out, 240); },
   no: () => { note(200, 0, .12, 'square', .1); note(160, .1, .16, 'square', .1); },
   cash: () => { [988, 1319, 1568].forEach((f, i) => note(f, i * .07, .3, 'triangle', .28)); },
@@ -30,7 +34,7 @@ const SOUNDS = {
   bell: () => { note(1319, 0, .5, 'sine', .2); note(1047, .16, .6, 'sine', .2); },
   daisy: () => { [784, 988, 1175, 1568, 1976, 2349].forEach((f, i) => note(f, i * .11, .8, 'sine', .28)); }
 };
-export function play(name) { if (ctx && audio.sound) SOUNDS[name](); }
+export function play(name, x) { if (ctx && audio.sound && ctx.state === 'running') SOUNDS[name](x); }
 
 const CHORDS = [[261, 329, 392, 494], [220, 261, 329, 392], [174, 220, 261, 329], [196, 247, 294, 392]];
 export function musicTick(dt) {

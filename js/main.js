@@ -4,6 +4,7 @@ import { GEO, GEO_FAR, flowerMat, windTime, bouquetGeo, makeIcons } from './flow
 import { Mesher } from './mesher.js';
 import { buildWorld, colliders, circles, groundAt, inShop, canvasTex, STANDS, PLACES, FH } from './world.js';
 import { person, randomPerson } from './people.js';
+import { makeLife } from './life.js';
 import { audio, unlock as unlockAudio, pauseAudio, play, musicTick } from './audio.js';
 import { makeUI, money } from './ui.js';
 
@@ -177,7 +178,8 @@ async function start(handed) {
   const unpaid = () => S.hand.filter(x => x.src === 'u');
   const owed = () => unpaid().reduce((s, x) => s + D.shopPrice(x.id), 0);
   const changed = () => { refreshHeld(); ui.hud(); ui.refresh(); save(); };
-  const earn = (n, what) => { S.money += n; S.stats.earned += n; play('cash'); ui.float('+' + money(n)); if (what) ui.toast(what); };
+  const cheer = (colors, n) => life.burst(P.x - Math.sin(P.yaw) * 1.1, P.eye + 1.45, P.z - Math.cos(P.yaw) * 1.1, colors, n, .8);
+  const earn = (n, what) => { cheer(['#ffd34d', '#fff2c2', '#ff8dbb'], 30); S.money += n; S.stats.earned += n; play('cash'); ui.float('+' + money(n)); if (what) ui.toast(what); };
   const no = msg => { play('no'); ui.toast(msg, true); };
   const learn = id => { if (!S.book[id]) { S.book[id] = 1; ui.toast(`New in your flower book: ${D.BY_ID[id].name}`); } else S.book[id]++; };
   const spend = n => { if (S.money < n) { no(`You need ${money(n - S.money)} more`); return false; } S.money -= n; return true; };
@@ -205,7 +207,7 @@ async function start(handed) {
     paper(id) { S.paper = id; play('place'); changed(); },
     wrap() {
       if (S.bouquet) return no('Sell the bouquet you’re holding first'); if (S.bench.length < D.WRAP_MIN) return no(`Use at least ${D.WRAP_MIN} flowers`);
-      S.bouquet = { items: S.bench, paper: S.paper }; S.bench = []; play('wrap'); ui.close(); ui.toast(`${D.bouquet(S.bouquet.items).name} bouquet ready: worth ${money(D.bouquet(S.bouquet.items).price)}`); changed();
+      S.bouquet = { items: S.bench, paper: S.paper }; S.bench = []; play('wrap'); cheer(['#ff8dbb', '#ffffff', '#ffd34d'], 24); ui.close(); ui.toast(`${D.bouquet(S.bouquet.items).name} bouquet ready: worth ${money(D.bouquet(S.bouquet.items).price)}`); changed();
     },
     unwrap() { if (!S.bouquet) return; if (S.bench.length) return no('Clear the workbench first'); S.bench = S.bouquet.items; S.bouquet = null; play('place'); changed(); },
     upgrade(k) { const c = D.UPGRADES[k].costs[S.up[k]]; if (c === undefined || !spend(c)) return; S.up[k]++; play('up'); changed(); },
@@ -232,6 +234,8 @@ async function start(handed) {
     { at: PLACES.gate3, r: 2.8, label: 'Unlock', when: () => S.floors === 2, act: () => A.unlock(3) },
     ...[0, 1].map(i => ({ at: [waitSpot[i][0], 1.4, waitSpot[i][2]], r: 3, label: 'Talk', when: () => customers[i]?.state === 'wait', act: () => ui.open('order', i) }))
   ];
+  const life = makeLife(scene, P, () => S, play);
+  const DOG = { at: [0, .6, 0], r: 2.4, label: 'Pet', act: () => { const f = life.pet(); if (f) ui.toast(`Good dog! It’s running to a ${D.BY_ID[f.id].name}`); } };
   function aim(x, y, z, reach, cone) {
     const dx = x - P.x, dy = y - (P.eye + 1.65), dz = z - P.z, flatD = Math.hypot(dx, dz);
     if (flatD > reach || Math.abs(dy) > 2.4) return 9;
@@ -244,21 +248,23 @@ async function start(handed) {
     const take = (s, t) => { if (s < score) { score = s; best = t; } };
     for (const f of FIXED) if (inside && (!f.when || f.when())) take(aim(...f.at, f.r, .55), f);
     if (inside) { for (const s of STANDS) if (Math.abs(s.y - P.y) < 2 && Math.hypot(s.x - P.x, s.z - P.z) < 4) s.slots.forEach((k, i) => { if (!k.wait) take(aim(k.x, k.y + .6, k.z, 2.5, .42), { s, i }); }); }
-    else for (const g of S.garden) { const k = SPOTS[g.spot]; take(aim(k.x, .85, k.z, 3, .55), { g }); }
+    else { const d = life.dog.g.position; DOG.at[0] = d.x; DOG.at[2] = d.z; if (!life.finding) take(aim(...DOG.at, DOG.r, .3) + .12, DOG); }
+    if (!inside) for (const g of S.garden) { const k = SPOTS[g.spot]; take(aim(k.x, .85, k.z, 3, .55), { g }); }
     return best;
   }
   const same = (a, b) => a === b || (a && b && a.s === b.s && a.i === b.i && a.g === b.g && a.at === b.at);
+  let streak = 0, lastPick = 0;
   function act() {
     if (ui.isOpen()) return; const t = target; if (!t) return;
     if (t.act) return t.act();
     if (!free()) return no('Your hand is full (5 flowers)');
     if (t.s) { t.s.slots[t.i].wait = 9; t.s.dirty = true; S.hand.push({ id: t.s.id, src: 'u' }); }
-    else { const i = S.garden.indexOf(t.g); if (i < 0) return; S.garden.splice(i, 1); gardenDirty = true; S.hand.push({ id: t.g.id, src: 'g' }); learn(t.g.id); }
-    target = null; pump = 1; play('pick'); changed();
+    else { const i = S.garden.indexOf(t.g); if (i < 0) return; const k = SPOTS[t.g.spot]; life.burst(k.x, .95, k.z, life.petals(t.g.id)); S.garden.splice(i, 1); gardenDirty = true; S.hand.push({ id: t.g.id, src: 'g' }); learn(t.g.id); }
+    target = null; pump = 1; streak = performance.now() - lastPick < 3500 ? streak + 1 : 0; lastPick = performance.now(); play('pick', streak); changed();
   }
   function prompt() {
     const t = target; if (!t) return null;
-    if (t.act) return { label: t.label, title: t.label === 'Unlock' ? `Floor ${S.floors + 1} · ${money(D.FLOOR_COST[S.floors + 1])}` : t.label === 'Talk' ? 'Customer order' : '' };
+    if (t.act) return { label: t.label, title: t.label === 'Unlock' ? `Floor ${S.floors + 1} · ${money(D.FLOOR_COST[S.floors + 1])}` : t.label === 'Talk' ? 'Customer order' : t.label === 'Pet' ? 'Shop dog' : '', sub: t.label === 'Pet' ? 'Pet to find your rarest flower' : '' };
     const f = D.BY_ID[t.s ? t.s.id : t.g.id];
     return { label: 'Pick', title: f.name, sub: t.s ? `${money(D.shopPrice(f.id))} to buy` : `Sells for ${money(f.value)}`, rarity: f.rarity };
   }
@@ -345,11 +351,13 @@ async function start(handed) {
   function softwareGraphics() { try { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return /swiftshader|llvmpipe|software|basic render/i.test(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); } catch { return false; } }
 
   // ---------- main loop ----------
-  let last = performance.now(), grown = Date.now(), t = 0, walk = 0, saveIn = 5, slow = 0, frames = 0, spent = 0, before = 0, useless = 0, settled = false;
+  let last = performance.now(), grown = Date.now(), t = 0, walk = 0, saveIn = 5, slow = 0, frames = 0, spent = 0, before = 0, useless = 0, settled = false, chirp = 2;
   function frame(now) {
     requestAnimationFrame(frame);
     const raw = (now - last) / 1000; last = now; const dt = Math.min(.05, Math.max(0, raw)); t += dt; windTime.value = t;
-    const moving = move(dt, now); if (moving) walk += dt * D.walkSpeed(S.up) * .55;
+    const moving = move(dt, now); if (moving) { const was = Math.floor(walk / 1.21); walk += dt * D.walkSpeed(S.up) * .55; if (Math.floor(walk / 1.21) !== was) play('step', P.z > -10); }
+    if (playing && !inShop(P.x, P.z) && (chirp -= dt) < 0) { chirp = 3 + Math.random() * 6; play('bird'); }
+    life.update(dt, t);
 
     const real = Math.min(600, Math.max(0, (Date.now() - grown) / 1000)); grown = Date.now();
     const born = D.growGarden(S, real);
@@ -413,7 +421,7 @@ async function start(handed) {
     if (touch) document.documentElement.requestFullscreen?.()?.catch?.(() => {}); else lock();
   });
   requestAnimationFrame(n => { last = n; frame(n); });
-  window.game = { get S() { return S; }, P, A, act, customers, addCustomer, changed, get target() { return target; }, get level() { return level; }, info: renderer.info, redraw: () => { gardenDirty = true; gates(); } }; // handy for testing in the console
+  window.game = { life, get S() { return S; }, P, A, act, customers, addCustomer, changed, get target() { return target; }, get level() { return level; }, info: renderer.info, redraw: () => { gardenDirty = true; gates(); } }; // handy for testing in the console
 }
 const SWATCH = { red: '#e8323f', pink: '#ff8dbb', yellow: '#ffd52e', orange: '#ff8a2b', purple: '#9b63ea', blue: '#5b8cf5', white: '#ffffff', black: '#3a1230' };
 
