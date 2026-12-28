@@ -1,6 +1,6 @@
 import * as T from '../vendor/three.js';
 import * as D from './data.js';
-import { GEO, GEO_FAR, flowerMat, windTime, bouquetGeo, makeIcons } from './flowers3d.js';
+import { GEO, GEO_FAR, flowerMat, windTime, bouquetGeo, makeIcons, makePhotographer } from './flowers3d.js';
 import { Mesher } from './mesher.js';
 import { buildWorld, colliders, circles, groundAt, inShop, canvasTex, STANDS, PLACES, FH } from './world.js';
 import { person, randomPerson } from './people.js';
@@ -264,12 +264,12 @@ async function start(handed) {
   }
   function prompt() {
     const t = target; if (!t) return null;
-    if (t.act) return { label: t.label, title: t.label === 'Unlock' ? `Floor ${S.floors + 1} · ${money(D.FLOOR_COST[S.floors + 1])}` : t.label === 'Talk' ? 'Customer order' : t.label === 'Pet' ? 'Shop dog' : '', sub: t.label === 'Pet' ? 'Pet to find your rarest flower' : '' };
+    if (t.act) return { label: t.label, title: t.label === 'Unlock' ? `Unlock floor ${S.floors + 1}` : t.label === 'Talk' ? 'Customer order' : t.label === 'Pet' ? 'Shop dog' : '', sub: t.label === 'Pet' ? 'Pet to find your rarest flower' : '', price: t.label === 'Unlock' ? money(D.FLOOR_COST[S.floors + 1]) : '' };
     const f = D.BY_ID[t.s ? t.s.id : t.g.id];
-    return { label: 'Pick', title: f.name, sub: t.s ? `${money(D.shopPrice(f.id))} to buy` : `Sells for ${money(f.value)}`, rarity: f.rarity };
+    return { label: 'Pick', id: f.id, title: f.name, price: t.s ? `Buy ${money(D.shopPrice(f.id))}` : `Sells ${money(f.value)}`, rarity: f.rarity };
   }
 
-  const ui = makeUI({ get S() { return S; }, A, icons, papers, customers, owed, unpaid, goal, act, touch, jump: () => { jump = true; } });
+  const ui = makeUI({ get S() { return S; }, A, icons, papers, photo: makePhotographer(), customers, owed, unpaid, goal, act, touch, jump: () => { jump = true; } });
 
   // ---------- controls ----------
   const keys = {}, joy = { id: null, x: 0, y: 0 }, look = { id: null }; let jump = false, playing = false;

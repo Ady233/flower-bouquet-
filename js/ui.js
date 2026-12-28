@@ -4,68 +4,96 @@ import * as D from './data.js';
 const $ = id => document.getElementById(id);
 export const money = n => '$' + Math.round(n).toLocaleString('en-US');
 const icon = (g, id) => `<img src="${g.src[id]}" alt="">`;
-const stars = n => `<span class="stars" aria-label="${n} out of 5 stars">${'★'.repeat(n)}<i>${'★'.repeat(5 - n)}</i></span>`;
 const btn = (a, text, cls = '', off = false) => `<button data-a="${a}" class="${cls}"${off ? ' disabled' : ''}>${text}</button>`;
-const tag = x => x.src === 'u' ? `<b class="tag due">${money(D.shopPrice(x.id))}</b>` : `<b class="tag">${x.src === 'g' ? money(D.BY_ID[x.id].value) : 'shop'}</b>`;
-const chip = (g, x, a, verb) => `<button class="chip" data-a="${a}" aria-label="${verb} ${D.BY_ID[x.id].name}">${icon(g, x.id)}${tag(x)}</button>`;
+const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+const petals = r => `<i class="petals">${'<i></i>'.repeat(r + 1)}</i>`;
+const tag = x => x.src === 'u' ? `<b class="tag due">${D.shopPrice(x.id) < 100 ? 'Pay ' : ''}${money(D.shopPrice(x.id))}</b>` : `<b class="tag">${x.src === 'g' ? money(D.BY_ID[x.id].value) : 'Shop'}</b>`;
+const chip = (g, x, a, verb) => `<button class="chip" style="--c:${D.RARITY[D.BY_ID[x.id].rarity].color}" data-a="${a}" aria-label="${verb} ${D.BY_ID[x.id].name}">${icon(g, x.id)}${tag(x)}</button>`;
+const SVG = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const UP_ICON = {
+  growth: SVG('<path d="M12 21v-9M12 14c-5 0-7-3-7-7 5 0 7 3 7 7zM12 11c0-4 2-7 7-7 0 5-3 7-7 7z"/>'),
+  plots: SVG('<path d="M4 21V9l2-3 2 3v12M16 21V9l2-3 2 3v12M10 21V9l2-3 2 3v12M2 13h20M2 18h20"/>'),
+  luck: SVG('<path d="M6 10h9v10H6zM15 13l6-5M6 12c-4 0-4 6 0 6M8 10c0-4 5-4 5 0"/>'),
+  shoes: SVG('<path d="M3 17V8l5 1 4 4 7 1c2 0 2 2 2 4H3zM3 21h18"/>')
+};
+const PANEL_W = 754, PANEL_H = 386; // the size the menus are drawn at. fit() scales them to the screen.
 
 export function makeUI(g) {
   g.src = Object.fromEntries(Object.entries(g.icons).map(([k, c]) => [k, c.toDataURL()]));
   g.paper = Object.fromEntries(Object.entries(g.papers).map(([k, c]) => [k, c.toDataURL()]));
-  const sheet = $('sheet'), body = $('sheet-body'); let open = null, arg = null, timer = 0, bannerTimer = 0, last = {}, sure = false;
+  const sheet = $('sheet'), panel = $('panel'), body = $('sheet-body'); let open = null, arg = null, timer = 0, bannerTimer = 0, last = {}, sure = false, tab = 0, shot = null;
+  const picture = (items, paper) => { shot = [items, paper]; return '<div class="shot"></div>'; };
+  const flowers = l => `<div class="few">${l.map(x => `<span>${icon(g, x.id)}<b>${money(x.src === 'u' ? D.shopPrice(x.id) : D.singlePrice(x))}</b></span>`).join('')}</div>`;
 
   const PAGES = {
     cashier() {
-      const S = g.S, due = g.owed(), own = S.hand.filter(x => x.src !== 'u'), singles = own.reduce((s, x) => s + D.singlePrice(x), 0);
-      let h = '';
-      if (due) h += `<section class="card"><h3>To pay</h3><div class="row">${g.unpaid().map(x => `<span class="chip">${icon(g, x.id)}${tag(x)}</span>`).join('')}</div><div class="acts">${btn('pay', `Pay ${money(due)}`, 'main', S.money < due)}${btn('putBackAll', 'Put them back')}</div>${S.money < due ? '<p>You don’t have enough money for these yet.</p>' : ''}</section>`;
-      if (S.bouquet) { const b = D.bouquet(S.bouquet.items); h += `<section class="card"><h3>Your ${b.name} bouquet ${stars(b.stars)}</h3>${sums(b)}<div class="acts">${btn('sellBouquet', `Sell for ${money(b.price)}`, 'main')}</div></section>`; }
-      if (own.length) h += `<section class="card"><h3>Loose flowers</h3><div class="row">${own.map(x => `<span class="chip">${icon(g, x.id)}${tag(x)}</span>`).join('')}</div><div class="acts">${btn('sellSingles', `Sell for ${money(singles)}`)}</div><p>In a bouquet, garden flowers are worth more.</p></section>`;
-      return ['Cashier', h || '<p>Bring me flowers from the shelves to buy them, or a bouquet to sell.</p>'];
+      const S = g.S, due = g.owed(), own = S.hand.filter(x => x.src !== 'u'), singles = own.reduce((s, x) => s + D.singlePrice(x), 0), b = S.bouquet && D.bouquet(S.bouquet.items);
+      const box = (cls, title, sub, mid, acts) => `<section class="box ${cls}"><h3>${title}</h3><p>${sub}</p><div class="mid">${mid}</div><div class="acts">${acts}</div></section>`;
+      return ['Cashier', `<div class="till">
+        ${b ? box('big', `Your ${b.name} bouquet`, `${b.n} flowers, ${D.PAPERS.find(p => p.id === S.bouquet.paper)?.name.toLowerCase() || 'kraft'}`, picture(S.bouquet.items, S.bouquet.paper), btn('sellBouquet', `Sell for ${money(b.price)}`, 'main')) : box('big', 'Your bouquet', 'You aren’t holding one', '<p>Wrap 3 or more flowers at the workbench, then sell the bouquet here.</p>', '')}
+        ${box('', 'Loose flowers', own.length ? 'Worth more in a bouquet' : 'None in your hand', own.length ? flowers(own) : '<p>Pick some in your backyard.</p>', own.length ? btn('sellSingles', `Sell for ${money(singles)}`, 'main') : '')}
+        ${box('', 'To pay', due ? 'From the shop shelves' : 'Nothing to pay', due ? flowers(g.unpaid()) : '<p>Take flowers from the shelves to buy them.</p>', due ? btn('pay', S.money < due ? `${money(due - S.money)} short` : `Pay ${money(due)}`, 'line', S.money < due) + btn('putBackAll', 'Put back', 'bare') : '')}</div>`];
     },
     bench() {
-      const S = g.S, b = D.bouquet(S.bench);
-      const wrap = S.bouquet ? `<p>You’re already holding a bouquet. Sell it to wrap the next one.</p><div class="acts">${btn('unwrap', 'Unwrap it here', '', S.bench.length > 0)}</div>`
-        : `<div class="acts">${btn('wrap', b.n < D.WRAP_MIN ? `Add ${D.WRAP_MIN - b.n} more to wrap` : `Wrap ${b.name} bouquet · ${money(b.price)}`, 'main', b.n < D.WRAP_MIN)}</div>`;
-      return ['Workbench', `
-        <section class="card"><h3>In your hand</h3><div class="row">${S.hand.map((x, i) => chip(g, x, 'toBench:' + i, 'Place')).join('') || '<p>Your hand is empty.</p>'}</div>
-        ${S.hand.length ? `<div class="acts">${btn('allToBench', 'Place all')}</div>` : ''}</section>
-        <section class="card"><h3>Bouquet <small>${b.n}/${D.BENCH_MAX}</small> ${b.n ? stars(b.stars) : ''}</h3>
-        <ol class="sizes">${D.SIZES.map(z => `<li class="${b.n >= z.min ? 'got' : ''}${b.n >= D.WRAP_MIN && z.id === b.name ? ' on' : ''}"><b>${z.id}</b><span>${z.min}+</span><span>×${z.mult}</span></li>`).join('')}</ol>
-        <p>${b.n < D.WRAP_MIN ? `Size S needs ${D.WRAP_MIN} flowers.` : b.next ? `Add ${b.next.min - b.n} more for size ${b.next.id}.` : 'GIGA! This is the biggest size.'}</p>
-        <div class="row">${S.bench.map((x, i) => chip(g, x, 'toHand:' + i, 'Take back')).join('') || '<p>Place flowers here. Mix garden flowers with shop flowers for a bigger bonus.</p>'}</div>${b.n ? sums(b) : ''}</section>
-        <section class="card"><h3>Paper: ${D.PAPERS.find(p => p.id === S.paper)?.name || 'Kraft'}</h3><div class="papers">${D.PAPERS.map(p => `<button class="paper${S.paper === p.id ? ' on' : ''}" data-a="paper:${p.id}" aria-label="${p.name} paper" aria-pressed="${S.paper === p.id}"><img src="${g.paper[p.id]}" alt=""></button>`).join('')}</div></section>
-        <div class="stay">${wrap}</div>`];
+      const S = g.S, b = D.bouquet(S.bench), ok = b.n >= D.WRAP_MIN, held = S.bouquet, show = held && !b.n, types = [...new Set(S.bench.map(x => x.id))];
+      const act = held ? (b.n ? btn('wrap', 'Sell your bouquet first', 'main', true) : btn('unwrap', 'Unwrap your bouquet', 'line'))
+        : btn('wrap', ok ? `Wrap ${b.name} for ${money(b.price)}` : `Add ${D.WRAP_MIN - b.n} more to wrap`, 'main', !ok);
+      const sum = show ? 'You’re already holding this one' : ok ? `${b.garden ? `Garden ${money(b.garden)}, size ×${b.size.toFixed(2)}, mix ×${b.variety.toFixed(2)}` : ''}${b.shop ? `${b.garden ? ', shop ' : 'Shop flowers '}+${money(b.shop * .8)}` : ''}` : '';
+      const row = (name, html) => `<div class="line"><h3>${name}</h3>${html}</div>`;
+      return ['Workbench', `<div class="bench"><div class="side">${show ? picture(held.items, held.paper) : picture(S.bench, S.paper)}<p>${sum}</p>${act}</div><div class="lines">
+        ${row('Size', `<div><ol class="sizes">${D.SIZES.map(z => { const on = ok && z.id === b.name; return `<li class="${on ? 'on' : ok && b.n >= z.min ? 'got' : ''}"><b>${z.id}</b><span>${on ? '×' + b.size.toFixed(2) : z.min + '+'}</span></li>`; }).join('')}</ol>
+          <p>${count(b.n, 'flower')}. ${!ok ? `Size S needs ${D.WRAP_MIN}.` : b.next ? `Add ${b.next.min - b.n} more for ${b.next.id}.` : 'GIGA is the biggest size.'}</p></div>`)}
+        ${row('In it', `<div class="tray">${types.map(id => `<button class="stem" data-a="toHand:${S.bench.findLastIndex(x => x.id === id)}" aria-label="Take back ${D.BY_ID[id].name}">${icon(g, id)}<b>${S.bench.filter(x => x.id === id).length}</b></button>`).join('') || '<p>Tap flowers in your hand to add them.</p>'}</div>`)}
+        ${row('In your hand', `<div class="held">${S.hand.map((x, i) => chip(g, x, 'toBench:' + i, 'Add')).join('') || '<p>Empty. Tap a flower above to take it back.</p>'}${S.hand.length ? btn('allToBench', 'Add all', 'line') : ''}</div>`)}
+        ${row('Paper', `<div class="papers">${D.PAPERS.map(p => `<button class="paper${S.paper === p.id ? ' on' : ''}" data-a="paper:${p.id}" aria-label="${p.name} paper" aria-pressed="${S.paper === p.id}"><img src="${g.paper[p.id]}" alt=""></button>`).join('')}</div>`)}</div></div>`];
     },
     upgrades() {
       const S = g.S;
-      return ['Upgrades', Object.entries(D.UPGRADES).map(([k, u]) => { const l = S.up[k], c = u.costs[l]; return `<section class="card line"><div><h3>${u.name}</h3><p>${u.text}</p><div class="pips">${u.costs.map((_, i) => `<i${i < l ? ' class="on"' : ''}></i>`).join('')}</div></div>${c === undefined ? '<b>Max</b>' : btn('upgrade:' + k, money(c), 'main', S.money < c)}</section>`; }).join('')];
+      return ['Upgrades', `<div class="ups">${Object.entries(D.UPGRADES).map(([k, u]) => {
+        const l = S.up[k], c = u.costs[l], n = u.costs.length;
+        return `<section class="box up"><span class="pic">${UP_ICON[k]}</span><div><h3>${u.name}</h3><p>${u.text}</p></div><div class="pay"><div class="pips" role="img" aria-label="Level ${l} of ${n}">${u.costs.map((_, i) => `<i${i < l ? ' class="on"' : ''}></i>`).join('')}</div>${c === undefined ? '<b class="full">Full level</b>' : S.money < c ? `<div class="short"><b>${money(c)}</b><span>${money(c - S.money)} short</span></div>` : btn('upgrade:' + k, money(c), 'main')}</div></section>`;
+      }).join('')}</div>`];
     },
-    lift() { return ['Lift', `<div class="lift">${[3, 2, 1].map(f => btn('lift:' + f, `Floor ${f}<small>${f > g.S.floors ? 'Locked' : ['', 'Everyday flowers, cashier', 'Garden favourites', 'Rare flowers'][f]}</small>`, f > g.S.floors ? '' : 'main', f > g.S.floors)).join('')}</div>`]; },
+    lift() { return ['Lift', `<div class="lift">${[1, 2, 3].map(f => btn('lift:' + f, `<b>Floor ${f}</b><span>${['', 'Everyday flowers, cashier', 'Garden favourites', 'Rare flowers'][f]}</span>${f > g.S.floors ? '<span>Locked. Unlock it at the stairs</span>' : ''}`, f > g.S.floors ? '' : 'main', f > g.S.floors)).join('')}</div>`]; },
     order(i) {
       const c = g.customers[i], S = g.S; if (!c) return ['Customer', '<p>They have left.</p>'];
-      const miss = S.bouquet ? D.orderMissing(c.order, S.bouquet.items) : c.order;
-      return ['Customer order', `<section class="card"><h3>“I’d like a bouquet with…”</h3><ul class="want">${c.order.map(l => `<li>${l.id ? icon(g, l.id) : `<span class="dot ${l.color}"></span>`}${D.lineText(l)}${l.id ? ` <small>shop floor ${D.BY_ID[l.id].floor}</small>` : ''}</li>`).join('')}</ul><p>Extra flowers are fine. Orders pay about 1½ times the normal price.</p></section>
-        ${S.bouquet ? (miss.length ? `<p><b>Still missing:</b> ${miss.map(D.lineText).join(', ')}</p>` : '') : '<p>Wrap a bouquet at the workbench, then bring it here.</p>'}
-        <div class="acts">${btn('deliver:' + i, S.bouquet && !miss.length ? `Hand it over for ${money(D.orderPay(S.bouquet.items))}` : 'Hand it over', 'main', !S.bouquet || miss.length > 0)}${btn('decline:' + i, 'Turn down order')}</div>`];
+      const miss = S.bouquet ? D.orderMissing(c.order, S.bouquet.items) : c.order, ready = S.bouquet && !miss.length;
+      return ['Customer order', `<div class="till"><section class="box big want"><h3>“I’d like a bouquet with…”</h3><ul>${c.order.map(l => `<li>${l.id ? icon(g, l.id) : `<span class="dot ${l.color}"></span>`}<b>${D.lineText(l)}</b>${l.id ? `<span>Shop floor ${D.BY_ID[l.id].floor}</span>` : ''}</li>`).join('')}</ul><p>Extra flowers are fine. Orders pay about 1½ times the normal price.</p></section>
+        <section class="box"><h3>Your bouquet</h3><p>${!S.bouquet ? 'You aren’t holding one' : ready ? 'It has everything they want' : `Still missing: ${miss.map(D.lineText).join(', ')}`}</p><div class="mid">${S.bouquet ? picture(S.bouquet.items, S.bouquet.paper) : '<p>Wrap one at the workbench, then bring it here.</p>'}</div>
+        <div class="acts">${btn('deliver:' + i, ready ? `Hand over for ${money(D.orderPay(S.bouquet.items))}` : 'Hand over', 'main', !ready)}${btn('decline:' + i, 'Turn down', 'bare')}</div></section></div>`];
     },
     book() {
-      const S = g.S, n = Object.keys(S.book).length;
-      return ['Flower book', `<p>${n} of 30 picked in your backyard. ${S.stats.sold} bouquets sold, best sale ${money(S.stats.best)}.</p>` + D.RARITY.map((r, i) => `<h3 class="rar" style="--c:${r.color}">${r.name}</h3><div class="book">${D.FLOWERS.filter(f => f.rarity === i).map(f => { const k = S.book[f.id]; return `<div class="${k ? '' : 'new'}">${icon(g, f.id)}<b>${f.name}</b><span>Sells ${money(f.value)}</span><span>Shop ${money(D.shopPrice(f.id))} · floor ${f.floor}</span><span>${k ? `Picked ${k}` : 'Not picked yet'}</span></div>`; }).join('')}</div>`).join('')];
+      const S = g.S;
+      return ['Flower book', `<div class="album"><div class="tabs">${D.RARITY.map((r, i) => { const l = D.FLOWERS.filter(f => f.rarity === i); return `<button data-a="tab:${i}" style="--c:${r.color}" aria-pressed="${i === tab}">${r.name} ${l.filter(f => S.book[f.id]).length}/${l.length}</button>`; }).join('')}</div>
+        <div class="book">${D.FLOWERS.filter(f => f.rarity === tab).map(f => { const k = S.book[f.id]; return `<div class="${k ? '' : 'new'}">${icon(g, f.id)}<b>${f.name}</b><span>Sells ${money(f.value)}${k ? `, picked ${k}` : ''}</span><span>Shop floor ${f.floor}, ${money(D.shopPrice(f.id))}</span></div>`; }).join('')}</div></div>`];
     },
     settings() {
-      const s = g.S.set, tog = (k, name) => `<section class="card line"><h3>${name}</h3>${btn(`set:${k}:${s[k] ? 0 : 1}`, s[k] ? 'On' : 'Off', s[k] ? 'main' : '')}</section>`;
-      const opts = (k, name, list) => `<section class="card"><h3>${name}</h3><div class="acts opts">${list.map(([v, t]) => btn(`set:${k}:${v}`, t, String(s[k]) === String(v) ? 'main' : '')).join('')}</div></section>`;
-      return ['Settings', tog('sound', 'Sounds') + tog('music', 'Music') + opts('look', 'Look speed', [[.6, 'Slow'], [1, 'Normal'], [1.5, 'Fast']]) + opts('quality', 'Graphics', [['auto', 'Auto'], ['high', 'High'], ['low', 'Low']]) +
-        `<section class="card"><h3>Controls</h3><p>${g.touch ? 'Drag on the left side to walk and on the right side to look. Tap a flower or the big button to pick it.' : 'W A S D to walk, mouse to look, click or E to pick, Space to jump, B for the flower book, Esc to free the mouse.'}</p></section><div class="acts">${btn('reset', sure ? 'Tap again to erase everything' : 'Start over', 'danger')}</div>`];
+      const s = g.S.set, opts = (k, name, list) => `<section class="box opt"><h3>${name}</h3><div class="acts">${list.map(([v, t]) => { const on = String(+s[k] || s[k]) === String(v); return `<button data-a="set:${k}:${v}" class="${on ? 'on' : ''}" aria-pressed="${on}">${t}</button>`; }).join('')}</div></section>`;
+      const yes = [['1', 'On'], ['false', 'Off']];
+      return ['Settings', `<div class="ups">${opts('sound', 'Sounds', yes)}${opts('music', 'Music', yes)}${opts('look', 'Look speed', [[.6, 'Slow'], [1, 'Normal'], [1.5, 'Fast']])}${opts('quality', 'Graphics', [['auto', 'Auto'], ['high', 'High'], ['low', 'Low']])}
+        <section class="box wide"><p>${g.touch ? 'Drag on the left side to walk and on the right side to look. Tap a flower or the big button to pick it.' : 'W A S D to walk, mouse to look, click or E to pick, Space to jump, B for the flower book, Esc to free the mouse.'}</p>${btn('reset', sure ? 'Tap again to erase everything' : 'Start over', 'danger')}</section></div>`];
     }
   };
-  const sums = b => `<dl class="sums"><dt>Garden flowers</dt><dd>${money(b.garden)}</dd><dt>Size ${b.name}, ${b.n} flowers</dt><dd>× ${b.size.toFixed(2)}</dd><dt>${b.types} ${b.types === 1 ? 'type' : 'types'}</dt><dd>× ${b.variety.toFixed(2)}</dd><dt>Shop flowers</dt><dd>+ ${money(b.shop * .8)}</dd><dt>Worth</dt><dd><b>${money(b.price)}</b></dd></dl>`;
 
-  function render() { const [t, h] = PAGES[open](arg); $('sheet-title').textContent = t; $('sheet-money').textContent = money(g.S.money); const y = body.scrollTop; body.innerHTML = h; body.scrollTop = y; }
+  // Menus are drawn at one size and scaled to fit, so a phone held sideways and a computer show the same thing. Narrow screens get a stacked layout.
+  function fit() {
+    const c = getComputedStyle(sheet), w = innerWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), h = innerHeight - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom), tall = w < 560;
+    let z = Math.min(1.7, (innerHeight > 560 ? w * .9 : w) / PANEL_W, (innerHeight > 560 ? h * .85 : h) / PANEL_H);
+    if (z < 1) z = Math.min(1, Math.max(z, Math.min(w / 700, h / 346))); // small phones squeeze the gaps before shrinking the buttons
+    panel.className = tall ? 'tall' : h / z < 376 ? 'low' : ''; panel.style.zoom = tall ? '' : z;
+    panel.style.width = tall ? '' : Math.min(PANEL_W, w / z) + 'px'; panel.style.height = tall ? '' : Math.min(PANEL_H, h / z) + 'px';
+  }
+  addEventListener('resize', () => { if (open) fit(); });
+
+  function render() {
+    const focus = document.activeElement?.dataset?.a, top = body.scrollTop, side = body.querySelector('.tray')?.scrollLeft; shot = null;
+    const [t, h] = PAGES[open](arg); $('sheet-title').textContent = t; $('sheet-money').textContent = money(g.S.money); body.innerHTML = h; body.scrollTop = top; if (side) body.querySelector('.tray').scrollLeft = side;
+    if (shot) body.querySelector('.shot').append(g.photo(...shot));
+    if (focus && focus !== 'close') body.querySelector(`[data-a="${focus}"]`)?.focus({ preventScroll: true });
+  }
   const api = {
     isOpen: () => !!open,
-    open(p, a = null) { open = p; arg = a; sure = false; sheet.hidden = false; $('toast').className = ''; $('banner').className = ''; body.scrollTop = 0; render(); if (document.pointerLockElement) document.exitPointerLock(); $('sheet-x').focus({ preventScroll: true }); },
+    open(p, a = null) { open = p; arg = a; sure = false; sheet.hidden = false; fit(); $('toast').className = ''; $('banner').className = ''; body.scrollTop = 0; render(); if (document.pointerLockElement) document.exitPointerLock(); $('sheet-x').focus({ preventScroll: true }); },
     close() { open = null; sheet.hidden = true; document.activeElement?.blur?.(); },
     refresh() { if (open) render(); },
     hud() {
@@ -73,11 +101,11 @@ export function makeUI(g) {
       $('hand').innerHTML = Array.from({ length: D.HAND_MAX }, (_, i) => S.hand[i] ? chip(g, S.hand[i], 'putBack:' + i, S.hand[i].src === 'u' ? 'Put back' : 'Holding') : '<span class="chip empty"></span>').join('');
       const w = $('holding'); w.hidden = !S.bouquet; if (S.bouquet) w.textContent = `${D.bouquet(S.bouquet.items).name} bouquet ${money(D.bouquet(S.bouquet.items).price)}`;
     },
-    goal(t) { if (last.goal !== t) { last.goal = t; $('goal').textContent = t; } },
+    goal(t) { if (last.goal !== t) { last.goal = t; $('goal').innerHTML = t.replace(/\$[\d,]+/, '<b>$&</b>'); } },
     prompt(p) {
-      const k = p ? p.label + p.title + (p.sub || '') : ''; if (k === last.prompt) return; last.prompt = k;
+      const k = p ? p.label + p.title + (p.sub || '') + (p.price || '') : ''; if (k === last.prompt) return; last.prompt = k;
       const b = $('act'); b.disabled = !p; b.textContent = p ? p.label : 'Pick';
-      const h = $('hint'); h.hidden = !p; if (p) { h.style.setProperty('--c', p.rarity === undefined ? '#c2255c' : D.RARITY[p.rarity].color); h.innerHTML = (p.title ? `<b>${p.title}</b>` : `<b>${p.label}</b>`) + (p.sub ? `<span>${p.sub}</span>` : '') + (p.rarity !== undefined ? `<em>${D.RARITY[p.rarity].name}</em>` : '') + (g.touch ? '' : '<kbd>E</kbd>'); }
+      const h = $('hint'); h.hidden = !p; if (p) { h.style.setProperty('--c', p.rarity === undefined ? '#c2255c' : D.RARITY[p.rarity].color); h.innerHTML = (p.id ? icon(g, p.id) : '') + `<div><b>${p.title || p.label}</b>${p.sub || p.rarity !== undefined ? `<span>${p.rarity !== undefined ? `${D.RARITY[p.rarity].name} ${petals(p.rarity)}` : p.sub}</span>` : ''}</div>` + (p.price ? `<strong>${p.price}</strong>` : '') + (g.touch ? '' : '<kbd>E</kbd>'); }
     },
     toast(t, bad) { const e = $('toast'); e.textContent = t; e.className = `on${bad ? ' bad' : ''}${open ? ' low' : ''}`; clearTimeout(timer); timer = setTimeout(() => { e.className = ''; }, 2600); },
     banner(t, sub = '') { const e = $('banner'); e.innerHTML = `<b>${t}</b>${sub ? `<span>${sub}</span>` : ''}`; e.className = 'on'; clearTimeout(bannerTimer); bannerTimer = setTimeout(() => { e.className = ''; }, 5000); },
@@ -88,6 +116,7 @@ export function makeUI(g) {
     const b = e.target.closest('[data-a]'); if (!b) return; const [a, x, v] = b.dataset.a.split(':');
     if (a === 'close') return api.close();
     if (a === 'open') return api.open(x);
+    if (a === 'tab') { tab = +x; body.scrollTop = 0; return render(); }
     if (a === 'act') return g.act();
     if (a === 'jump') return g.jump();
     if (a === 'reset' && !sure) { sure = true; return render(); }

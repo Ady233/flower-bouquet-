@@ -282,3 +282,26 @@ export function makeIcons(size = 128) {
   mat.dispose(); renderer.dispose(); renderer.forceContextLoss();
   return out;
 }
+
+// Keeps one small renderer to photograph any bouquet for the menus.
+export function makePhotographer(size = 440) {
+  let renderer = null, scene, cam, mesh, last = ''; let photo = null;
+  return (items, paperId) => {
+    if (!renderer) {
+      renderer = new T.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); renderer.setSize(size, size, false);
+      scene = new T.Scene(); cam = new T.PerspectiveCamera(27, 1, .1, 20);
+      scene.add(new T.HemisphereLight('#ffffff', '#c9b5d4', 2.3)); const sun = new T.DirectionalLight('#fff3df', 2.2); sun.position.set(1.5, 2, 1.5); scene.add(sun);
+      const mat = flowerMat.clone(); mat.onBeforeCompile = flowerMat.onBeforeCompile; mesh = new T.Mesh(GEO.rose, mat); scene.add(mesh);
+      renderer.domElement.addEventListener('webglcontextrestored', () => { last = ''; });
+    }
+    const key = paperId + items.map(x => x.id).join();
+    if (key !== last) {
+      last = key; if (mesh.geometry !== GEO.rose) mesh.geometry.dispose(); const geo = mesh.geometry = bouquetGeo(items, paperId); geo.computeBoundingBox();
+      const { min, max } = geo.boundingBox, y = (min.y + max.y) / 2, half = Math.max(max.y - min.y, max.x - min.x) / 2, d = half * 1.02 / Math.tan(27 * Math.PI / 360) + max.z * .6;
+      cam.position.set(0, y + d * .2, d); cam.lookAt(0, y, 0); renderer.render(scene, cam);
+    }
+    // A new canvas each time: Safari shows one blank when it's put on the page a second time. Emptying the old one frees its memory.
+    if (photo) photo.width = 0; photo = document.createElement('canvas'); photo.width = photo.height = size; photo.getContext('2d').drawImage(renderer.domElement, 0, 0);
+    return photo;
+  };
+}

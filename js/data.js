@@ -88,8 +88,8 @@ export const PAPERS = [
 
 export const UPGRADES = {
   growth: { name: 'Fertilizer', text: 'All flowers grow faster', costs: [150, 500, 1500, 5000, 15000] },
-  plots: { name: 'Greener backyard', text: '30 more flowers fit in the grass each time', costs: [300, 1500, 6000, 20000] },
-  luck: { name: 'Lucky watering can', text: 'Rare, epic and daisy flowers come sooner', costs: [400, 1500, 5000, 15000, 40000] },
+  plots: { name: 'Greener backyard', text: '30 more flowers fit in the grass', costs: [300, 1500, 6000, 20000] },
+  luck: { name: 'Lucky watering can', text: 'Rare flowers come sooner', costs: [400, 1500, 5000, 15000, 40000] },
   shoes: { name: 'Fast shoes', text: 'Walk faster', costs: [100, 400, 1200, 4000] }
 };
 
