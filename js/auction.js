@@ -101,7 +101,7 @@ export function makeAuction(scene, P, getS, say, done) {
   }
 
   return {
-    DOORS: hall.DOORS, TABLE: [TABLE[0], 1.5, TABLE[1]], start, refresh, bidders,
+    show: hall.show, DOORS: hall.DOORS, TABLE: [TABLE[0], 1.5, TABLE[1]], start, refresh, bidders,
     get live() { return !!live && live.phase !== 'leave'; }, get phase() { return live?.phase; }, get text() { return live?.text || ''; },
     spot: [TABLE[0], top + 1, TABLE[1]],
     update(dt, t) {

@@ -2,7 +2,7 @@
 import * as T from '../vendor/three.js';
 import { Mesher } from './mesher.js';
 import { GEO_FAR } from './flowers3d.js';
-import { leafBall, treeGeo } from './trees.js';
+import { leafBall, crown, treeGeo } from './trees.js';
 import { PROPS } from './props.js';
 import { FLOWERS, shopPrice, FLOOR_COST, FLOOR_NAMES, FLOORS as NF, YARD, POND, FOUNTAIN, GAZEBO, BLANKET, HIVES, TREES, pathX } from './data.js';
 
@@ -76,7 +76,9 @@ export const PLACES = {
 export function buildWorld(scene) {
   // M is everything with light on it. The parts of the shop go into one mesh for each floor, so far-off floors needn't be drawn.
   const M = new Mesher(), storeys = Array.from({ length: NF + 1 }, () => new Mesher()), G = new Mesher(); // G is unlit: lamps, clouds
-  M.add = (geo, m, ...rest) => { const [x, y, z] = m.elements.slice(12), f = Math.abs(x) < 13 && Math.abs(z) < 11.2 ? Math.max(0, Math.min(NF, Math.floor((y + .35) / FH))) : 0; storeys[f].add(geo, m, ...rest); return M; };
+  // low = plants at street level. They have their own mesh, because you can't see them from the floors above.
+  const low = new Mesher(), plants = new Set([...Object.values(GEO_FAR), ...['green', 'fresh', 'pink'].flatMap(k => [leafBall(k), crown(k)])]);
+  M.add = (geo, m, ...rest) => { const [x, y, z] = m.elements.slice(12); if (y < 4 && plants.has(geo)) { low.add(geo, m, ...rest); return M; } const f = Math.abs(x) < 13 && Math.abs(z) < 11.2 ? Math.max(0, Math.min(NF, Math.floor((y + .35) / FH))) : 0; storeys[f].add(geo, m, ...rest); return M; };
   const ico = new T.IcosahedronGeometry(1, 1), cyl = new T.CylinderGeometry(1, 1, 1, 12), speck = new T.IcosahedronGeometry(1, 0);
   const V = (x, y, z) => new T.Vector3(x, y, z), rnd0 = i => { const q = Math.sin(i * 91.7 + 4) * 43758.5; return q - Math.floor(q); };
   const pole = (x, y, z, r, h, c, r2 = r) => M.at(cyl, x, y + h / 2, z, c, 0, V(r, h, r2));
@@ -137,7 +139,7 @@ export function buildWorld(scene) {
       solid(x, mid, .12, 1.75, 0, 2.8);
       // a round little tree in a pot
       const px = 3.12 * d, pz = z + .98 * s; M.at(new T.CylinderGeometry(.33, .24, .5, 14), px, .27, pz, '#ffffff'); M.at(new T.CylinderGeometry(.36, .36, .09, 14), px, .52, pz, PINK); M.at(cyl, px, .53, pz, '#6b4630', 0, V(.3, .06, .3)); M.at(cyl, px, .92, pz, '#8a5a3b', 0, V(.045, .8, .045));
-      bush(M, px, 1.5, pz, .43, 'green', d + s); bush(M, px, 2.02, pz, .28, 'fresh', d); for (let i = 0; i < 4; i++) M.at(GEO_FAR[['cosmos', 'daisy', 'crocus', 'tulip'][i]], px + Math.cos(i * 1.57 + .6) * .2, .5, pz + Math.sin(i * 1.57 + .6) * .2, null, i, .62); circles.push([px, pz, .36]);
+      M.at(crown('green'), px, 1.5, pz, null, d + s, V(.42, .42, .42)); M.at(crown('fresh'), px, 2.05, pz, null, d, V(.28, .28, .28)); for (let i = 0; i < 4; i++) M.at(GEO_FAR[['cosmos', 'daisy', 'crocus', 'tulip'][i]], px + Math.cos(i * 1.57 + .6) * .2, .5, pz + Math.sin(i * 1.57 + .6) * .2, null, i, .62); circles.push([px, pz, .36]);
     }
     // beam and the row of small windows above
     M.box(0, 3.02, z, 7.7, .16, .44, DEEP); M.box(0, 3.5, z, 7.7, .12, .4, '#ffffff'); for (let i = 0; i <= 10; i++) M.box(-3.8 + i * .76, 3.18, z, .07, .34, .12, '#ffffff'); panes.push([0, 3.18, z, 7.6, .33, .03]);
@@ -364,6 +366,7 @@ export function buildWorld(scene) {
   const yardMesh = new T.Mesh(Y.build(), new T.MeshLambertMaterial({ vertexColors: true })); yardMesh.castShadow = yardMesh.receiveShadow = true; scene.add(yardMesh);
 
   const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, shadowSide: T.BackSide });
+  const lowMesh = new T.Mesh(low.build(), mat); lowMesh.castShadow = lowMesh.receiveShadow = true; scene.add(lowMesh);
   const floors = storeys.map(m => { const o = new T.Mesh(m.build(), mat); o.castShadow = o.receiveShadow = true; scene.add(o); return o; });
   scene.add(new T.Mesh(G.build(), new T.MeshBasicMaterial({ vertexColors: true, fog: false })));
 
@@ -377,5 +380,5 @@ export function buildWorld(scene) {
   mirror.position.set(-11.79, 1.6, -7); mirror.rotation.y = Math.PI / 2; mirror.camera?.layers.enable(1); scene.add(mirror);
   const dull = new T.Mesh(new T.PlaneGeometry(2.2, 2.7), new T.MeshBasicMaterial({ color: '#c7dbe6' })); dull.position.copy(mirror.position); dull.rotation.copy(mirror.rotation); scene.add(dull);
 
-  return { gates, mirror, dull, floors, middles, yard: yardMesh };
+  return { gates, mirror, dull, low: lowMesh, floors, middles, yard: yardMesh };
 }

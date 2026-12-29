@@ -106,7 +106,7 @@ export function makeGallery(scene, P, getS, say) {
   }
 
   return {
-    SPOTS, TIPS: [TIPS[0], 1.1, TIPS[1]], DOORS: hall.DOORS, guests, refresh,
+    show: hall.show, SPOTS, TIPS: [TIPS[0], 1.1, TIPS[1]], DOORS: hall.DOORS, guests, refresh,
     at: i => [SPOTS[i].x, SPOTS[i].top + .35, SPOTS[i].z],
     // near = close enough to see inside
     update(dt, t, playing) {
