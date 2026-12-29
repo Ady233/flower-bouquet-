@@ -42,4 +42,4 @@ const LOOKS = {
   pants: ['#3f5fa8', '#4b4458', '#7a5a3c', '#2f7d6b'], hairC: ['#2c1c14', '#5b3420', '#d9a441', '#a33b20', '#6b6b78', '#e272a8']
 };
 const pick = a => a[Math.floor(Math.random() * a.length)];
-export const randomPerson = () => person({ ...Object.fromEntries(Object.entries(LOOKS).map(([k, a]) => [k, pick(a)])), long: Math.random() < .5 });
+export const randomLook = () => ({ ...Object.fromEntries(Object.entries(LOOKS).map(([k, a]) => [k, pick(a)])), long: Math.random() < .5 });
