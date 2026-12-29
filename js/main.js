@@ -7,6 +7,7 @@ import { person, randomLook } from './people.js';
 import { makeLife } from './life.js';
 import { makeDelivery } from './delivery.js';
 import { makeGallery, inGallery } from './gallery.js';
+import { makeAuction, inAuction } from './auction.js';
 import { audio, unlock as unlockAudio, pauseAudio, play } from './audio.js';
 import { makeUI, money } from './ui.js';
 
@@ -37,7 +38,8 @@ async function start(handed) {
   const scene = new T.Scene(); scene.background = new T.Color('#a9dcf7'); scene.fog = new T.Fog('#c4e6f5', 45, 110);
   const camera = new T.PerspectiveCamera(72, 1, .06, 150); camera.rotation.order = 'YXZ';
   const world = buildWorld(scene);
-  const P = { x: 0, y: 0, z: 31.5, eye: 0, vy: 0, yaw: 0, pitch: .12, air: false }, gallery = makeGallery(scene, P, () => S, play);
+  const P = { x: 0, y: 0, z: 31.5, eye: 0, vy: 0, yaw: 0, pitch: .12, air: false }, gallery = makeGallery(scene, P, () => S, play), auction = makeAuction(scene, P, () => S, play, () => A.auctionSold());
+  const inHall = () => inGallery(P.x, P.z) || inAuction(P.x, P.z);
   const mirrorCam = world.mirror.getReflectionCamera(camera); mirrorCam.layers.set(0); mirrorCam.layers.enable(1);
   camera.layers.enable(2); scene.add(camera);
 
@@ -141,7 +143,7 @@ async function start(handed) {
       const p = c.p.position, to = c.path[0];
       if (to) {
         const dx = to[0] - p.x, dz = to[1] - p.z, d = Math.hypot(dx, dz), step = 3.2 * dt;
-        if (d <= step) { p.x = to[0]; p.z = to[1]; c.path.shift(); if (!c.path.length) { if (c.state === 'out') { dropCustomer(c); customers[i] = null; return; } c.state = 'wait'; play('bell'); ui.toast('A customer is waiting with an order'); } }
+        if (d <= step) { p.x = to[0]; p.z = to[1]; c.path.shift(); if (!c.path.length) { if (c.state === 'out') { dropCustomer(c); customers[i] = null; return; } c.state = 'wait'; play('bell'); if (!auction.live) ui.toast('A customer is waiting with an order'); } }
         else { p.x += dx / d * step; p.z += dz / d * step; turn(c.p, Math.atan2(dx, dz), dt); }
       } else {
         const near = Math.hypot(P.x - p.x, P.z - p.z) < 6; turn(c.p, near ? Math.atan2(P.x - p.x, P.z - p.z) : 1.2, dt);
@@ -189,6 +191,7 @@ async function start(handed) {
   const arrow = new T.Mesh(new T.ConeGeometry(.22, .5, 4).rotateX(Math.PI), new T.MeshBasicMaterial({ color: '#ffb400', depthTest: false, transparent: true, fog: false })); arrow.renderOrder = 9; scene.add(arrow);
   function goal() {
     const t = TUT[S.tut]; if (t) return typeof t.text === 'function' ? t.text() : t.text;
+    if (auction.live && auction.text) return auction.text;
     const todo = [...customers.filter(c => c?.accepted && c.state === 'wait'), ...S.online.riders.filter(Boolean)], need = c => S.bouquet ? D.orderMissing(c.order, S.bouquet.items) : c.order;
     if (todo.length) { const c = todo.find(c => !need(c).length) || todo[0], ready = !need(c).length; return ready ? (c.name ? 'Your bouquet is right for the rider. Bring it to the road' : 'Your bouquet is right for a customer. Bring it to them') : `${c.name ? 'Online order' : 'Order'}: ${c.order.map(D.lineText).join(', ')}${todo.length > 1 ? ' (+1 more)' : ''}`; }
     if (S.floors < D.FLOORS) { const c = D.FLOOR_COST[S.floors + 1]; return S.money >= c ? `You can unlock floor ${S.floors + 1}! Go to the stairs or Upgrades` : `Save ${money(c)} to unlock floor ${S.floors + 1}`; }
@@ -199,7 +202,7 @@ async function start(handed) {
   const free = () => S.hand.length < D.HAND_MAX;
   const unpaid = () => S.hand.filter(x => x.src === 'u');
   const owed = () => unpaid().reduce((s, x) => s + D.shopPrice(x.id), 0);
-  const changed = () => { gallery.refresh(); ships.screen(S.online.list.length, S.online.riders.filter(Boolean).length); refreshHeld(); ui.hud(); ui.refresh(); save(); };
+  const changed = () => { gallery.refresh(); auction.refresh(); ships.screen(S.online.list.length, S.online.riders.filter(Boolean).length); refreshHeld(); ui.hud(); ui.refresh(); save(); };
   const cheer = (colors, n) => life.burst(P.x - Math.sin(P.yaw) * 1.1, P.eye + 1.45, P.z - Math.cos(P.yaw) * 1.1, colors, n, .8);
   const earn = (n, what) => { cheer(['#ffd34d', '#fff2c2', '#ff8dbb'], 30); S.money += n; S.stats.earned += n; play('cash'); ui.float('+' + money(n)); if (what) ui.toast(what); };
   const no = msg => { play('no'); ui.toast(msg, true); };
@@ -252,6 +255,17 @@ async function start(handed) {
     carry(m) { const ids = l => l.map(x => x.id).join(), k = S.made.findIndex(x => x.shown && ids(x.items) === ids(m.items)); if (k >= 0) S.made.splice(k, 1); S.bouquet = { items: m.items, paper: m.paper, ...(m.name ? { name: m.name } : {}) }; D.remember(S); },
     takeDown(i) { const m = S.gallery.show[i]; if (!m) return; if (S.bouquet) return no('You’re already holding a bouquet'); S.gallery.show[i] = null; A.carry(m); play('pick'); ui.close(); changed(); },
     nameIt(i, name) { D.nameExhibit(S.gallery.show[i], name); changed(); },
+    // The auction house. The price is settled at the start and kept in the save, so closing the game halfway loses nothing.
+    openAuction() { if (S.auction.open || !spend(D.AUCTION_COST)) return; S.auction.open = true; play('up'); cheer(['#ffd34d', '#ffffff', '#ff8f6b'], 40); ui.banner('Your auction house is open!', 'Put a bouquet on the table and the bidders will come'); changed(); },
+    auction() {
+      const G = S.auction; if (!S.bouquet || auction.live || G.lot || G.next > Date.now()) return; const { items, paper, name } = S.bouquet;
+      G.lot = { items, paper, ...(name ? { name } : {}), worth: D.bouquet(items).price, final: D.auctionPrice(items) }; G.next = Date.now() + D.AUCTION_WAIT; S.bouquet = null; ui.close(); auction.refresh(); auction.start(); ui.toast('The auction is starting. Watch the big screen!'); changed();
+    },
+    auctionSold(away) {
+      const G = S.auction, m = G.lot; if (!m) return; G.lot = null; const ids = l => l.map(x => x.id).join(), k = S.made.find(x => !x.sold && !x.shown && ids(x.items) === ids(m.items)), more = m.final - m.worth;
+      if (k) k.sold = m.final; S.stats.sold++; S.stats.best = Math.max(S.stats.best, m.final); if (inAuction(P.x, P.z)) life.burst(...auction.spot, ['#ffd34d', '#ff8dbb', '#ffffff', '#8fc7ea'], 60, 1.2);
+      earn(m.final, `${away ? 'While you were away, your bouquet sold' : 'Sold'} for ${money(m.final)}! ${more > 0 ? `${money(more)} more than the cashier pays` : more < 0 ? `Bad luck, ${money(-more)} less than the cashier pays` : 'The same as the cashier pays'}`); changed();
+    },
     tips() { const n = S.gallery.tips; if (!n) return ui.toast('Visitors leave their tips here'); S.gallery.tips = 0; earn(n, 'Tips from your visitors'); changed(); },
     unwrap() { if (!S.bouquet) return; if (S.bench.length) return no('Clear the workbench first'); S.bench = S.bouquet.items; S.bouquet = null; S.made.shift(); play('place'); changed(); },
     upgrade(k) { const c = D.UPGRADES[k].costs[S.up[k]]; if (c === undefined || !spend(c)) return; S.up[k]++; play('up'); changed(); },
@@ -295,12 +309,15 @@ async function start(handed) {
   S.online.riders.forEach((o, r) => { if (o) ships.come(r, o.look || randomLook(), bubble(o.order, true), true); });
   const SHOW = gallery.SPOTS.map((_, i) => ({ at: gallery.at(i), r: 3.2, act: () => S.gallery.show[i] ? ui.open('exhibit', i) : A.exhibit(i), get label() { return S.gallery.show[i] ? 'Look' : S.bouquet ? 'Place' : 'Empty'; }, get title() { const m = S.gallery.show[i]; return m ? m.name || D.exhibitName(m.items) : i === 8 ? 'Your best bouquet' : 'Empty pedestal'; }, get sub() { const m = S.gallery.show[i]; return m ? `${D.bouquet(m.items).name} bouquet` : S.bouquet ? 'Put your bouquet here' : 'Bring a bouquet to show it off'; }, get price() { const m = S.gallery.show[i]; return m ? money(D.bouquet(m.items).price) : ''; } }));
   const TIPBOX = { at: gallery.TIPS, r: 2.6, act: () => A.tips(), title: 'Tip box', get label() { return S.gallery.tips ? 'Collect' : 'Tips'; }, get sub() { return S.gallery.tips ? 'From your visitors' : 'Visitors leave tips here'; }, get price() { return S.gallery.tips ? money(S.gallery.tips) : ''; } };
+  const waitFor = () => { const s = Math.ceil((S.auction.next - Date.now()) / 1000); return s > 0 ? `Next auction in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : ''; };
+  const STAGE = { at: auction.TABLE, r: 5, label: 'Auction', title: 'Auction table', get sub() { return waitFor() || (S.bouquet ? 'Sell your bouquet to the highest bidder' : 'Bring a wrapped bouquet'); }, act: () => waitFor() ? no(waitFor()) : S.bouquet ? ui.open('auction') : no('Bring a wrapped bouquet to auction') };
+  const GATES2 = auction.DOORS.map(at => ({ at, r: 4.2, label: 'Open', title: 'Auction house', sub: 'Sell to the highest bidder', price: money(D.AUCTION_COST), act: () => A.openAuction() }));
   const GATES = gallery.DOORS.map(at => ({ at, r: 4.2, label: 'Open', title: 'Art gallery', sub: 'Show off your bouquets', price: money(D.GALLERY_COST), act: () => A.openGallery() }));
   const RIDERS = ships.SPOTS.map(([x, z], r) => ({ at: [x, 1.3, z], r: 3.2, label: 'Deliver', title: 'Delivery rider', act: () => ui.open('ship', r) }));
   let nextOnline = 15;
   function updateOnline(dt) {
     if (S.tut < TUT.length || (nextOnline -= dt) > 0) return; nextOnline = 45 + Math.random() * 50; if (S.online.list.length >= D.ONLINE_MAX) return;
-    const o = D.newOnline(S.floors); S.online.list.push(o); play('ding'); if (!ui.isOpen()) ui.toast(`New online order from ${o.name}. See it on the iPad`); changed();
+    const o = D.newOnline(S.floors); S.online.list.push(o); play('ding'); if (!ui.isOpen() && !auction.live) ui.toast(`New online order from ${o.name}. See it on the iPad`); changed();
   }
   const CAT = { at: [0, .45, 0], r: 2.6, label: 'Pet', title: 'Ady', sub: 'Your ragdoll cat', act: () => { life.petCat(); if (!S.metAdy) { S.metAdy = true; ui.toast('Ady loves you! Ragdoll cats flop over when you pet them'); } } };
   const DOG = { at: [0, .6, 0], r: 2.4, label: 'Pet', title: 'Shop dog', sub: 'Pet to find your rarest flower', act: () => { const f = life.pet(); if (f) ui.toast(`Good dog! It’s running to a ${D.BY_ID[f.id].name}`); } };
@@ -317,6 +334,7 @@ async function start(handed) {
     for (const f of FIXED) if (inside && (!f.when || f.when())) take(aim(...f.at, f.r, .55), f);
     if (inside) { for (const s of STANDS) if (Math.abs(s.y - P.y) < 2 && Math.hypot(s.x - P.x, s.z - P.z) < 4) s.slots.forEach((k, i) => { if (!k.wait) take(aim(k.x, k.y + .6, k.z, 2.5, .42), { s, i }); }); if (P.y < 2) { const c = life.cat.g.position; CAT.at[0] = c.x; CAT.at[2] = c.z; take(aim(...CAT.at, CAT.r, .32) + .05, CAT); } }
     else { const d = life.dog.g.position; DOG.at[0] = d.x; DOG.at[2] = d.z; if (!life.finding) take(aim(...DOG.at, DOG.r, .3) + .12, DOG); ships.riders.forEach((r, i) => { if (r?.state === 'wait') take(aim(...RIDERS[i].at, RIDERS[i].r, .5), RIDERS[i]); }); }
+    if (P.x < -14 && P.z > -14 && !inside) { if (!S.auction.open) for (const q of GATES2) take(aim(...q.at, q.r, .6), q); else if (inAuction(P.x, P.z) && !auction.live) take(aim(...STAGE.at, STAGE.r, .6), STAGE); }
     if (P.x > 14 && P.z > -14 && !inside) { if (!S.gallery.open) for (const q of GATES) take(aim(...q.at, q.r, .6), q); else if (inGallery(P.x, P.z)) { SHOW.forEach(o => take(aim(...o.at, o.r, .5), o)); take(aim(...TIPBOX.at, TIPBOX.r, .45), TIPBOX); } }
     if (!inside) for (const g of S.garden) { const k = SPOTS[g.spot]; take(aim(k.x, .85, k.z, 3, .55), { g }); }
     return best;
@@ -428,7 +446,7 @@ async function start(handed) {
     if (canvas.clientWidth !== viewW || canvas.clientHeight !== viewH) resize();
     const raw = (now - last) / 1000; last = now; const dt = Math.min(.05, Math.max(0, raw)); t += dt; windTime.value = t;
     const moving = move(dt, now); if (moving) { const was = Math.floor(walk / 1.21); walk += dt * D.walkSpeed(S.up) * .55; if (Math.floor(walk / 1.21) !== was) play('step', P.z > -10); }
-    if (playing && !inShop(P.x, P.z) && !inGallery(P.x, P.z) && (chirp -= dt) < 0) { chirp = 3 + Math.random() * 6; play('bird'); }
+    if (playing && !inShop(P.x, P.z) && !inHall() && (chirp -= dt) < 0) { chirp = 3 + Math.random() * 6; play('bird'); }
     life.update(dt, t);
 
     const real = Math.min(600, Math.max(0, (Date.now() - grown) / 1000)); grown = Date.now();
@@ -447,17 +465,17 @@ async function start(handed) {
       if (s.mesh.geometry !== geo) s.mesh.geometry = geo;
       if (near) { const d = wrap(angleTo(s.x, s.z) - (s.face || 0)); if (Math.abs(d) > .03) { s.face = (s.face || 0) + d * Math.min(1, dt * 4); s.dirty = true; } }
       if (s.dirty) { s.dirty = false; s.slots.forEach((k, i) => setInst(s.mesh, i, k.x, k.y, k.z, (s.face || 0) + ((i * 1.7) % 1 - .5) * .8, Math.max(.001, s.grow[i] * 1.12))); s.mesh.instanceMatrix.needsUpdate = true; }
-      s.mesh.visible = inside ? Math.abs(P.eye - s.y) < 3 : s.f === 1 && P.z > -26 && !inGallery(P.x, P.z);
+      s.mesh.visible = inside ? Math.abs(P.eye - s.y) < 3 : s.f === 1 && P.z > -26 && !inHall();
     }
-    gallery.update(dt, t, playing); ships.update(dt, t); if (playing) updateOnline(dt); updateCustomers(dt, t); cashier.userData.pose(t, false);
+    gallery.update(dt, t, playing); auction.update(dt, t); ships.update(dt, t); if (playing) updateOnline(dt); updateCustomers(dt, t); cashier.userData.pose(t, false);
 
     camera.position.set(P.x, P.eye + 1.65 + Math.sin(walk * 2.6) * .025, P.z); camera.rotation.set(P.pitch, P.yaw, 0);
     pump = Math.max(0, pump - dt * 4);
     for (const [g, s] of [[right, 1], [left, -1]]) { const h = g.userData.home; g.position.set(h[0] + Math.sin(walk * 1.3) * .008, h[1] + Math.sin(walk * 2.6 + s) * .008 + (s > 0 ? Math.sin(pump * Math.PI) * .07 : 0), h[2]); }
     // Backyard flowers aren't drawn from the street side or from high up, where you can't make them out.
     // Nor when they're all behind you.
-    const seeYard = P.z < 9.9 && P.eye < 10 && !(P.z > -15 && Math.cos(P.yaw) < -.84 && Math.abs(P.pitch) < .5) && !(inGallery(P.x, P.z) && P.z > -1);
-    for (const set of [yardNear, yardFar]) for (const id in set) set[id].visible = seeYard && set[id].count > 0; rings.visible = seeYard && rings.count > 0; world.yard.visible = P.z < 11 || P.x > 14; /* seen through the gallery */ { const cur = Math.round(P.eye / FH), all = !inShop(P.x, P.z) || cur < 1 || renderer.shadowMap.needsUpdate, art = inGallery(P.x, P.z) && P.z > -5.2 && !renderer.shadowMap.needsUpdate; world.floors.forEach((o, f) => { o.visible = art ? f === 0 : all || f === 0 || Math.abs(f - cur) <= 1; }); } for (const f in world.middles) world.middles[f].visible = Math.abs(P.eye - (f - 1) * FH) < 3.4;
+    const seeYard = P.z < 9.9 && P.eye < 10 && !(P.z > -15 && Math.cos(P.yaw) < -.84 && Math.abs(P.pitch) < .5) && !(inHall() && P.z > -1);
+    for (const set of [yardNear, yardFar]) for (const id in set) set[id].visible = seeYard && set[id].count > 0; rings.visible = seeYard && rings.count > 0; world.yard.visible = P.z < 11 || Math.abs(P.x) > 14; /* seen through the halls */ { const cur = Math.round(P.eye / FH), all = !inShop(P.x, P.z) || cur < 1 || renderer.shadowMap.needsUpdate, art = inHall() && P.z > -5.2 && !renderer.shadowMap.needsUpdate; world.floors.forEach((o, f) => { o.visible = art ? f === 0 : all || f === 0 || Math.abs(f - cur) <= 1; }); } for (const f in world.middles) world.middles[f].visible = Math.abs(P.eye - (f - 1) * FH) < 3.4;
     if (P.z < -9 && Math.hypot(P.x - drawnX, P.z - drawnZ) > 1.2) gardenDirty = true;
     const hidden = Math.abs(P.eye) > 2 || Math.hypot(P.x + 11.8, P.z + 7) > 6 || !inShop(P.x, P.z);
     world.mirror.visible = !hidden && level >= 2; world.dull.visible = !world.mirror.visible;
@@ -489,15 +507,15 @@ async function start(handed) {
 
   audio.sound = S.set.sound;
   navigator.storage?.persist?.().catch(() => {}); // asks the browser not to clear the save when it's short of space
-  applyQuality(); gates(); gallery.refresh(); ships.screen(S.online.list.length, S.online.riders.filter(Boolean).length); refreshHeld(); drawGarden(0); ui.hud();
+  applyQuality(); gates(); gallery.refresh(); auction.refresh(); ships.screen(S.online.list.length, S.online.riders.filter(Boolean).length); refreshHeld(); drawGarden(0); ui.hud();
   document.body.classList.add('ready');
   document.getElementById('play').addEventListener('click', () => {
     unlockAudio(); playing = true; document.body.classList.add('playing');
     if (softwareGraphics()) ui.banner('Your browser isn’t using the graphics card', 'In Chrome: Settings, System, turn on graphics acceleration, then relaunch');
-    if (touch) ui.goFull(true); else lock();
+    if (touch) ui.goFull(true); else lock(); if (S.auction.lot && !auction.live) A.auctionSold(true);
   });
   requestAnimationFrame(n => { last = n; frame(n); });
-  window.game = { ui, gallery, life, ships, order: () => { nextOnline = 0; updateOnline(0); }, get S() { return S; }, P, A, act, customers, addCustomer, changed, get target() { return target; }, get level() { return level; }, info: renderer.info, redraw: () => { gardenDirty = true; gates(); } }; // handy for testing in the console
+  window.game = { ui, gallery, auction, life, ships, order: () => { nextOnline = 0; updateOnline(0); }, get S() { return S; }, P, A, act, customers, addCustomer, changed, get target() { return target; }, get level() { return level; }, info: renderer.info, redraw: () => { gardenDirty = true; gates(); } }; // handy for testing in the console
 }
 
 if (hot?.ready) hot.ready(start); else start(hot?.data);

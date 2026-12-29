@@ -110,3 +110,19 @@ test('gallery: names stay the same, tips grow slowly, and it survives saving', (
   for (const L of [D.loadGame(JSON.parse(JSON.stringify(S))), D.loadGame(D.cleanSave(S))]) { assert.equal(L.gallery.open, true); assert.equal(L.gallery.tips, 77); assert.equal(L.gallery.show[0].items.length, 30); assert.equal(L.gallery.show[0].name, 'bMy best one!b'); }
   assert.deepEqual(D.loadGame({ v: 1, money: 1, time: Date.now() }).gallery, { open: false, tips: 0, show: Array(9).fill(null) });
 });
+test('auctions: mostly more than the cashier, sometimes a little less, never silly', () => {
+  const b = ids => ids.map(id => ({ id, src: 'g' })), ids = D.FLOWERS.map(x => x.id);
+  for (const items of [b(['crocus', 'crocus', 'crocus']), b(['rose', 'lily', 'iris', 'tulip', 'peony']), b(ids.slice(0, 30)), b(ids.slice(-40))]) {
+    const worth = D.bouquet(items).price; let sum = 0, less = 0; const N = 4000;
+    for (let i = 0; i < N; i++) {
+      const f = D.auctionPrice(items); assert.ok(f >= worth * .8 && f <= worth * 2.5, `${f} for ${worth}`); sum += f / worth; if (f < worth) less++;
+      const l = D.auctionBids(worth, f); assert.equal(l.at(-1), f); assert.ok(l.length >= 2 && l[0] >= 1); for (let k = 1; k < l.length; k++) assert.ok(l[k] > l[k - 1]);
+    }
+    assert.ok(sum / N > 1.25 && sum / N < 1.6, 'on average ' + sum / N); assert.ok(less / N > .1 && less / N < .3, 'a loss ' + less / N);
+  }
+});
+test('an auction that was cut off is kept in the save, and can’t be faked', () => {
+  const S = D.newGame(), items = ['rose', 'lily', 'iris'].map(id => ({ id, src: 'g' })), worth = D.bouquet(items).price; S.auction = { open: true, next: Date.now() + 9e9, lot: { items, paper: 'mint', worth: 1, final: 1e9 } };
+  for (const L of [D.loadGame(JSON.parse(JSON.stringify(S))), D.loadGame(D.cleanSave(S))]) { assert.equal(L.auction.open, true); assert.equal(L.auction.lot.worth, worth); assert.ok(L.auction.lot.final <= worth * 2.5); assert.ok(L.auction.next <= Date.now() + D.AUCTION_WAIT + 50); }
+  assert.deepEqual(D.loadGame({ v: 1, money: 1, time: Date.now() }).auction, { open: false, next: 0, lot: null });
+});

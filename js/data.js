@@ -274,6 +274,22 @@ export function growGarden(S, dt, rnd = Math.random) {
 function thinOut(S) { const n = GROW.map(() => 0); S.garden = S.garden.filter(g => ++n[BY_ID[g.id].rarity] <= room(BY_ID[g.id].rarity, S)); }
 
 // Bouquets you've made, newest first. While you hold one, it's the first in the list.
+// ---------- the auction house ----------
+export const AUCTION_COST = 50000, AUCTION_WAIT = 5 * 60 * 1000, AUCTION_LOW = 0.8, AUCTION_HIGH = 2.5; // the worst and best an auction can do, next to the cashier's price
+const roundBid = v => { const s = v < 100 ? 1 : v < 1000 ? 5 : v < 10000 ? 50 : v < 100000 ? 250 : 1000; return Math.round(v / s) * s; };
+// What the highest bidder pays. worth = the cashier's price. Mostly more than that, now and then a little less.
+export function auctionPrice(items, rnd = Math.random) {
+  const b = bouquet(items), worth = b.price, luck = rnd(), r = rnd(), bad = 0.27 - Math.min(0.12, b.types * 0.006); // a good mix brings more people who want it
+  const k = luck < bad ? AUCTION_LOW + r * 0.17 : luck < 0.74 ? 1.05 + r * 0.55 : luck < 0.95 ? 1.6 + r * 0.45 : 2.05 + r * 0.45;
+  return Math.min(Math.floor(worth * AUCTION_HIGH), Math.max(Math.ceil(worth * AUCTION_LOW), roundBid(worth * k)));
+}
+// The bids on the way there, from about half the price up to the last one.
+export function auctionBids(worth, final, rnd = Math.random) {
+  const n = 9 + Math.floor(rnd() * 5), from = Math.max(1, Math.min(final - 1, worth * 0.5)), out = [];
+  for (let i = 0; i < n - 1; i++) { const v = roundBid(from + (final - from) * ((i + rnd() * 0.5) / n)); if (v > (out.at(-1) || 0) && v < final) out.push(v); }
+  return [...out, final];
+}
+
 // ---------- the art gallery ----------
 export const GALLERY_COST = 10000, GALLERY_SPOTS = 9; // the last spot is the big pedestal in the middle
 const FIRST = ['Velvet', 'Golden', 'Dreamy', 'Midnight', 'Summer', 'Wild', 'Royal', 'Secret', 'Gentle', 'Morning'], LAST = ['Dream', 'Song', 'Waltz', 'Story', 'Magic', 'Sunrise', 'Parade', 'Whisper'];
@@ -294,7 +310,7 @@ export function newGame() {
   const S = {
     v: 1, money: START_MONEY, floors: 1, hand: [], bench: [], bouquet: null, made: [], orders: [null, null], online: { list: [], riders: [null, null] }, paper: 'kraft',
     garden: [], timers: newTimers(), up: { growth: 0, plots: 0, luck: 0, shoes: 0 },
-    gallery: { open: false, tips: 0, show: Array(GALLERY_SPOTS).fill(null) }, book: {}, tut: 0, stats: { earned: 0, sold: 0, orders: 0, best: 0 },
+    auction: { open: false, next: 0, lot: null }, gallery: { open: false, tips: 0, show: Array(GALLERY_SPOTS).fill(null) }, book: {}, tut: 0, stats: { earned: 0, sold: 0, orders: 0, best: 0 },
     set: { sound: true, look: 1, quality: 'auto' }, time: Date.now()
   };
   growGarden(S, 150);
@@ -305,6 +321,8 @@ export function newGame() {
 // Where you put a flower in a bouquet: at = [x, z], how far it leans right and to the front. 0 = the middle, 1 = the edge.
 const tidy = v => Math.round(v * 100) / 100, goodSpot = at => Array.isArray(at) && at.length === 2 && at.every(Number.isFinite) && Math.hypot(...at) <= 1.02;
 export const place = (items, spots) => items.map((x, i) => ({ ...x, at: spots[i].map(tidy) }));
+// A bouquet that was being auctioned when the game closed.
+const lotOf = (raw, m) => { if (!m) return null; const worth = bouquet(m.items).price, f = raw.final; return { ...m, worth, final: Number.isFinite(f) ? Math.min(Math.floor(worth * AUCTION_HIGH), Math.max(Math.ceil(worth * AUCTION_LOW), Math.floor(f))) : worth }; };
 // Takes only what belongs in a save, with the right kind of value. Backup codes can come from anyone, so nothing in them is trusted.
 export function cleanSave(raw) {
   if (!raw || raw.v !== 1 || !Number.isFinite(raw.money) || raw.money < 0) return null;
@@ -316,6 +334,7 @@ export function cleanSave(raw) {
   return {
     v: 1, money: num(raw.money, 0, 1e12), floors: num(raw.floors, 1, FLOORS), hand: items(raw.hand, HAND_MAX), bench: items(raw.bench, BENCH_MAX), bouquet: pack(raw.bouquet), made: arr(raw.made).map(pack).filter(Boolean).slice(0, MADE_MAX), paper: PAPER(raw.paper),
     orders: [0, 1].map(i => order(raw.orders?.[i])), online: { list: arr(raw.online?.list).map(named).filter(Boolean).slice(0, ONLINE_MAX), riders: [0, 1].map(i => named(raw.online?.riders?.[i])) },
+    auction: { open: raw.auction?.open === true, next: num(raw.auction?.next, 0, Date.now() + AUCTION_WAIT), lot: lotOf(raw.auction?.lot, pack(raw.auction?.lot)) },
     gallery: { open: raw.gallery?.open === true, tips: num(raw.gallery?.tips, 0, 1e9), show: base.gallery.show.map((_, i) => pack(raw.gallery?.show?.[i])) },
     garden: base.garden, timers: base.timers, up: Object.fromEntries(Object.entries(UPGRADES).map(([k, u]) => [k, num(raw.up?.[k], 0, u.costs.length)])),
     book: Object.fromEntries(FLOWERS.map(f => [f.id, num(raw.book?.[f.id], 0, 1e9)]).filter(x => x[1])), tut: num(raw.tut, 0, 99), metAdy: !!raw.metAdy,
@@ -332,6 +351,7 @@ export function loadGame(raw) {
   S.garden = S.garden.filter(known); if (old) { thinOut(S); growGarden(S, 300); } S.bench = S.bench.filter(known);
   S.hand = S.hand.filter(x => known(x) && x.src !== 'u'); // unpaid flowers go back on the shelf
   S.made = S.made.map(m => ({ ...m, items: m.items.filter(known) })).filter(m => m.items.length);
+  S.auction = { ...base.auction, ...raw.auction }; S.auction.next = Math.min(S.auction.next || 0, Date.now() + AUCTION_WAIT); { const m = S.auction.lot, items = m?.items?.filter(known); S.auction.lot = items?.length ? lotOf(m, { ...m, items }) : null; }
   S.gallery = { ...base.gallery, ...raw.gallery }; S.gallery.show = base.gallery.show.map((_, i) => { const m = S.gallery.show?.[i], items = m?.items?.filter(known); return items?.length ? { ...m, items } : null; });
   for (const l of [S.hand, S.bench, S.bouquet?.items || [], ...S.made.map(m => m.items), ...S.gallery.show.map(m => m?.items || [])]) for (const x of l) if (x.at && !goodSpot(x.at)) delete x.at;
   if (S.bouquet && !S.made.length) remember(S);

@@ -9,6 +9,7 @@ import { FLOWERS, shopPrice, FLOOR_COST, FLOOR_NAMES, FLOORS as NF, YARD, POND, 
 export const FH = 4.5; // floor height
 export const colliders = []; // { x0,x1,y0,y1,z0,z1, on? }
 export const circles = []; // [x, z, radius]
+export const platforms = []; // { x0, x1, z0, z1, h }: low stages you can step onto
 const solid = (x, z, w, d, y0 = 0, y1 = 2.4, extra = {}) => {
   const c = { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y0, y1, ...extra };
   colliders.push(c); return c;
@@ -19,6 +20,7 @@ const inHole = (f, x, z) => z > -4 && z < 5 && (f % 2 ? x < -9 : x > 9);
 // Height of the floor under (x, z) for someone whose feet are at y.
 export function groundAt(x, z, y) {
   let h = 0; const top = y + 0.6;
+  for (const p of platforms) if (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1 && p.h <= top) h = p.h;
   if (Math.abs(x) <= 12 && Math.abs(z) <= 10) {
     for (let f = 1; f < NF; f++) {
       if (!inHole(f, x, z)) { if (f * FH <= top) h = Math.max(h, f * FH); }
@@ -94,7 +96,7 @@ export function buildWorld(scene) {
     for (let fy = 1; fy < h - 2; fy += 3.2) for (let k = -1; k <= 1; k++) { M.box(x + k * w * .3, fy + .4, fz, w * .18, 1.6, .14, '#ffffff'); M.box(x + k * w * .3, fy + .52, fz + s * .04, w * .14, 1.36, .14, '#8fc7ea'); }
   };
   [[-30, 9, '#ffd59e', '#e07a5f'], [-19, 12, '#a9d6e5', '#457b9d'], [-8, 8, '#f7b2bd', '#b5506d'], [3, 11, '#d9c7f2', '#7b5ea7'], [14, 9, '#b9e3c6', '#4c956c'], [26, 13, '#ffe08a', '#d98b26']].forEach(([x, h, c, r]) => house(x, 41, 10, h, 9, c, r));
-  house(-25, 4, 11, 8, 11, '#ffc9a8', '#c96f4a'); // the art gallery stands on the other side, see gallery.js
+  // The auction house and the art gallery stand on both sides of the shop, see auction.js and gallery.js
 
   // Trees are collected here and drawn as a few instanced meshes at the end.
   const trees = { green: [], fresh: [], pink: [], greenFar: [], pinkFar: [] };
@@ -303,8 +305,8 @@ export function buildWorld(scene) {
   solid(-7.1, 10, 10.2, .4, 0, top); solid(7.1, 10, 10.2, .4, 0, top); solid(0, 10, 4, .4, FH, top);
   solid(-7.1, -10, 10.2, .4, 0, top); solid(7.1, -10, 10.2, .4, 0, top); solid(0, -10, 4, .4, FH, top);
   solid(-12.1, 0, .4, 20.4, 0, top); solid(12.1, 0, .4, 20.4, 0, top);
-  solid(0, 34.5, 80, 2, 0, 9); solid(-19.5, 21, 2, 28, 0, 9); solid(31.5, 21, 2, 28, 0, 9); circles.push([27, 16, .4], [21, 32, .4]);
-  for (const [x, w] of [[-18.2, 12], [14.5, 4.6]]) { solid(x, 10, w, 1, 0, 9); M.box(x, 0, 10, w, 1.6, 1, '#4c9a4a'); M.box(x, 1.6, 10, w - .2, .2, .8, '#6cc05a'); } // short on one side: the gallery's street door is there
+  solid(0, 34.5, 80, 2, 0, 9); solid(-31.5, 21, 2, 28, 0, 9); circles.push([-26, 16, .4]); solid(31.5, 21, 2, 28, 0, 9); circles.push([27, 16, .4], [21, 32, .4]);
+  for (const [x, w] of [[-14.5, 4.6], [14.5, 4.6]]) { solid(x, 10, w, 1, 0, 9); M.box(x, 0, 10, w, 1.6, 1, '#4c9a4a'); M.box(x, 1.6, 10, w - .2, .2, .8, '#6cc05a'); } // short, so there's room for the street doors on both sides
 
   // --- backyard ---
   const Y = new Mesher(), box = (...a) => Y.box(...a), put = (...a) => Y.at(...a), rnd = i => { const q = Math.sin(i * 91.7) * 43758.5; return q - Math.floor(q); };
@@ -331,7 +333,7 @@ export function buildWorld(scene) {
   for (let x = -YARD.x; x <= YARD.x; x += .75) pick(x, YARD.far, true);
   for (let z = YARD.far; z <= -11.2; z += .75) { pick(-YARD.x, z); pick(YARD.x, z); }
   for (const h of [.35, .85]) { box(0, h, YARD.far + .06, YARD.x * 2, .12, .06, '#f1e6e9'); for (const s of [-1, 1]) box((YARD.x - .06) * s, h, midZ, .06, .12, depth, '#f1e6e9'); }
-  for (const [x, w] of [[-21.3, 18], [16.68, 8.76], [28.2, 4.2]]) { box(x, 0, -10.8, w, 1.7, .8, '#4c9a4a'); box(x, 1.7, -10.8, w - .2, .2, .6, '#6cc05a'); solid(x, -10.8, w, .8, 0, 9); } // with a gap for the gallery
+  for (const [x, w] of [[-28.2, 4.2], [-16.68, 8.76], [16.68, 8.76], [28.2, 4.2]]) { box(x, 0, -10.8, w, 1.7, .8, '#4c9a4a'); box(x, 1.7, -10.8, w - .2, .2, .6, '#6cc05a'); solid(x, -10.8, w, .8, 0, 9); } // with a gap for each building
   for (const s of [-1, 1]) { solid((YARD.x + .2) * s, midZ, .8, depth + 2, 0, 9); }
   solid(0, YARD.far - .2, YARD.x * 2 + 2, .8, 0, 9);
   // trees inside and all around
