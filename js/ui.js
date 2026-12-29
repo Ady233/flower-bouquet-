@@ -28,6 +28,7 @@ export function makeUI(g) {
 
   const wantList = order => `<ul>${order.map(l => `<li>${l.id ? icon(g, l.id) : `<span class="dot ${l.color}"></span>`}<b>${D.lineText(l)}</b>${l.id ? `<span>Shop floor ${D.BY_ID[l.id].floor}</span>` : ''}</li>`).join('')}</ul>`;
 
+  let version = ''; try { version = localStorage.getItem('bouquet-shop-version') || ''; } catch { /* storage blocked */ }
   const PAGES = {
     cashier() {
       const S = g.S, due = g.owed(), own = S.hand.filter(x => x.src !== 'u'), singles = own.reduce((s, x) => s + D.singlePrice(x), 0), b = S.bouquet && D.bouquet(S.bouquet.items);
@@ -103,7 +104,7 @@ export function makeUI(g) {
       const s = g.S.set, opts = (k, name, list, cls = '') => `<section class="box opt${cls}"><h3>${name}</h3><div class="acts">${list.map(([v, t]) => { const on = String(+s[k] || s[k]) === String(v); return `<button data-a="set:${k}:${v}" class="${on ? 'on' : ''}" aria-pressed="${on}">${t}</button>`; }).join('')}</div></section>`;
       const yes = [['1', 'On'], ['false', 'Off']];
       return ['Settings', `<div class="ups">${opts('sound', 'Sounds', yes, canOffer() ? '' : ' wide')}${canOffer() ? `<section class="box opt"><h3>Full screen</h3><div class="acts">${btn('full', isFull() ? 'Leave full screen' : 'Go full screen')}</div></section>` : ''}${opts('look', 'Look speed', [[.6, 'Slow'], [1, 'Normal'], [1.5, 'Fast']])}${opts('quality', 'Graphics', [['auto', 'Auto'], ['high', 'High'], ['low', 'Low']])}
-        <section class="box wide"><p>${g.touch ? 'Drag on the left side to walk and on the right side to look. Tap a flower or the big button to pick it.' : 'W A S D to walk, mouse to look, click or E to pick, Space to jump, B for the flower book, I to look at your bouquet, Esc to free the mouse.'}</p>${btn('reset', sure ? 'Tap again to erase everything' : 'Start over', 'danger')}</section></div>`];
+        <section class="box wide"><p>${g.touch ? 'Drag on the left side to walk and on the right side to look. Tap a flower or the big button to pick it.' : 'W A S D to walk, mouse to look, click or E to pick, Space to jump, B for the flower book, I to look at your bouquet, Esc to free the mouse.'}${version ? `<br><small>Version ${version}</small>` : ''}</p>${btn('reset', sure ? 'Tap again to erase everything' : 'Start over', 'danger')}</section></div>`];
     }
   };
 
