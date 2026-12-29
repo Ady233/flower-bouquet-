@@ -1,5 +1,6 @@
 // Everything drawn on top of the 3D view: money, hand, messages and menus.
 import * as D from './data.js';
+import { makeCode, readCode } from './backup.js';
 
 const $ = id => document.getElementById(id);
 export const money = n => '$' + Math.round(n).toLocaleString('en-US');
@@ -30,6 +31,7 @@ export function makeUI(g) {
   const cap = t => t[0].toUpperCase() + t.slice(1), mix = c => { const l = D.ofColor(c, g.S.floors).slice(0, 3); return `<span class="mix n${l.length}">${l.map(f => icon(g, f.id)).join('')}</span>`; };
   const wantList = order => `<ul>${order.map(l => `<li>${l.id ? icon(g, l.id) : mix(l.color)}<b>${cap(D.lineText(l))}</b><span>${l.id ? `Shop floor ${D.BY_ID[l.id].floor}` : `Like ${D.ofColor(l.color, g.S.floors).slice(0, 3).map(f => f.name.toLowerCase()).join(', ')}`}</span></li>`).join('')}</ul>`;
 
+  let found = null; const saveFacts = s => `${money(s.money)}, ${count(s.floors, 'floor')} and ${count(Object.keys(s.book).length, 'kind')} of flower found`;
   let version = ''; try { version = localStorage.getItem('bouquet-shop-version') || ''; } catch { /* storage blocked */ }
   const PAGES = {
     cashier() {
@@ -102,11 +104,17 @@ export function makeUI(g) {
         <ul class="inside">${ids.map(id => `<li>${icon(g, id)}<span>${m.items.filter(x => x.id === id).length} × ${D.BY_ID[id].name}</span></li>`).join('')}</ul>
         ${list.length > 1 ? `<div class="made">${list.map((x, i) => `<button class="paper${x === m ? ' on' : ''}" data-a="look:${i}" aria-pressed="${x === m}" aria-label="${D.bouquet(x.items).name} bouquet ${i + 1} of ${list.length}"><img src="${g.paper[x.paper] || g.paper.kraft}" alt=""><b>${D.bouquet(x.items).name}</b></button>`).join('')}</div>` : ''}</div></div>`];
     },
+    backup() {
+      const S = g.S, a = found && saveFacts(found);
+      return ['Backup', `<div class="till backup"><section class="box big"><h3>Keep a backup</h3><p>Copy this code and keep it somewhere safe, like Notes. Make a new one now and then.</p><textarea id="code" readonly aria-label="Your backup code">Making your code…</textarea><div class="acts">${btn('copyCode', 'Copy code', 'main')}${navigator.share ? btn('shareCode', 'Share', 'line') : ''}</div></section>
+        <section class="box">${found ? `<h3>Replace your game?</h3><p>The code has <b>${a}</b>.</p><div class="mid"><p>Now you have <b>${saveFacts(S)}</b>. That will be gone.</p></div><div class="acts">${btn('restoreYes', 'Use the code', 'main')}${btn('restoreNo', 'Keep my game', 'line')}</div>`
+          : `<h3>Get it back</h3><p>Paste a backup code from this phone or another one.</p><textarea id="paste" placeholder="BOUQUET1-…" aria-label="Paste a backup code" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea><div class="acts">${navigator.clipboard?.readText ? btn('pasteCode', 'Paste', 'line') : ''}${btn('checkCode', 'Restore', 'main')}</div>`}</section></div>`];
+    },
     settings() {
       const s = g.S.set, opts = (k, name, list, cls = '') => `<section class="box opt${cls}"><h3>${name}</h3><div class="acts">${list.map(([v, t]) => { const on = String(+s[k] || s[k]) === String(v); return `<button data-a="set:${k}:${v}" class="${on ? 'on' : ''}" aria-pressed="${on}">${t}</button>`; }).join('')}</div></section>`;
       const yes = [['1', 'On'], ['false', 'Off']];
       return ['Settings', `<div class="ups">${opts('sound', 'Sounds', yes, canOffer() ? '' : ' wide')}${canOffer() ? `<section class="box opt"><h3>Full screen</h3><div class="acts">${btn('full', isFull() ? 'Leave full screen' : 'Go full screen')}</div></section>` : ''}${opts('look', 'Look speed', [[.6, 'Slow'], [1, 'Normal'], [1.5, 'Fast']])}${opts('quality', 'Graphics', [['auto', 'Auto'], ['high', 'High'], ['low', 'Low']])}
-        <section class="box wide"><p>${g.touch ? 'Drag on the left side to walk and on the right side to look. Tap a flower or the big button to pick it.' : 'W A S D to walk, mouse to look, click or E to pick, Space to jump, B for the flower book, I to look at your bouquet, Esc to free the mouse.'}${version ? `<br><small>Version ${version}</small>` : ''}</p>${btn('reset', sure ? 'Tap again to erase everything' : 'Start over', 'danger')}</section></div>`];
+        <section class="box wide"><p>${g.touch ? 'Drag on the left side to walk and on the right side to look. Tap a flower or the big button to pick it.' : 'W A S D to walk, mouse to look, click or E to pick, Space to jump, B for the flower book, I to look at your bouquet, Esc to free the mouse.'}${version ? `<br><small>Version ${version}</small>` : ''}</p>${btn('open:backup', 'Back up or restore', 'line')}${btn('reset', sure ? 'Tap again to erase everything' : 'Start over', 'danger')}</section></div>`];
     }
   };
 
@@ -138,14 +146,15 @@ export function makeUI(g) {
     const focus = document.activeElement?.dataset?.a, top = body.scrollTop, side = body.querySelector('.tray')?.scrollLeft; shot = null;
     const [t, h] = PAGES[open](arg); $('sheet-title').textContent = t; $('sheet-money').textContent = money(g.S.money); body.innerHTML = h; body.scrollTop = top; if (side) body.querySelector('.tray').scrollLeft = side;
     if (shot) body.querySelector('.shot').append(g.photo(...shot));
+    if (open === 'backup') makeCode(g.S).then(c => { const e = $('code'); if (e) e.value = c; });
     if (focus && focus !== 'close') body.querySelector(`[data-a="${focus}"]`)?.focus({ preventScroll: true });
   }
   const api = {
     isOpen: () => !!open, goFull,
-    open(p, a = null) { open = p; arg = a; sure = false; sheet.hidden = false; fit(); $('toast').className = ''; $('banner').className = ''; body.scrollTop = 0; render(); if (document.pointerLockElement) document.exitPointerLock(); $('sheet-x').focus({ preventScroll: true }); },
+    open(p, a = null) { open = p; arg = a; sure = false; found = null; sheet.hidden = false; fit(); $('toast').className = ''; $('banner').className = ''; body.scrollTop = 0; render(); if (document.pointerLockElement) document.exitPointerLock(); $('sheet-x').focus({ preventScroll: true }); },
     close() { open = null; sheet.hidden = true; document.activeElement?.blur?.(); },
     look(i) { seen = +i; if (open === 'look') render(); else api.open('look'); },
-    refresh() { if (open) render(); },
+    refresh() { if (open && open !== 'backup') render(); }, // drawing the backup page again would wipe a code you're pasting
     hud() {
       const S = g.S; $('money').textContent = money(S.money);
       $('hand').innerHTML = Array.from({ length: D.HAND_MAX }, (_, i) => S.hand[i] ? chip(g, S.hand[i], 'putBack:' + i, S.hand[i].src === 'u' ? 'Put back' : 'Holding') : '<span class="chip empty"></span>').join('');
@@ -162,12 +171,21 @@ export function makeUI(g) {
     float(t, minus) { const e = document.createElement('span'); e.className = minus ? 'float minus' : 'float'; e.textContent = t; $('purse').append(e); setTimeout(() => e.remove(), 1400); },
     fade(f) { const e = $('fade'); e.className = 'on'; setTimeout(() => { f(); e.className = ''; }, 260); }
   };
+  const CODE = {
+    async copyCode() { const e = $('code'); try { await navigator.clipboard.writeText(e.value); } catch { e.focus(); e.select(); if (!document.execCommand('copy')) return api.toast('Hold the code to select it, then copy', true); } api.toast('Copied! Now paste it somewhere safe, like Notes'); },
+    async shareCode() { try { await navigator.share({ title: 'Bouquet Shop backup', text: $('code').value }); } catch { /* closed the share sheet */ } },
+    async pasteCode() { try { $('paste').value = await navigator.clipboard.readText(); } catch { $('paste').focus(); api.toast('Hold the box, then tap Paste', true); } },
+    async checkCode() { const t = $('paste').value; if (!t.trim()) return api.toast('Paste a backup code first', true); const s = await readCode(t); if (!s) return api.toast('That code doesn’t work. Copy the whole code and try again', true); found = s; $('toast').classList.remove('on', 'show'); render(); },
+    restoreYes() { if (found) g.A.restore(found); },
+    restoreNo() { found = null; render(); }
+  };
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-a]'); if (!b) return; const [a, x, v] = b.dataset.a.split(':');
     if (a === 'close') return api.close();
     if (a === 'open') return api.open(x);
     if (a === 'tab') { tab = +x; body.scrollTop = 0; return render(); }
     if (a === 'look') return api.look(x);
+    if (CODE[a]) return CODE[a]();
     if (a === 'full') return goFull();
     if (a === 'act') return g.act();
     if (a === 'jump') return g.jump();

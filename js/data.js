@@ -291,6 +291,23 @@ export function newGame() {
   return S;
 }
 
+// Takes only what belongs in a save, with the right kind of value. Backup codes can come from anyone, so nothing in them is trusted.
+export function cleanSave(raw) {
+  if (!raw || raw.v !== 1 || !Number.isFinite(raw.money) || raw.money < 0) return null;
+  const num = (x, lo, hi, or = lo) => Number.isFinite(x) ? Math.min(hi, Math.max(lo, Math.floor(x))) : or, arr = x => Array.isArray(x) ? x : [], PAPER = id => PAPERS.some(p => p.id === id) ? id : 'kraft';
+  const items = (a, max) => arr(a).filter(x => x && BY_ID[x.id] && ['g', 's'].includes(x.src)).slice(0, max).map(x => ({ id: x.id, src: x.src }));
+  const pack = m => { const l = items(m?.items, BENCH_MAX); return l.length ? { items: l, paper: PAPER(m.paper), ...(Number.isFinite(m.sold) ? { sold: num(m.sold, 0, 1e12) } : {}) } : null; };
+  const order = o => o && validOrder(o.order) ? { order: o.order.slice(0, 5).map(l => ({ ...(l.id ? { id: l.id } : { color: l.color }), n: num(l.n, 1, 9) })), ...(ONLINE_NAMES.includes(o.name) ? { name: o.name } : {}) } : null, named = o => { const q = order(o); return q && { name: ONLINE_NAMES[0], ...q }; };
+  const base = newGame(), set = raw.set || {}, stats = raw.stats || {};
+  return {
+    v: 1, money: num(raw.money, 0, 1e12), floors: num(raw.floors, 1, FLOORS), hand: items(raw.hand, HAND_MAX), bench: items(raw.bench, BENCH_MAX), bouquet: pack(raw.bouquet), made: arr(raw.made).map(pack).filter(Boolean).slice(0, MADE_MAX), paper: PAPER(raw.paper),
+    orders: [0, 1].map(i => order(raw.orders?.[i])), online: { list: arr(raw.online?.list).map(named).filter(Boolean).slice(0, ONLINE_MAX), riders: [0, 1].map(i => named(raw.online?.riders?.[i])) },
+    garden: base.garden, timers: base.timers, up: Object.fromEntries(Object.entries(UPGRADES).map(([k, u]) => [k, num(raw.up?.[k], 0, u.costs.length)])),
+    book: Object.fromEntries(FLOWERS.map(f => [f.id, num(raw.book?.[f.id], 0, 1e9)]).filter(x => x[1])), tut: num(raw.tut, 0, 99), metAdy: !!raw.metAdy,
+    stats: Object.fromEntries(Object.keys(base.stats).map(k => [k, num(stats[k], 0, 1e12)])), set: { sound: set.sound !== false, look: [.6, 1, 1.5].includes(set.look) ? set.look : 1, quality: ['auto', 'high', 'low'].includes(set.quality) ? set.quality : 'auto' }, time: Date.now()
+  };
+}
+
 export function loadGame(raw) {
   const base = newGame();
   if (!raw || raw.v !== 1) return base;
