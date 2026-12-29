@@ -232,12 +232,14 @@ async function start(handed) {
       S.bench.push(...S.hand.splice(i, 1)); play('place'); changed();
     },
     allToBench() { const ok = S.hand.filter(x => x.src !== 'u').slice(0, D.BENCH_MAX - S.bench.length); if (!ok.length) return no(unpaid().length ? 'Pay the cashier for these first' : 'Nothing to place'); S.hand = S.hand.filter(x => !ok.includes(x)); S.bench.push(...ok); play('place'); changed(); },
-    toHand(i) { if (!free()) return no('Your hand is full'); S.hand.push(...S.bench.splice(i, 1)); play('pick'); changed(); },
+    toHand(i) { if (!free()) return no('Your hand is full'); const [x] = S.bench.splice(i, 1); S.hand.push({ id: x.id, src: x.src }); play('pick'); changed(); },
     paper(id) { S.paper = id; play('place'); changed(); },
     wrap() {
       if (S.bouquet) return no('Sell the bouquet you’re holding first'); if (S.bench.length < D.WRAP_MIN) return no(`Use at least ${D.WRAP_MIN} flowers`);
       S.bouquet = { items: S.bench, paper: S.paper }; S.bench = []; D.remember(S); play('wrap'); cheer(['#ff8dbb', '#ffffff', '#ffd34d'], 24); ui.close(); ui.toast(`${D.bouquet(S.bouquet.items).name} bouquet ready! ${touch ? 'Tap its picture' : 'Press I'} to look at it`); changed();
     },
+    // Keeps where you put each flower. on = 'bench' or which of your bouquets.
+    arrange(on, items) { if (on === 'bench') S.bench = items; else { S.made[on].items = items; if (!on && S.bouquet) S.bouquet.items = items; } play('wrap'); changed(); return items; },
     unwrap() { if (!S.bouquet) return; if (S.bench.length) return no('Clear the workbench first'); S.bench = S.bouquet.items; S.bouquet = null; S.made.shift(); play('place'); changed(); },
     upgrade(k) { const c = D.UPGRADES[k].costs[S.up[k]]; if (c === undefined || !spend(c)) return; S.up[k]++; play('up'); changed(); },
     unlock(f) { f = +f; if (f !== S.floors + 1 || !spend(D.FLOOR_COST[f])) return; S.floors = f; gates(); play('up'); ui.close(); ui.banner(`Floor ${f} is open!`, f > 3 ? 'Its flowers now grow in your backyard too' : D.FLOOR_NAMES[f]); changed(); },

@@ -289,11 +289,14 @@ export function newGame() {
   return S;
 }
 
+// Where you put a flower in a bouquet: at = [x, z], how far it leans right and to the front. 0 = the middle, 1 = the edge.
+const tidy = v => Math.round(v * 100) / 100, goodSpot = at => Array.isArray(at) && at.length === 2 && at.every(Number.isFinite) && Math.hypot(...at) <= 1.02;
+export const place = (items, spots) => items.map((x, i) => ({ ...x, at: spots[i].map(tidy) }));
 // Takes only what belongs in a save, with the right kind of value. Backup codes can come from anyone, so nothing in them is trusted.
 export function cleanSave(raw) {
   if (!raw || raw.v !== 1 || !Number.isFinite(raw.money) || raw.money < 0) return null;
   const num = (x, lo, hi, or = lo) => Number.isFinite(x) ? Math.min(hi, Math.max(lo, Math.floor(x))) : or, arr = x => Array.isArray(x) ? x : [], PAPER = id => PAPERS.some(p => p.id === id) ? id : 'kraft';
-  const items = (a, max) => arr(a).filter(x => x && BY_ID[x.id] && ['g', 's'].includes(x.src)).slice(0, max).map(x => ({ id: x.id, src: x.src }));
+  const items = (a, max) => arr(a).filter(x => x && BY_ID[x.id] && ['g', 's'].includes(x.src)).slice(0, max).map(x => ({ id: x.id, src: x.src, ...(goodSpot(x.at) ? { at: x.at.map(tidy) } : {}) }));
   const pack = m => { const l = items(m?.items, BENCH_MAX); return l.length ? { items: l, paper: PAPER(m.paper), ...(Number.isFinite(m.sold) ? { sold: num(m.sold, 0, 1e12) } : {}) } : null; };
   const order = o => o && validOrder(o.order) ? { order: o.order.slice(0, 5).map(l => ({ ...(l.id ? { id: l.id } : { color: l.color }), n: num(l.n, 1, 9) })), ...(ONLINE_NAMES.includes(o.name) ? { name: o.name } : {}) } : null, named = o => { const q = order(o); return q && { name: ONLINE_NAMES[0], ...q }; };
   const base = newGame(), set = raw.set || {}, stats = raw.stats || {};
@@ -315,6 +318,7 @@ export function loadGame(raw) {
   S.garden = S.garden.filter(known); if (old) { thinOut(S); growGarden(S, 300); } S.bench = S.bench.filter(known);
   S.hand = S.hand.filter(x => known(x) && x.src !== 'u'); // unpaid flowers go back on the shelf
   S.made = S.made.map(m => ({ ...m, items: m.items.filter(known) })).filter(m => m.items.length);
+  for (const l of [S.hand, S.bench, S.bouquet?.items || [], ...S.made.map(m => m.items)]) for (const x of l) if (x.at && !goodSpot(x.at)) delete x.at;
   if (S.bouquet && !S.made.length) remember(S);
   // Customers whose order you accepted are still waiting when you come back.
   const keep = a => [0, 1].map(i => { const o = a?.[i]; return o && validOrder(o.order) ? o : null; });
