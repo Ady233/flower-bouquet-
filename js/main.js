@@ -259,6 +259,8 @@ async function start(handed) {
     },
     decline(i) { const c = customers[i]; if (c && !c.accepted) leave(c); ui.close(); },
     set(k, v) { S.set[k] = v; if (k === 'quality') applyQuality(); audio.sound = S.set.sound; save(); ui.refresh(); },
+    // Puts a game from a backup code in place of this one, then opens it.
+    restore(saved) { wiped = true; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { wiped = false; return no('This browser doesn’t allow saving, so it can’t be restored here'); } S = D.loadGame(saved); hot?.snapshot?.(() => S); location.reload(); },
     reset() { wiped = true; try { localStorage.removeItem(KEY); } catch { /* nothing saved */ } S = D.newGame(); hot?.snapshot?.(() => S); location.reload(); }
   };
   const gates = () => { for (let f = 2; f <= D.FLOORS; f++) { const g = world.gates[f], locked = S.floors < f; g.group.visible = locked; g.col.on = locked; } };
@@ -466,6 +468,7 @@ async function start(handed) {
   addEventListener('pagehide', save);
 
   audio.sound = S.set.sound;
+  navigator.storage?.persist?.().catch(() => {}); // asks the browser not to clear the save when it's short of space
   applyQuality(); gates(); ships.screen(S.online.list.length, S.online.riders.filter(Boolean).length); refreshHeld(); drawGarden(0); ui.hud();
   document.body.classList.add('ready');
   document.getElementById('play').addEventListener('click', () => {
