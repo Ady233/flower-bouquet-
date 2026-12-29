@@ -295,7 +295,7 @@ async function start(handed) {
   S.online.riders.forEach((o, r) => { if (o) ships.come(r, o.look || randomLook(), bubble(o.order, true), true); });
   const SHOW = gallery.SPOTS.map((_, i) => ({ at: gallery.at(i), r: 3.2, act: () => S.gallery.show[i] ? ui.open('exhibit', i) : A.exhibit(i), get label() { return S.gallery.show[i] ? 'Look' : S.bouquet ? 'Place' : 'Empty'; }, get title() { const m = S.gallery.show[i]; return m ? m.name || D.exhibitName(m.items) : i === 8 ? 'Your best bouquet' : 'Empty pedestal'; }, get sub() { const m = S.gallery.show[i]; return m ? `${D.bouquet(m.items).name} bouquet` : S.bouquet ? 'Put your bouquet here' : 'Bring a bouquet to show it off'; }, get price() { const m = S.gallery.show[i]; return m ? money(D.bouquet(m.items).price) : ''; } }));
   const TIPBOX = { at: gallery.TIPS, r: 2.6, act: () => A.tips(), title: 'Tip box', get label() { return S.gallery.tips ? 'Collect' : 'Tips'; }, get sub() { return S.gallery.tips ? 'From your visitors' : 'Visitors leave tips here'; }, get price() { return S.gallery.tips ? money(S.gallery.tips) : ''; } };
-  const GATE = { at: gallery.DOOR, r: 4.2, label: 'Open', title: 'Art gallery', sub: 'Show off your bouquets', price: money(D.GALLERY_COST), act: () => A.openGallery() };
+  const GATES = gallery.DOORS.map(at => ({ at, r: 4.2, label: 'Open', title: 'Art gallery', sub: 'Show off your bouquets', price: money(D.GALLERY_COST), act: () => A.openGallery() }));
   const RIDERS = ships.SPOTS.map(([x, z], r) => ({ at: [x, 1.3, z], r: 3.2, label: 'Deliver', title: 'Delivery rider', act: () => ui.open('ship', r) }));
   let nextOnline = 15;
   function updateOnline(dt) {
@@ -317,7 +317,7 @@ async function start(handed) {
     for (const f of FIXED) if (inside && (!f.when || f.when())) take(aim(...f.at, f.r, .55), f);
     if (inside) { for (const s of STANDS) if (Math.abs(s.y - P.y) < 2 && Math.hypot(s.x - P.x, s.z - P.z) < 4) s.slots.forEach((k, i) => { if (!k.wait) take(aim(k.x, k.y + .6, k.z, 2.5, .42), { s, i }); }); if (P.y < 2) { const c = life.cat.g.position; CAT.at[0] = c.x; CAT.at[2] = c.z; take(aim(...CAT.at, CAT.r, .32) + .05, CAT); } }
     else { const d = life.dog.g.position; DOG.at[0] = d.x; DOG.at[2] = d.z; if (!life.finding) take(aim(...DOG.at, DOG.r, .3) + .12, DOG); ships.riders.forEach((r, i) => { if (r?.state === 'wait') take(aim(...RIDERS[i].at, RIDERS[i].r, .5), RIDERS[i]); }); }
-    if (P.x > 14 && P.z > -14 && !inside) { if (!S.gallery.open) take(aim(...GATE.at, GATE.r, .6), GATE); else if (inGallery(P.x, P.z)) { SHOW.forEach(o => take(aim(...o.at, o.r, .5), o)); take(aim(...TIPBOX.at, TIPBOX.r, .45), TIPBOX); } }
+    if (P.x > 14 && P.z > -14 && !inside) { if (!S.gallery.open) for (const q of GATES) take(aim(...q.at, q.r, .6), q); else if (inGallery(P.x, P.z)) { SHOW.forEach(o => take(aim(...o.at, o.r, .5), o)); take(aim(...TIPBOX.at, TIPBOX.r, .45), TIPBOX); } }
     if (!inside) for (const g of S.garden) { const k = SPOTS[g.spot]; take(aim(k.x, .85, k.z, 3, .55), { g }); }
     return best;
   }
@@ -457,7 +457,7 @@ async function start(handed) {
     // Backyard flowers aren't drawn from the street side or from high up, where you can't make them out.
     // Nor when they're all behind you.
     const seeYard = P.z < 9.9 && P.eye < 10 && !(P.z > -15 && Math.cos(P.yaw) < -.84 && Math.abs(P.pitch) < .5) && !(inGallery(P.x, P.z) && P.z > -1);
-    for (const set of [yardNear, yardFar]) for (const id in set) set[id].visible = seeYard && set[id].count > 0; rings.visible = seeYard && rings.count > 0; world.yard.visible = P.z < 11; { const cur = Math.round(P.eye / FH), all = !inShop(P.x, P.z) || cur < 1 || renderer.shadowMap.needsUpdate, art = inGallery(P.x, P.z) && P.z > -5.2 && !renderer.shadowMap.needsUpdate; world.floors.forEach((o, f) => { o.visible = art ? f === 0 : all || f === 0 || Math.abs(f - cur) <= 1; }); } for (const f in world.middles) world.middles[f].visible = Math.abs(P.eye - (f - 1) * FH) < 3.4;
+    for (const set of [yardNear, yardFar]) for (const id in set) set[id].visible = seeYard && set[id].count > 0; rings.visible = seeYard && rings.count > 0; world.yard.visible = P.z < 11 || P.x > 14; /* seen through the gallery */ { const cur = Math.round(P.eye / FH), all = !inShop(P.x, P.z) || cur < 1 || renderer.shadowMap.needsUpdate, art = inGallery(P.x, P.z) && P.z > -5.2 && !renderer.shadowMap.needsUpdate; world.floors.forEach((o, f) => { o.visible = art ? f === 0 : all || f === 0 || Math.abs(f - cur) <= 1; }); } for (const f in world.middles) world.middles[f].visible = Math.abs(P.eye - (f - 1) * FH) < 3.4;
     if (P.z < -9 && Math.hypot(P.x - drawnX, P.z - drawnZ) > 1.2) gardenDirty = true;
     const hidden = Math.abs(P.eye) > 2 || Math.hypot(P.x + 11.8, P.z + 7) > 6 || !inShop(P.x, P.z);
     world.mirror.visible = !hidden && level >= 2; world.dull.visible = !world.mirror.visible;

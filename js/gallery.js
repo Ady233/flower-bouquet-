@@ -8,13 +8,13 @@ import { leafBall } from './trees.js';
 import { person, randomLook } from './people.js';
 
 const X0 = 17, X1 = 30, Z0 = -6, Z1 = 9, CX = 23.5, CZ = 1.6, H = 4.5, TOP = .95; // the walls, the middle, the ceiling, how high a pedestal is
-export const inGallery = (x, z) => x > X0 && x < X1 && z > Z0 - .2 && z < Z1;
+export const inGallery = (x, z) => x > X0 && x < X1 && z > Z0 - .2 && z < Z1 + .2;
 // Pedestals: x, z, which way they face, and the frame behind them. The last one is the big one in the middle.
 const SPOTS = [
-  ...[-2.7, 1.6, 5.9].map(z => ({ x: X0 + 1.45, z, ry: Math.PI / 2, fx: X0 + .24, fz: z })), ...[-2.7, 1.6, 5.9].map(z => ({ x: X1 - 1.45, z, ry: -Math.PI / 2, fx: X1 - .24, fz: z })),
-  ...[21.1, 24.9].map(x => ({ x, z: Z1 - 1.45, ry: Math.PI, fx: x, fz: Z1 - .24 })), { x: CX, z: CZ, ry: 0, big: true }
+  ...[-2.9, .9, 4.7].map(z => ({ x: X0 + 1.45, z, ry: Math.PI / 2, fx: X0 + .24, fz: z })), ...[-2.9, .9, 4.7].map(z => ({ x: X1 - 1.45, z, ry: -Math.PI / 2, fx: X1 - .24, fz: z })),
+  ...[20.1, 26.9].map(x => ({ x, z: Z1 - 1.45, ry: Math.PI, fx: x, fz: Z1 - .24 })), { x: CX, z: CZ, ry: 0, big: true }
 ];
-const TIPS = [26.6, -4.9], STREET = [28.2, 8.6];
+const TIPS = [26.6, -4.9], STREET = [[42, 14], [CX, 13.4], [CX, 7.2]]; // the way visitors come in
 
 export function makeGallery(scene, P, getS, say) {
   const M = new Mesher(), box = (...a) => M.box(...a), solid = (x, z, w, d, y1 = 9, on) => { const c = { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y0: 0, y1, ...(on === undefined ? {} : { on }) }; colliders.push(c); return c; };
@@ -23,9 +23,18 @@ export function makeGallery(scene, P, getS, say) {
 
   // --- outside ---
   for (const x of [X0, X1]) { box(x, 0, CZ - .1, .3, H, L, BLUE); solid(x, CZ - .1, .4, L); }
-  box(CX, 0, Z1, W, H, .3, BLUE); solid(CX, Z1, W, .4); box(CX, H, CZ - .1, W + .3, 4, L + .3, BLUE); box(CX, H + 4, CZ - .1, W + .9, .45, L + .9, DARK); box(CX, H - .1, Z0 - .02, W + .5, .5, .5, '#ffffff');
+  for (const s of [-1, 1]) { const w = W / 2 - 1.7, x = CX + s * (1.7 + w / 2); box(x, 0, Z1, w, H, .3, BLUE); solid(x, Z1, w, .4); } box(CX, 3.2, Z1, 3.4, H - 3.2, .3, BLUE); box(CX, H, CZ - .1, W + .3, 4, L + .3, BLUE); box(CX, H + 4, CZ - .1, W + .9, .45, L + .9, DARK); box(CX, H - .1, Z0 - .02, W + .5, .5, .5, '#ffffff');
   for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const x = CX + s * (W / 2 + .16), z = -3.6 + i * 3.5; box(x, 5.7, z, .1, 1.6, 1.5, '#ffffff'); box(x + s * .03, 5.82, z, .1, 1.36, 1.26, '#8fc7ea'); }
   for (let i = 0; i < 4; i++) for (const [z, s] of [[Z0 - .16, -1], [Z1 + .16, 1]]) { const x = CX - 4.8 + i * 3.2; box(x, 6.3, z, 1.5, 1.5, .1, '#ffffff'); box(x, 6.42, z + s * .03, 1.26, 1.26, .1, '#8fc7ea'); }
+  // the street side: posters, planters, a canopy and the same wide way in
+  for (const s of [-1, 1]) {
+    box(CX + s * 1.78, 0, Z1 + .02, .2, 3.3, .42, INK); const px = CX + s * 4.3; box(px, .95, Z1 + .18, 2.5, 2.1, .08, INK); box(px, 1.03, Z1 + .23, 2.34, 1.94, .04, '#fbf8f4');
+    [['#f25a6b', -.6, 1.6, .42], ['#ffd64a', .1, 2.1, .5], ['#a883ec', .62, 1.55, .36], ['#79aef5', -.35, 2.45, .3], ['#ff9cc4', .7, 2.4, .32], ['#ff9d4a', 0, 1.42, .28]].forEach(([c, x, y, r], i) => M.add(cyl, new T.Matrix4().makeRotationX(Math.PI / 2).premultiply(new T.Matrix4().makeScale(r, r * .8, .03)).setPosition(px + x * s, y + .05, Z1 + .262 + i * .003), c));
+    const bx = CX + s * 2.75; box(bx, 0, Z1 + .75, .8, .55, .8, '#ffffff'); box(bx, .53, Z1 + .75, .68, .05, .68, '#6b4630'); M.at(leafBall('green'), bx, .95, Z1 + .75, null, s, V(.48, .5, .48)); solid(bx, Z1 + .75, .8, .8, 1.4);
+    glow.at(new T.SphereGeometry(.13, 12, 8), CX + s * 1.78, 2.75, Z1 + .34, '#fff2c9');
+  }
+  box(CX, 3.2, Z1 + .75, 4.4, .16, 1.6, INK); box(CX, 3.36, Z1 + .75, 4.4, .05, 1.6, '#ffffff'); box(CX, 0, Z1 + 1.1, 3.2, .025, 1.9, '#dcd8e2');
+  const name2 = sign('Art Gallery', 4.6, .95, INK, '#ffffff'); name2.position.set(CX, 4.32, Z1 + .3); scene.add(name2);
   // glass front with slim frames, and a wide way in
   for (const s of [-1, 1]) {
     const a = 1.7, b = W / 2, mid = CX + s * (a + b) / 2, w = b - a; box(mid, 0, Z0, w, .22, .24, '#ffffff'); box(mid, H - .32, Z0, w, .24, .24, '#ffffff'); glass.box(mid, .22, Z0, w, H - .5, .04, '#cdeeff'); solid(mid, Z0, w, .3);
@@ -44,11 +53,8 @@ export function makeGallery(scene, P, getS, say) {
   for (let i = 0; i < 4; i++) for (let k = 0; k < 5; k++) box(X0 + W / 8 + i * W / 4, 0, Z0 + L / 10 + k * L / 5, W / 4 - .03, .02, L / 5 - .03, (i + k) % 2 ? '#d9dae1' : '#d2d3db');
   box(CX, 0, CZ - .1, W, .012, L, '#b9bac4');
   for (const s of [-1, 1]) { white.box(CX + s * (W / 2 - .18), 0, CZ - .1, .06, H, L - .1, s > 0 ? '#f6f4f9' : '#f1eff5'); box(CX + s * (W / 2 - .23), 0, CZ - .1, .05, .16, L - .1, '#c9c6d2'); }
-  white.box(CX, 0, Z1 - .18, W - .3, H, .06, '#fbf9fc'); box(CX, 0, Z1 - .23, W - .3, .16, .05, '#c9c6d2'); white.box(CX, H - .06, CZ - .1, W - .3, .05, L - .1, '#e9e7ee');
+  for (const s of [-1, 1]) { const w = W / 2 - 1.85, x = CX + s * (1.7 + w / 2); white.box(x, 0, Z1 - .18, w, H, .06, '#fbf9fc'); box(x, 0, Z1 - .23, w, .16, .05, '#c9c6d2'); } white.box(CX, 3.2, Z1 - .18, 3.4, H - 3.2, .06, '#fbf9fc'); white.box(CX, H - .06, CZ - .1, W - .3, .05, L - .1, '#e9e7ee');
   for (const x of [X0 + 3.1, CX, X1 - 3.1]) box(x, H - .16, CZ - .1, .07, .08, L - 1.6, INK); // tracks for the spotlights
-  // the visitors' own door to the street
-  box(STREET[0], 0, Z1 - .24, 1.7, 2.75, .08, INK); box(STREET[0], .06, Z1 - .29, 1.46, 2.58, .06, '#a9d3ea'); box(STREET[0], .06, Z1 - .33, .06, 2.58, .04, INK); box(STREET[0] - .16, 1.1, Z1 - .36, .04, .5, .05, '#f2c14e');
-  const way = sign('Street', 1.2, .34, '#ffffff', INK); way.position.set(STREET[0], 3.05, Z1 - .26); way.rotation.y = Math.PI; scene.add(way);
   { const x = 19.7, z = -5.15; box(x, .4, z, 2.6, .13, .62, '#c98d5c'); for (const s of [-1, 1]) box(x + s, 0, z, .1, .4, .5, INK); solid(x, z, 2.6, .62, .55); } // a bench by the window
   const cone = new T.CylinderGeometry(.09, .55, 1, 24, 1, true); { const P = cone.attributes.position, c = []; for (let i = 0; i < P.count; i++) { const v = P.getY(i) > 0 ? 1 : 0; c.push(v, v * .95, v * .78); } cone.setAttribute('color', new T.BufferAttribute(new Float32Array(c), 3)); } // fades out on the way down
   for (const s of SPOTS) {
@@ -71,8 +77,8 @@ export function makeGallery(scene, P, getS, say) {
 
   // --- closed until you buy it ---
   const shut = new T.Group(), sm = new Mesher(); for (const s of [-1, 1]) { sm.box(s * .8, .05, 0, 1.56, 3, .06, '#a9d3ea'); for (const q of [.04, 1.56]) sm.box(s * q, 0, 0, .08, 3.1, .1, INK); sm.box(s * .16, 1, -.09, .05, .7, .06, '#f2c14e'); }
-  shut.add(new T.Mesh(sm.build(), new T.MeshLambertMaterial({ vertexColors: true }))); const price = sign('Open the gallery', 2.7, 1.1, '#ffd34d', '#4a2140', `$${GALLERY_COST.toLocaleString('en-US')}`); price.position.set(0, 2.05, -.14); price.rotation.y = Math.PI; shut.add(price); shut.position.set(CX, 0, Z0); scene.add(shut);
-  const lock = solid(CX, Z0, 3.5, .3, 9, true);
+  shut.add(new T.Mesh(sm.build(), new T.MeshLambertMaterial({ vertexColors: true }))); const price = sign('Open the gallery', 2.7, 1.1, '#ffd34d', '#4a2140', `$${GALLERY_COST.toLocaleString('en-US')}`); price.position.set(0, 2.05, -.14); price.rotation.y = Math.PI; shut.add(price); shut.position.set(CX, 0, Z0); const shut2 = shut.clone(); shut2.rotation.y = Math.PI; shut2.position.z = Z1; scene.add(shut, shut2);
+  const locks = [solid(CX, Z0, 3.5, .3, 9, true), solid(CX, Z1, 3.5, .3, 9, true)];
 
   // --- the frames: all of them on one picture, so they cost a single draw ---
   const FW = 512, FH = 400, sheet = document.createElement('canvas'); sheet.width = FW * 3; sheet.height = FH * 3; const pen = sheet.getContext('2d'), tex = canvasTex(sheet), wall = new T.BufferGeometry();
@@ -96,7 +102,7 @@ export function makeGallery(scene, P, getS, say) {
   const show = SPOTS.map(s => { const o = new T.Mesh(new T.BufferGeometry(), flowerMat); o.position.set(s.x, s.top, s.z); o.rotation.y = s.ry; o.visible = false; scene.add(o); return { o, key: '', far: null, near: null, m: null }; });
   const keyOf = m => m ? m.paper + (m.name || '') + m.items.map(x => x.id + (x.at || '')).join() : '';
   function refresh() {
-    const G = getS().gallery; let drawn = false; shut.visible = lock.on = !G.open;
+    const G = getS().gallery; let drawn = false; shut.visible = shut2.visible = !G.open; for (const l of locks) l.on = !G.open;
     show.forEach((e, i) => {
       const m = G.show[i], key = keyOf(m); if (e.painted && e.key === key) return; e.key = key; e.m = m; e.painted = true; if (i < 8) { paint(i, m); drawn = true; }
       e.far?.dispose(); e.near?.dispose(); e.far = e.near = null; e.o.visible = !!m; if (!m) return;
@@ -117,17 +123,17 @@ export function makeGallery(scene, P, getS, say) {
   }
   function come(already) {
     const list = full(); if (!list.length || guests.length >= 3) return; const p = person(randomLook()), stops = [...list].sort(() => Math.random() - .5).slice(0, 2 + Math.floor(Math.random() * 3)).map(front);
-    if (already) { const a = stops[0]; p.position.set(a[0], 0, a[1]); } else p.position.set(STREET[0], 0, 15);
+    if (already) { const a = stops[0]; p.position.set(a[0], 0, a[1]); } else p.position.set(STREET[0][0], 0, STREET[0][1]);
     const h = new T.Sprite(heart); h.scale.set(.42, .42, 1); h.position.y = 2.35; h.visible = false; p.add(h); scene.add(p);
-    guests.push({ p, heart: h, stops, path: already ? [] : [[STREET[0], 9.4], [STREET[0], 7.4]], wait: already ? 2 + Math.random() * 3 : 0, at: already ? stops.shift()[2] : -1, state: 'in' });
+    guests.push({ p, heart: h, stops, path: already ? [] : STREET.slice(1), wait: already ? 2 + Math.random() * 3 : 0, at: already ? stops.shift()[2] : -1, state: 'in' });
   }
   function drop(g) { scene.remove(g.p); g.p.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); guests.splice(guests.indexOf(g), 1); }
   const pay = () => { const G = getS().gallery, tip = galleryTip(G); G.tips = Math.min(Math.max(G.tips, tip * 20), G.tips + tip); };
   function walk(g, dt, t) {
     const p = g.p.position, to = g.path[0], turn = a => { const d = Math.atan2(Math.sin(a - g.p.rotation.y), Math.cos(a - g.p.rotation.y)); g.p.rotation.y += d * Math.min(1, dt * 7); };
     if (to) {
-      const dx = to[0] - p.x, dz = to[1] - p.z, d = Math.hypot(dx, dz), step = 1.9 * dt; turn(Math.atan2(dx, dz)); g.heart.visible = false;
-      if (d > step) { p.x += dx / d * step; p.z += dz / d * step; } else { p.x = to[0]; p.z = to[1]; g.path.shift(); if (!g.path.length) { if (g.state === 'gone') return drop(g); if (g.state === 'tip') { pay(); if (inGallery(P.x, P.z)) say('coin'); g.state = 'gone'; g.path = [...route([p.x, p.z], [STREET[0], 6.9]), [STREET[0], 15]]; } else g.wait = to[2] === undefined ? 0 : 4 + Math.random() * 4; g.at = to[2] ?? -1; } }
+      const dx = to[0] - p.x, dz = to[1] - p.z, d = Math.hypot(dx, dz), step = (p.z > Z1 ? 2.8 : 1.9) * dt; turn(Math.atan2(dx, dz)); g.heart.visible = false;
+      if (d > step) { p.x += dx / d * step; p.z += dz / d * step; } else { p.x = to[0]; p.z = to[1]; g.path.shift(); if (!g.path.length) { if (g.state === 'gone') return drop(g); if (g.state === 'tip') { pay(); if (inGallery(P.x, P.z)) say('coin'); g.state = 'gone'; g.path = [...route([p.x, p.z], STREET[2]), STREET[1], STREET[0]]; } else g.wait = to[2] === undefined ? 0 : 4 + Math.random() * 4; g.at = to[2] ?? -1; } }
     } else if ((g.wait -= dt) <= 0) {
       const s = g.stops.shift(); if (s) g.path = route([p.x, p.z], s); else { g.state = 'tip'; g.path = route([p.x, p.z], [TIPS[0], TIPS[1] + .75]); }
     } else if (g.at >= 0) { turn(Math.atan2(SPOTS[g.at].x - p.x, SPOTS[g.at].z - p.z)); g.heart.visible = g.wait < 2.4 && g.wait > .5; }
@@ -135,11 +141,11 @@ export function makeGallery(scene, P, getS, say) {
   }
 
   return {
-    SPOTS, TIPS: [TIPS[0], 1.1, TIPS[1]], DOOR: [CX, 1.6, Z0], guests, refresh,
+    SPOTS, TIPS: [TIPS[0], 1.1, TIPS[1]], DOORS: [[CX, 1.6, Z0], [CX, 1.6, Z1]], guests, refresh,
     at: i => [SPOTS[i].x, SPOTS[i].top + .35, SPOTS[i].z],
     // near = close enough to see inside
     update(dt, t, playing) {
-      const G = getS().gallery, inside = inGallery(P.x, P.z), near = inside || (P.x > 4 && P.z < -5 && P.z > -34); light.visible = pictures.visible = G.open && near; coins.visible = G.tips > 0 && near; if (coins.visible) coins.scale.y = .05 + .38 * Math.min(1, G.tips / (galleryTip(G) * 20 || 1));
+      const G = getS().gallery, inside = inGallery(P.x, P.z), near = inside || (P.x > 4 && (P.z < -5 && P.z > -34 || P.z > 9 && P.x > 8)); light.visible = pictures.visible = G.open && near; coins.visible = G.tips > 0 && near; if (coins.visible) coins.scale.y = .05 + .38 * Math.min(1, G.tips / (galleryTip(G) * 20 || 1));
       let best = -1, low = 4; show.forEach((e, i) => { e.o.visible = near && !!e.m; const d = Math.hypot(P.x - SPOTS[i].x, P.z - SPOTS[i].z); if (e.m && d < low) { low = d; best = i; } });
       if (inside) show.forEach((e, i) => { if (!e.m) return; if (i === best && !e.near) e.near = bouquetGeo(e.m.items, e.m.paper); const g = i === best ? e.near : e.far; if (e.o.geometry !== g) e.o.geometry = g; });
       if (show[8].o.visible) show[8].o.rotation.y = t * .35;

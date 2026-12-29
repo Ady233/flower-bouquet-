@@ -303,8 +303,8 @@ export function buildWorld(scene) {
   solid(-7.1, 10, 10.2, .4, 0, top); solid(7.1, 10, 10.2, .4, 0, top); solid(0, 10, 4, .4, FH, top);
   solid(-7.1, -10, 10.2, .4, 0, top); solid(7.1, -10, 10.2, .4, 0, top); solid(0, -10, 4, .4, FH, top);
   solid(-12.1, 0, .4, 20.4, 0, top); solid(12.1, 0, .4, 20.4, 0, top);
-  solid(0, 34.5, 80, 2, 0, 9); solid(-19.5, 21, 2, 28, 0, 9); solid(19.5, 21, 2, 28, 0, 9);
-  for (const s of [-1, 1]) { solid(18.2 * s, 10, 12, 1, 0, 9); M.box(18.2 * s, 0, 10, 12, 1.6, 1, '#4c9a4a'); M.box(18.2 * s, 1.6, 10, 11.8, .2, .8, '#6cc05a'); }
+  solid(0, 34.5, 80, 2, 0, 9); solid(-19.5, 21, 2, 28, 0, 9); solid(31.5, 21, 2, 28, 0, 9); circles.push([27, 16, .4], [21, 32, .4]);
+  for (const [x, w] of [[-18.2, 12], [14.5, 4.6]]) { solid(x, 10, w, 1, 0, 9); M.box(x, 0, 10, w, 1.6, 1, '#4c9a4a'); M.box(x, 1.6, 10, w - .2, .2, .8, '#6cc05a'); } // short on one side: the gallery's street door is there
 
   // --- backyard ---
   const Y = new Mesher(), box = (...a) => Y.box(...a), put = (...a) => Y.at(...a), rnd = i => { const q = Math.sin(i * 91.7) * 43758.5; return q - Math.floor(q); };
