@@ -119,6 +119,34 @@ export function buildWorld(scene) {
   // --- the shop ---
   const WALL = '#fff4ee', TRIM = '#e8638f', DEEP = '#a83a66';
   const inner = ['#ffdfe8', '#d9f2e4', '#e6dcfa', '#fff0c9', '#c9f0ee', '#d5d0ff', '#a9dcf5', '#ffd0e6', '#6f6ac0'], tiles = [['#fff7f0', '#f7d9dd'], ['#fbfff9', '#c9e8d2'], ['#fdf9ff', '#dac9f3'], ['#fffdf4', '#f7e2ab'], ['#f6fffe', '#a8e0db'], ['#efeaff', '#b7abf2'], ['#f0fbff', '#8fd0ee'], ['#fff6fb', '#ffb3d6'], ['#8f8bdc', '#5f5ab0']];
+  // The way in (s = 1) and the way out to the backyard (s = -1): glass double doors standing open, with a window on each side.
+  function entrance(s) {
+    const z = 10 * s, GOLD = '#f2c14e', PINK = '#e8638f';
+    for (const d of [-1, 1]) {
+      // side window
+      M.box(3.07 * d, 0, z, 1.55, .8, .3, WALL); M.box(3.07 * d, 0, z + .17 * s, 1.55, .8, .06, TRIM); M.box(3.07 * d, .8, z - .05 * s, 1.55, .08, .5, '#ffffff'); M.box(3.07 * d, .8, z, .07, 2.3, .1, '#ffffff'); M.box(3.07 * d, 1.95, z, 1.55, .07, .1, '#ffffff'); panes.push([3.07 * d, .85, z, 1.5, 2.2, .03]);
+      // door post with a base and a cap
+      M.box(2.13 * d, 0, z, .34, 3.02, .52, '#ffffff'); M.box(2.13 * d, 0, z, .44, .26, .62, DEEP); M.box(2.13 * d, 2.9, z, .44, .14, .62, DEEP); M.box(2.13 * d, .5, z + .265 * s, .14, 2.2, .02, PINK); M.box(2.13 * d, .5, z - .265 * s, .14, 2.2, .02, PINK);
+      // open door: a pink frame around tall glass, hinged on the post
+      const x = 1.98 * d, mid = z + (.28 + .86) * s, near = z + .36 * s, far = z + 1.92 * s;
+      for (const q of [near, far]) M.box(x, .06, q, .09, 2.72, .17, PINK); for (const [y, h] of [[.06, .42], [1.3, .1], [2.62, .16]]) M.box(x, y, mid, .09, h, 1.72, PINK);
+      M.box(x, .14, mid, .11, .24, 1.3, '#ffd0e0'); M.box(x, .48, mid, .045, 2.14, .05, '#ffffff'); panes.push([x, .48, mid, .03, 2.14, 1.5]);
+      for (const e of [-1, 1]) { M.box(x + .085 * e, 1.02, far - .02 * s, .03, .62, .045, GOLD); for (const y of [1.04, 1.58]) M.box(x + .055 * e, y, far - .02 * s, .06, .04, .045, GOLD); }
+      solid(x, mid, .12, 1.75, 0, 2.8);
+      // a round little tree in a pot
+      const px = 3.12 * d, pz = z + .98 * s; M.at(new T.CylinderGeometry(.33, .24, .5, 14), px, .27, pz, '#ffffff'); M.at(new T.CylinderGeometry(.36, .36, .09, 14), px, .52, pz, PINK); M.at(cyl, px, .53, pz, '#6b4630', 0, V(.3, .06, .3)); M.at(cyl, px, .92, pz, '#8a5a3b', 0, V(.045, .8, .045));
+      bush(M, px, 1.5, pz, .43, 'green', d + s); bush(M, px, 2.02, pz, .28, 'fresh', d); for (let i = 0; i < 4; i++) M.at(GEO_FAR[['cosmos', 'daisy', 'crocus', 'tulip'][i]], px + Math.cos(i * 1.57 + .6) * .2, .5, pz + Math.sin(i * 1.57 + .6) * .2, null, i, .62); circles.push([px, pz, .36]);
+    }
+    // beam and the row of small windows above
+    M.box(0, 3.02, z, 7.7, .16, .44, DEEP); M.box(0, 3.5, z, 7.7, .12, .4, '#ffffff'); for (let i = 0; i <= 10; i++) M.box(-3.8 + i * .76, 3.18, z, .07, .34, .12, '#ffffff'); panes.push([0, 3.18, z, 7.6, .33, .03]);
+    // garland along the beam, on the outside
+    for (let i = 0; i < 10; i++) { const x = -2.16 + i * .48, y = 3.1; bush(M, x, y, z + .28 * s, .21, i % 3 ? 'green' : 'fresh', i); if (i % 2) M.at(GEO_FAR[['rose', 'daisy', 'ranunculus'][(i >> 1) % 3]], x + .2, y - .22, z + .36 * s, null, s > 0 ? 0 : Math.PI, .62); }
+    // threshold and doormat. The one in the garden lies on the deck.
+    const up = s < 0 ? .05 : 0;
+    M.box(0, 0, z, 3.9, .035, .56, '#c98d5c'); M.box(0, up, z + 1.15 * s, 2.5, .03, 1.15, DEEP); M.box(0, up + .005, z + 1.15 * s, 2.34, .03, 1, '#f7a8c4');
+    const mat = sign(s > 0 ? 'Welcome' : 'Happy picking', 2, .62, '#f7a8c4', '#8f2750'); mat.children[0].removeFromParent(); mat.rotation.x = -Math.PI / 2; mat.position.set(0, up + .042, z + 1.15 * s); scene.add(mat);
+  }
+  const panes = [];
   for (let f = 0; f < NF; f++) {
     const y = f * FH;
     for (let x = -12; x < 12; x += 1.5) for (let z = -10; z < 10; z += 1) {
@@ -143,7 +171,7 @@ export function buildWorld(scene) {
       }
       for (let k = 0; k <= 6; k++) if (!(f === 0 && k === 3)) M.box(-12 + k * 4, y, z, .36, FH, .42, '#ffffff');
       M.box(0, y + FH - .32, z + .2 * s, 24.8, .32, .3, TRIM);
-      if (f === 0) { M.box(-2 - .1, 0, z, .3, 3.6, .5, DEEP); M.box(2.1, 0, z, .3, 3.6, .5, DEEP); M.box(0, 3.4, z, 4.4, .25, .5, DEEP); }
+      if (f === 0) entrance(s);
     }
     for (const [lx, lz] of [[-6, -5], [0, -5], [6, -5], [-6, 3], [6, 3]]) { pole(lx, y + FH - 1.05, lz, .015, .8, '#8b6b7c'); G.at(ico, lx, y + FH - 1.15, lz, '#fff2c9', 0, V(.3, .24, .3)); }
   }
@@ -254,9 +282,9 @@ export function buildWorld(scene) {
 
   // floor signs
   FLOOR_NAMES.slice(1).map((n, f) => [`Floor ${f + 1} · ${n}`, f]).forEach(([t, f]) => { const s = sign(t, 4.4, .6, '#ffffff', DEEP); s.position.set(0, f * FH + 3.35, f ? 3 : 5); scene.add(s); });
-  const hang = (t, x, y, z, ry, bg) => { const s = sign(t, 2.2, .5, bg, '#ffffff'); s.position.set(x, y, z); s.rotation.y = ry; scene.add(s); };
+  const hang = (t, x, y, z, ry, bg) => { const s = sign(t, 2.2, .5, bg, '#ffffff'); s.position.set(x, y, z); s.rotation.y = ry; scene.add(s); return s; };
   hang('Cashier', 9, 3, 5.2, -Math.PI / 2, '#c2255c'); hang('Workbench', 8.2, 2.75, -4, 0, '#b9773f'); hang('Customers', -6.5, 3.05, 8.2, 0, '#2f7fc4');
-  hang('Backyard', 0, 3.1, -9.7, 0, '#3f7f5f'); hang('Shop', 0, 3.1, -10.45, Math.PI, '#c2255c');
+  hang('Backyard', 0, 3.1, -9.66, 0, '#3f7f5f'); hang('Shop', 0, 3.1, -10.68, Math.PI, '#c2255c').children[0].removeFromParent(); // only readable from the garden
   flat(-6.5, .03, 8.2, 4.6, 1.6, '#9fd0f5');
 
   // locked gates at the bottom of each staircase
@@ -336,7 +364,7 @@ export function buildWorld(scene) {
   const floors = storeys.map(m => { const o = new T.Mesh(m.build(), mat); o.castShadow = o.receiveShadow = true; scene.add(o); return o; });
   scene.add(new T.Mesh(G.build(), new T.MeshBasicMaterial({ vertexColors: true, fog: false })));
 
-  const glass = new Mesher();
+  const glass = new Mesher(); for (const q of panes) glass.box(...q, '#cdeeff');
   for (let f = 0; f < NF; f++) for (const s of [-1, 1]) for (let k = 0; k < 6; k++) { if ((f === 0 && (k === 2 || k === 3)) || (s < 0 && k === 5)) continue; glass.box(-10 + k * 4, f * FH + .85, 10 * s, 3.7, 2.8, .03, '#cdeeff'); }
   scene.add(new T.Mesh(glass.build(), new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .22, depthWrite: false })));
 
