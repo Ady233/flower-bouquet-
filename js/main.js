@@ -5,6 +5,7 @@ import { Mesher } from './mesher.js';
 import { buildWorld, colliders, circles, groundAt, inShop, canvasTex, STANDS, PLACES, FH } from './world.js';
 import { person, randomLook } from './people.js';
 import { makeLife } from './life.js';
+import { makeDelivery } from './delivery.js';
 import { audio, unlock as unlockAudio, pauseAudio, play } from './audio.js';
 import { makeUI, money } from './ui.js';
 
@@ -174,8 +175,8 @@ async function start(handed) {
   const arrow = new T.Mesh(new T.ConeGeometry(.22, .5, 4).rotateX(Math.PI), new T.MeshBasicMaterial({ color: '#ffb400', depthTest: false, transparent: true, fog: false })); arrow.renderOrder = 9; scene.add(arrow);
   function goal() {
     const t = TUT[S.tut]; if (t) return typeof t.text === 'function' ? t.text() : t.text;
-    const todo = customers.filter(c => c?.accepted && c.state === 'wait'), need = c => S.bouquet ? D.orderMissing(c.order, S.bouquet.items) : c.order;
-    if (todo.length) { const c = todo.find(c => !need(c).length) || todo[0], ready = !need(c).length; return ready ? 'Your bouquet is right for a customer. Bring it to them' : `Order: ${c.order.map(D.lineText).join(', ')}${todo.length > 1 ? ' (+1 more)' : ''}`; }
+    const todo = [...customers.filter(c => c?.accepted && c.state === 'wait'), ...S.online.riders.filter(Boolean)], need = c => S.bouquet ? D.orderMissing(c.order, S.bouquet.items) : c.order;
+    if (todo.length) { const c = todo.find(c => !need(c).length) || todo[0], ready = !need(c).length; return ready ? (c.name ? 'Your bouquet is right for the rider. Bring it to the road' : 'Your bouquet is right for a customer. Bring it to them') : `${c.name ? 'Online order' : 'Order'}: ${c.order.map(D.lineText).join(', ')}${todo.length > 1 ? ' (+1 more)' : ''}`; }
     if (S.floors < D.FLOORS) { const c = D.FLOOR_COST[S.floors + 1]; return S.money >= c ? `You can unlock floor ${S.floors + 1}! Go to the stairs or Upgrades` : `Save ${money(c)} to unlock floor ${S.floors + 1}`; }
     const n = Object.keys(S.book).length; return n < D.FLOWERS.length ? `Fill your flower book (${n}/${D.FLOWERS.length})` : 'Your flower book is full. Make the best bouquet you can!';
   }
@@ -184,7 +185,7 @@ async function start(handed) {
   const free = () => S.hand.length < D.HAND_MAX;
   const unpaid = () => S.hand.filter(x => x.src === 'u');
   const owed = () => unpaid().reduce((s, x) => s + D.shopPrice(x.id), 0);
-  const changed = () => { refreshHeld(); ui.hud(); ui.refresh(); save(); };
+  const changed = () => { ships.screen(S.online.list.length, S.online.riders.filter(Boolean).length); refreshHeld(); ui.hud(); ui.refresh(); save(); };
   const cheer = (colors, n) => life.burst(P.x - Math.sin(P.yaw) * 1.1, P.eye + 1.45, P.z - Math.cos(P.yaw) * 1.1, colors, n, .8);
   const earn = (n, what) => { cheer(['#ffd34d', '#fff2c2', '#ff8dbb'], 30); S.money += n; S.stats.earned += n; play('cash'); ui.float('+' + money(n)); if (what) ui.toast(what); };
   const no = msg => { play('no'); ui.toast(msg, true); };
@@ -234,6 +235,16 @@ async function start(handed) {
       const c = customers[i]; if (!c || !c.accepted || c.state !== 'wait' || !S.bouquet) return; if (D.orderMissing(c.order, S.bouquet.items).length) return no('Some flowers are missing');
       const pay = D.orderPay(S.bouquet.items); S.bouquet = null; S.made[0].sold = pay; S.stats.sold++; S.stats.orders++; S.stats.best = Math.max(S.stats.best, pay); S.orders[i] = null; leave(c); ui.close(); earn(pay, 'The customer loves it!'); changed();
     },
+    // Online orders: i is the place in the list on the iPad, r is the rider.
+    take(i) {
+      const o = S.online.list[i], r = S.online.riders.indexOf(null); if (!o) return; if (r < 0) return no('Two riders are already waiting. Finish one of those first');
+      S.online.list.splice(i, 1); S.online.riders[r] = { ...o, look: randomLook() }; ships.come(r, S.online.riders[r].look, bubble(o.order, true)); play('bell'); ui.toast(`Accepted! A rider is on the way for ${o.name}’s order`); changed();
+    },
+    skip(i) { S.online.list.splice(i, 1); play('place'); changed(); },
+    ship(r) {
+      const o = S.online.riders[r]; if (!o || ships.riders[r]?.state !== 'wait' || !S.bouquet) return; if (D.orderMissing(o.order, S.bouquet.items).length) return no('Some flowers are missing');
+      const pay = D.shipPay(S.bouquet.items); S.bouquet = null; S.made[0].sold = pay; S.stats.sold++; S.stats.orders++; S.stats.best = Math.max(S.stats.best, pay); S.online.riders[r] = null; ships.leave(r); play('beep'); ui.close(); earn(pay, `On its way to ${o.name}!`); changed();
+    },
     decline(i) { const c = customers[i]; if (c && !c.accepted) leave(c); ui.close(); },
     set(k, v) { S.set[k] = v; if (k === 'quality') applyQuality(); audio.sound = S.set.sound; save(); ui.refresh(); },
     reset() { wiped = true; try { localStorage.removeItem(KEY); } catch { /* nothing saved */ } S = D.newGame(); hot?.snapshot?.(() => S); location.reload(); }
@@ -245,12 +256,21 @@ async function start(handed) {
   const FIXED = [
     { at: PLACES.bench, r: 2.9, label: 'Workbench', act: () => ui.open('bench') },
     { at: PLACES.cashier, r: 3, label: 'Cashier', act: () => ui.open('cashier') },
+    { at: PLACES.ipad, r: 2.8, label: 'iPad', title: 'Online orders', when: () => S.tut >= TUT.length || S.online.list.length > 0, act: () => ui.open('ipad') },
     { at: PLACES.board, r: 2.6, label: 'Upgrades', act: () => ui.open('upgrades') },
     ...Array.from({ length: D.FLOORS }, (_, f) => ({ at: [10, f * FH + 1.5, -9.4], r: 2.6, label: 'Lift', act: () => ui.open('lift') })),
     ...Object.entries(PLACES.gates).map(([f, at]) => ({ at, r: 2.8, label: 'Unlock', when: () => S.floors === f - 1, act: () => A.unlock(f) })),
     ...[0, 1].map(i => ({ at: [waitSpot[i][0], 1.4, waitSpot[i][2]], r: 3, label: 'Talk', title: 'Customer order', when: () => customers[i]?.state === 'wait', act: () => ui.open('order', i) }))
   ];
   const life = makeLife(scene, P, () => S, play);
+  const ships = makeDelivery(scene, P, life, r => { play('beep'); ui.toast(`The rider for ${S.online.riders[r]?.name || 'your order'} is waiting on the road`); });
+  S.online.riders.forEach((o, r) => { if (o) ships.come(r, o.look || randomLook(), bubble(o.order, true), true); });
+  const RIDERS = ships.SPOTS.map(([x, z], r) => ({ at: [x, 1.3, z], r: 3.2, label: 'Deliver', title: 'Delivery rider', act: () => ui.open('ship', r) }));
+  let nextOnline = 15;
+  function updateOnline(dt) {
+    if (S.tut < TUT.length || (nextOnline -= dt) > 0) return; nextOnline = 45 + Math.random() * 50; if (S.online.list.length >= D.ONLINE_MAX) return;
+    const o = D.newOnline(S.floors); S.online.list.push(o); play('ding'); if (!ui.isOpen()) ui.toast(`New online order from ${o.name}. See it on the iPad`); changed();
+  }
   const CAT = { at: [0, .45, 0], r: 2.6, label: 'Pet', title: 'Ady', sub: 'Your ragdoll cat', act: () => { life.petCat(); if (!S.metAdy) { S.metAdy = true; ui.toast('Ady loves you! Ragdoll cats flop over when you pet them'); } } };
   const DOG = { at: [0, .6, 0], r: 2.4, label: 'Pet', title: 'Shop dog', sub: 'Pet to find your rarest flower', act: () => { const f = life.pet(); if (f) ui.toast(`Good dog! It’s running to a ${D.BY_ID[f.id].name}`); } };
   function aim(x, y, z, reach, cone) {
@@ -265,7 +285,7 @@ async function start(handed) {
     const take = (s, t) => { if (s < score) { score = s; best = t; } };
     for (const f of FIXED) if (inside && (!f.when || f.when())) take(aim(...f.at, f.r, .55), f);
     if (inside) { for (const s of STANDS) if (Math.abs(s.y - P.y) < 2 && Math.hypot(s.x - P.x, s.z - P.z) < 4) s.slots.forEach((k, i) => { if (!k.wait) take(aim(k.x, k.y + .6, k.z, 2.5, .42), { s, i }); }); if (P.y < 2) { const c = life.cat.g.position; CAT.at[0] = c.x; CAT.at[2] = c.z; take(aim(...CAT.at, CAT.r, .32) + .05, CAT); } }
-    else { const d = life.dog.g.position; DOG.at[0] = d.x; DOG.at[2] = d.z; if (!life.finding) take(aim(...DOG.at, DOG.r, .3) + .12, DOG); }
+    else { const d = life.dog.g.position; DOG.at[0] = d.x; DOG.at[2] = d.z; if (!life.finding) take(aim(...DOG.at, DOG.r, .3) + .12, DOG); ships.riders.forEach((r, i) => { if (r?.state === 'wait') take(aim(...RIDERS[i].at, RIDERS[i].r, .5), RIDERS[i]); }); }
     if (!inside) for (const g of S.garden) { const k = SPOTS[g.spot]; take(aim(k.x, .85, k.z, 3, .55), { g }); }
     return best;
   }
@@ -286,7 +306,7 @@ async function start(handed) {
     return { label: 'Pick', id: f.id, title: f.name, price: t.s ? `Buy ${money(D.shopPrice(f.id))}` : `Sells ${money(f.value)}`, rarity: f.rarity };
   }
 
-  const ui = makeUI({ get S() { return S; }, A, icons, papers, photo: makePhotographer(), customers, owed, unpaid, goal, act, touch, jump: () => { jump = true; } });
+  const ui = makeUI({ get S() { return S; }, A, icons, papers, photo: makePhotographer(), customers, ships, owed, unpaid, goal, act, touch, jump: () => { jump = true; } });
 
   // ---------- controls ----------
   const keys = {}, joy = { id: null, x: 0, y: 0 }, look = { id: null }; let jump = false, playing = false;
@@ -395,7 +415,7 @@ async function start(handed) {
       if (s.dirty) { s.dirty = false; s.slots.forEach((k, i) => setInst(s.mesh, i, k.x, k.y, k.z, (i * 1.7) % 1 - .5, Math.max(.001, s.grow[i] * 1.12))); s.mesh.instanceMatrix.needsUpdate = true; }
       s.mesh.visible = inside ? Math.abs(P.eye - s.y) < 3 : s.f === 1 && P.z > -26;
     }
-    updateCustomers(dt, t); cashier.userData.pose(t, false);
+    ships.update(dt, t); if (playing) updateOnline(dt); updateCustomers(dt, t); cashier.userData.pose(t, false);
 
     camera.position.set(P.x, P.eye + 1.65 + Math.sin(walk * 2.6) * .025, P.z); camera.rotation.set(P.pitch, P.yaw, 0);
     pump = Math.max(0, pump - dt * 4);
@@ -431,7 +451,7 @@ async function start(handed) {
   addEventListener('pagehide', save);
 
   audio.sound = S.set.sound;
-  applyQuality(); gates(); refreshHeld(); drawGarden(0); ui.hud();
+  applyQuality(); gates(); ships.screen(S.online.list.length, S.online.riders.filter(Boolean).length); refreshHeld(); drawGarden(0); ui.hud();
   document.body.classList.add('ready');
   document.getElementById('play').addEventListener('click', () => {
     unlockAudio(); playing = true; document.body.classList.add('playing');
@@ -439,7 +459,7 @@ async function start(handed) {
     if (touch) ui.goFull(true); else lock();
   });
   requestAnimationFrame(n => { last = n; frame(n); });
-  window.game = { life, get S() { return S; }, P, A, act, customers, addCustomer, changed, get target() { return target; }, get level() { return level; }, info: renderer.info, redraw: () => { gardenDirty = true; gates(); } }; // handy for testing in the console
+  window.game = { life, ships, order: () => { nextOnline = 0; updateOnline(0); }, get S() { return S; }, P, A, act, customers, addCustomer, changed, get target() { return target; }, get level() { return level; }, info: renderer.info, redraw: () => { gardenDirty = true; gates(); } }; // handy for testing in the console
 }
 const SWATCH = { red: '#e8323f', pink: '#ff8dbb', yellow: '#ffd52e', orange: '#ff8a2b', purple: '#9b63ea', blue: '#5b8cf5', white: '#ffffff', black: '#3a1230' };
 

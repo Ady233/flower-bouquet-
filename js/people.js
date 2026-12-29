@@ -14,16 +14,17 @@ function face() {
   g.fillStyle = 'rgba(255,110,130,.45)'; for (const x of [24, 104]) { g.beginPath(); g.arc(x, 74, 9, 0, 7); g.fill(); }
   return faceMat = new T.MeshBasicMaterial({ map: canvasTex(c), transparent: true });
 }
-const head = new T.CylinderGeometry(.24, .24, .4, 16), rim = new T.CylinderGeometry(.2, .24, .05, 16), hair = new T.CylinderGeometry(.27, .27, .2, 16);
+const head = new T.CylinderGeometry(.24, .24, .4, 16), rim = new T.CylinderGeometry(.2, .24, .05, 16), hair = new T.CylinderGeometry(.27, .27, .2, 16), dome = new T.SphereGeometry(.325, 18, 10, 0, Math.PI * 2, 0, Math.PI * .52);
 
-export function person({ skin = '#f3c39b', shirt = '#ff6f9d', pants = '#3f5fa8', hairC = '#5b3420', apron, long } = {}) {
+export function person({ skin = '#f3c39b', shirt = '#ff6f9d', pants = '#3f5fa8', hairC = '#5b3420', apron, long, helmet } = {}) {
   const g = new T.Group(), M = f => { const m = new Mesher(); f(m); const o = new T.Mesh(m.build(), mat); g.add(o); return o; };
   M(m => {
     m.box(0, .72, 0, .62, .68, .32, shirt);
     if (apron) m.box(0, .62, .165, .46, .62, .03, apron).box(0, .74, .185, .26, .16, .02, '#ffffff');
     m.at(head, 0, 1.63, 0, skin).at(rim, 0, 1.855, 0, skin).box(0, 1.39, 0, .2, .06, .2, skin);
-    m.at(hair, 0, 1.86, -.015, hairC); m.box(0, 1.52, -.17, .48, .36, .18, hairC);
-    if (long) m.box(0, 1.1, -.2, .46, .5, .12, hairC);
+    if (!helmet) { m.at(hair, 0, 1.86, -.015, hairC); m.box(0, 1.52, -.17, .48, .36, .18, hairC); }
+    if (long && !helmet) m.box(0, 1.1, -.2, .46, .5, .12, hairC);
+    if (helmet) { m.at(dome, 0, 1.69, -.02, helmet); m.box(0, 1.5, -.2, .5, .24, .2, helmet); m.box(0, 1.79, .25, .42, .05, .14, '#4a2140'); for (const s of [-1, 1]) m.box(.262 * s, 1.44, -.02, .04, .3, .2, helmet); }
   });
   const fm = new T.Mesh(new T.PlaneGeometry(.38, .38), face()); fm.position.set(0, 1.62, .246); g.add(fm);
   const limb = (x, y, f) => { const o = M(f); o.position.set(x, y, 0); return o; };
@@ -34,6 +35,8 @@ export function person({ skin = '#f3c39b', shirt = '#ff6f9d', pants = '#3f5fa8',
     const s = moving ? Math.sin(t * 9) * .7 : 0;
     l.rotation.x = s; r.rotation.x = -s; L.rotation.x = hold ? -1.1 : -s; R.rotation.x = hold ? -1.1 : s + (moving ? 0 : Math.sin(t * 2) * .04);
   };
+  // Sitting on a scooter with both hands on the bar. t > 0 waves with one hand.
+  g.userData.sit = t => { l.rotation.x = r.rotation.x = -.92; L.rotation.x = -1.02; R.rotation.x = t ? -2.75 : -1.02; R.rotation.z = t ? .5 + Math.sin(t * 7) * .3 : 0; };
   return g;
 }
 

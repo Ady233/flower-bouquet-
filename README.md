@@ -26,6 +26,7 @@ The shop price is always 35% of the garden value.
 - `js/trees.js`: trees and bushes
 - `js/life.js`: how Ady the cat, the shop dog, deer, bees, traffic, petals
 - `js/cat.js`: the model of Ady the cat
+- `js/delivery.js`: the iPad and the delivery riders
 - `js/props.js`: free CC0 models (cars, animals, barn, and so on), sources in `models.json`
 - `js/world.js`: street, shop, backyard, collisions
 - `js/people.js`: characters

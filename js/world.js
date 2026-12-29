@@ -68,7 +68,7 @@ export const STANDS = FLOWERS.map((x, i) => {
 
 export const PLACES = {
   door: [0, 1.5, 9.5], back: [0, 1.5, -10.5], bench: [8.2, 1.3, -4], cashier: [9, 1.5, 5.2],
-  board: [11.7, 1.7, .6], lift: [10, 1.5, -9.4], gates: Object.fromEntries(Array.from({ length: NF - 1 }, (_, i) => [i + 2, [i % 2 ? 10.5 : -10.5, i * FH + 1.2, 5.6]])), waitA: [-5.2, 0, 8.2], waitB: [-7.8, 0, 8.2]
+  board: [11.7, 1.7, .6], ipad: [8.75, 1.4, 6.55], lift: [10, 1.5, -9.4], gates: Object.fromEntries(Array.from({ length: NF - 1 }, (_, i) => [i + 2, [i % 2 ? 10.5 : -10.5, i * FH + 1.2, 5.6]])), waitA: [-5.2, 0, 8.2], waitB: [-7.8, 0, 8.2]
 };
 
 export function buildWorld(scene) {
