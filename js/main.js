@@ -6,6 +6,7 @@ import { buildWorld, colliders, circles, groundAt, inShop, canvasTex, STANDS, PL
 import { person, randomLook } from './people.js';
 import { makeLife } from './life.js';
 import { makeDelivery } from './delivery.js';
+import { makeGallery, inGallery } from './gallery.js';
 import { audio, unlock as unlockAudio, pauseAudio, play } from './audio.js';
 import { makeUI, money } from './ui.js';
 
@@ -36,6 +37,7 @@ async function start(handed) {
   const scene = new T.Scene(); scene.background = new T.Color('#a9dcf7'); scene.fog = new T.Fog('#c4e6f5', 45, 110);
   const camera = new T.PerspectiveCamera(72, 1, .06, 150); camera.rotation.order = 'YXZ';
   const world = buildWorld(scene);
+  const P = { x: 0, y: 0, z: 31.5, eye: 0, vy: 0, yaw: 0, pitch: .12, air: false }, gallery = makeGallery(scene, P, () => S, play);
   const mirrorCam = world.mirror.getReflectionCamera(camera); mirrorCam.layers.set(0); mirrorCam.layers.enable(1);
   camera.layers.enable(2); scene.add(camera);
 
@@ -197,7 +199,7 @@ async function start(handed) {
   const free = () => S.hand.length < D.HAND_MAX;
   const unpaid = () => S.hand.filter(x => x.src === 'u');
   const owed = () => unpaid().reduce((s, x) => s + D.shopPrice(x.id), 0);
-  const changed = () => { ships.screen(S.online.list.length, S.online.riders.filter(Boolean).length); refreshHeld(); ui.hud(); ui.refresh(); save(); };
+  const changed = () => { gallery.refresh(); ships.screen(S.online.list.length, S.online.riders.filter(Boolean).length); refreshHeld(); ui.hud(); ui.refresh(); save(); };
   const cheer = (colors, n) => life.burst(P.x - Math.sin(P.yaw) * 1.1, P.eye + 1.45, P.z - Math.cos(P.yaw) * 1.1, colors, n, .8);
   const earn = (n, what) => { cheer(['#ffd34d', '#fff2c2', '#ff8dbb'], 30); S.money += n; S.stats.earned += n; play('cash'); ui.float('+' + money(n)); if (what) ui.toast(what); };
   const no = msg => { play('no'); ui.toast(msg, true); };
@@ -239,7 +241,18 @@ async function start(handed) {
       S.bouquet = { items: S.bench, paper: S.paper }; S.bench = []; D.remember(S); play('wrap'); cheer(['#ff8dbb', '#ffffff', '#ffd34d'], 24); ui.close(); ui.toast(`${D.bouquet(S.bouquet.items).name} bouquet ready! ${touch ? 'Tap its picture' : 'Press I'} to look at it`); changed();
     },
     // Keeps where you put each flower. on = 'bench' or which of your bouquets.
-    arrange(on, items) { if (on === 'bench') S.bench = items; else { S.made[on].items = items; if (!on && S.bouquet) S.bouquet.items = items; } play('wrap'); changed(); return items; },
+    arrange(on, items) { if (on === 'bench') S.bench = items; else if (on[0] === 'g') S.gallery.show[on.slice(1)].items = items; else { S.made[on].items = items; if (!on && S.bouquet) S.bouquet.items = items; } play('wrap'); changed(); return items; },
+    // The gallery. i = which pedestal.
+    openGallery() { if (S.gallery.open || !spend(D.GALLERY_COST)) return; S.gallery.open = true; play('up'); cheer(['#ffd34d', '#ffffff', '#8fc7ea'], 40); ui.banner('Your art gallery is open!', 'Put bouquets on the pedestals and visitors will come'); changed(); },
+    exhibit(i) {
+      const G = S.gallery, old = G.show[i]; if (!S.bouquet) return no('Bring a wrapped bouquet to put here'); G.show[i] = { items: S.bouquet.items, paper: S.bouquet.paper, ...(S.bouquet.name ? { name: S.bouquet.name } : {}) }; S.made[0].shown = true; S.bouquet = null; if (old) A.carry(old);
+      play('wrap'); const s = gallery.SPOTS[i]; life.burst(s.x, s.top + .9, s.z, ['#ffd34d', '#ffffff', '#ff8dbb'], 26, .8); ui.close(); ui.toast(old ? 'Swapped! You’re holding the other one now' : `On show: ${D.exhibitName(G.show[i].items)}`); changed();
+    },
+    // Back into your hand, and to the front of your list of bouquets.
+    carry(m) { const ids = l => l.map(x => x.id).join(), k = S.made.findIndex(x => x.shown && ids(x.items) === ids(m.items)); if (k >= 0) S.made.splice(k, 1); S.bouquet = { items: m.items, paper: m.paper, ...(m.name ? { name: m.name } : {}) }; D.remember(S); },
+    takeDown(i) { const m = S.gallery.show[i]; if (!m) return; if (S.bouquet) return no('You’re already holding a bouquet'); S.gallery.show[i] = null; A.carry(m); play('pick'); ui.close(); changed(); },
+    nameIt(i, name) { D.nameExhibit(S.gallery.show[i], name); changed(); },
+    tips() { const n = S.gallery.tips; if (!n) return ui.toast('Visitors leave their tips here'); S.gallery.tips = 0; earn(n, 'Tips from your visitors'); changed(); },
     unwrap() { if (!S.bouquet) return; if (S.bench.length) return no('Clear the workbench first'); S.bench = S.bouquet.items; S.bouquet = null; S.made.shift(); play('place'); changed(); },
     upgrade(k) { const c = D.UPGRADES[k].costs[S.up[k]]; if (c === undefined || !spend(c)) return; S.up[k]++; play('up'); changed(); },
     unlock(f) { f = +f; if (f !== S.floors + 1 || !spend(D.FLOOR_COST[f])) return; S.floors = f; gates(); play('up'); ui.close(); ui.banner(`Floor ${f} is open!`, f > 3 ? 'Its flowers now grow in your backyard too' : D.FLOOR_NAMES[f]); changed(); },
@@ -268,7 +281,6 @@ async function start(handed) {
   const gates = () => { for (let f = 2; f <= D.FLOORS; f++) { const g = world.gates[f], locked = S.floors < f; g.group.visible = locked; g.col.on = locked; } };
 
   // ---------- aiming ----------
-  const P = { x: 0, y: 0, z: 31.5, eye: 0, vy: 0, yaw: 0, pitch: .12, air: false };
   const FIXED = [
     { at: PLACES.bench, r: 2.9, label: 'Workbench', act: () => ui.open('bench') },
     { at: PLACES.cashier, r: 3, label: 'Cashier', act: () => ui.open('cashier') },
@@ -281,6 +293,9 @@ async function start(handed) {
   const life = makeLife(scene, P, () => S, play);
   const ships = makeDelivery(scene, P, life, r => { play('beep'); ui.toast(`The rider for ${S.online.riders[r]?.name || 'your order'} is waiting on the road`); });
   S.online.riders.forEach((o, r) => { if (o) ships.come(r, o.look || randomLook(), bubble(o.order, true), true); });
+  const SHOW = gallery.SPOTS.map((_, i) => ({ at: gallery.at(i), r: 3.2, act: () => S.gallery.show[i] ? ui.open('exhibit', i) : A.exhibit(i), get label() { return S.gallery.show[i] ? 'Look' : S.bouquet ? 'Place' : 'Empty'; }, get title() { const m = S.gallery.show[i]; return m ? m.name || D.exhibitName(m.items) : i === 8 ? 'Your best bouquet' : 'Empty pedestal'; }, get sub() { const m = S.gallery.show[i]; return m ? `${D.bouquet(m.items).name} bouquet` : S.bouquet ? 'Put your bouquet here' : 'Bring a bouquet to show it off'; }, get price() { const m = S.gallery.show[i]; return m ? money(D.bouquet(m.items).price) : ''; } }));
+  const TIPBOX = { at: gallery.TIPS, r: 2.6, act: () => A.tips(), title: 'Tip box', get label() { return S.gallery.tips ? 'Collect' : 'Tips'; }, get sub() { return S.gallery.tips ? 'From your visitors' : 'Visitors leave tips here'; }, get price() { return S.gallery.tips ? money(S.gallery.tips) : ''; } };
+  const GATES = gallery.DOORS.map(at => ({ at, r: 4.2, label: 'Open', title: 'Art gallery', sub: 'Show off your bouquets', price: money(D.GALLERY_COST), act: () => A.openGallery() }));
   const RIDERS = ships.SPOTS.map(([x, z], r) => ({ at: [x, 1.3, z], r: 3.2, label: 'Deliver', title: 'Delivery rider', act: () => ui.open('ship', r) }));
   let nextOnline = 15;
   function updateOnline(dt) {
@@ -302,6 +317,7 @@ async function start(handed) {
     for (const f of FIXED) if (inside && (!f.when || f.when())) take(aim(...f.at, f.r, .55), f);
     if (inside) { for (const s of STANDS) if (Math.abs(s.y - P.y) < 2 && Math.hypot(s.x - P.x, s.z - P.z) < 4) s.slots.forEach((k, i) => { if (!k.wait) take(aim(k.x, k.y + .6, k.z, 2.5, .42), { s, i }); }); if (P.y < 2) { const c = life.cat.g.position; CAT.at[0] = c.x; CAT.at[2] = c.z; take(aim(...CAT.at, CAT.r, .32) + .05, CAT); } }
     else { const d = life.dog.g.position; DOG.at[0] = d.x; DOG.at[2] = d.z; if (!life.finding) take(aim(...DOG.at, DOG.r, .3) + .12, DOG); ships.riders.forEach((r, i) => { if (r?.state === 'wait') take(aim(...RIDERS[i].at, RIDERS[i].r, .5), RIDERS[i]); }); }
+    if (P.x > 14 && P.z > -14 && !inside) { if (!S.gallery.open) for (const q of GATES) take(aim(...q.at, q.r, .6), q); else if (inGallery(P.x, P.z)) { SHOW.forEach(o => take(aim(...o.at, o.r, .5), o)); take(aim(...TIPBOX.at, TIPBOX.r, .45), TIPBOX); } }
     if (!inside) for (const g of S.garden) { const k = SPOTS[g.spot]; take(aim(k.x, .85, k.z, 3, .55), { g }); }
     return best;
   }
@@ -317,7 +333,7 @@ async function start(handed) {
   }
   function prompt() {
     const t = target; if (!t) return null;
-    if (t.act) return { label: t.label, title: t.label === 'Unlock' ? `Unlock floor ${S.floors + 1}` : t.title || '', sub: t.sub || '', price: t.label === 'Unlock' ? money(D.FLOOR_COST[S.floors + 1]) : '' };
+    if (t.act) return { label: t.label, title: t.label === 'Unlock' ? `Unlock floor ${S.floors + 1}` : t.title || '', sub: t.sub || '', price: t.label === 'Unlock' ? money(D.FLOOR_COST[S.floors + 1]) : t.price || '' };
     const f = D.BY_ID[t.s ? t.s.id : t.g.id];
     return { label: 'Pick', id: f.id, title: f.name, price: t.s ? `Buy ${money(D.shopPrice(f.id))}` : `Sells ${money(f.value)}`, rarity: f.rarity };
   }
@@ -412,7 +428,7 @@ async function start(handed) {
     if (canvas.clientWidth !== viewW || canvas.clientHeight !== viewH) resize();
     const raw = (now - last) / 1000; last = now; const dt = Math.min(.05, Math.max(0, raw)); t += dt; windTime.value = t;
     const moving = move(dt, now); if (moving) { const was = Math.floor(walk / 1.21); walk += dt * D.walkSpeed(S.up) * .55; if (Math.floor(walk / 1.21) !== was) play('step', P.z > -10); }
-    if (playing && !inShop(P.x, P.z) && (chirp -= dt) < 0) { chirp = 3 + Math.random() * 6; play('bird'); }
+    if (playing && !inShop(P.x, P.z) && !inGallery(P.x, P.z) && (chirp -= dt) < 0) { chirp = 3 + Math.random() * 6; play('bird'); }
     life.update(dt, t);
 
     const real = Math.min(600, Math.max(0, (Date.now() - grown) / 1000)); grown = Date.now();
@@ -431,16 +447,17 @@ async function start(handed) {
       if (s.mesh.geometry !== geo) s.mesh.geometry = geo;
       if (near) { const d = wrap(angleTo(s.x, s.z) - (s.face || 0)); if (Math.abs(d) > .03) { s.face = (s.face || 0) + d * Math.min(1, dt * 4); s.dirty = true; } }
       if (s.dirty) { s.dirty = false; s.slots.forEach((k, i) => setInst(s.mesh, i, k.x, k.y, k.z, (s.face || 0) + ((i * 1.7) % 1 - .5) * .8, Math.max(.001, s.grow[i] * 1.12))); s.mesh.instanceMatrix.needsUpdate = true; }
-      s.mesh.visible = inside ? Math.abs(P.eye - s.y) < 3 : s.f === 1 && P.z > -26;
+      s.mesh.visible = inside ? Math.abs(P.eye - s.y) < 3 : s.f === 1 && P.z > -26 && !inGallery(P.x, P.z);
     }
-    ships.update(dt, t); if (playing) updateOnline(dt); updateCustomers(dt, t); cashier.userData.pose(t, false);
+    gallery.update(dt, t, playing); ships.update(dt, t); if (playing) updateOnline(dt); updateCustomers(dt, t); cashier.userData.pose(t, false);
 
     camera.position.set(P.x, P.eye + 1.65 + Math.sin(walk * 2.6) * .025, P.z); camera.rotation.set(P.pitch, P.yaw, 0);
     pump = Math.max(0, pump - dt * 4);
     for (const [g, s] of [[right, 1], [left, -1]]) { const h = g.userData.home; g.position.set(h[0] + Math.sin(walk * 1.3) * .008, h[1] + Math.sin(walk * 2.6 + s) * .008 + (s > 0 ? Math.sin(pump * Math.PI) * .07 : 0), h[2]); }
     // Backyard flowers aren't drawn from the street side or from high up, where you can't make them out.
-    const seeYard = P.z < 9.9 && P.eye < 10;
-    for (const set of [yardNear, yardFar]) for (const id in set) set[id].visible = seeYard && set[id].count > 0; rings.visible = seeYard && rings.count > 0; world.yard.visible = P.z < 11; { const cur = Math.round(P.eye / FH), all = !inShop(P.x, P.z) || cur < 1 || renderer.shadowMap.needsUpdate; world.floors.forEach((o, f) => { o.visible = all || f === 0 || Math.abs(f - cur) <= 1; }); } for (const f in world.middles) world.middles[f].visible = Math.abs(P.eye - (f - 1) * FH) < 3.4;
+    // Nor when they're all behind you.
+    const seeYard = P.z < 9.9 && P.eye < 10 && !(P.z > -15 && Math.cos(P.yaw) < -.84 && Math.abs(P.pitch) < .5) && !(inGallery(P.x, P.z) && P.z > -1);
+    for (const set of [yardNear, yardFar]) for (const id in set) set[id].visible = seeYard && set[id].count > 0; rings.visible = seeYard && rings.count > 0; world.yard.visible = P.z < 11 || P.x > 14; /* seen through the gallery */ { const cur = Math.round(P.eye / FH), all = !inShop(P.x, P.z) || cur < 1 || renderer.shadowMap.needsUpdate, art = inGallery(P.x, P.z) && P.z > -5.2 && !renderer.shadowMap.needsUpdate; world.floors.forEach((o, f) => { o.visible = art ? f === 0 : all || f === 0 || Math.abs(f - cur) <= 1; }); } for (const f in world.middles) world.middles[f].visible = Math.abs(P.eye - (f - 1) * FH) < 3.4;
     if (P.z < -9 && Math.hypot(P.x - drawnX, P.z - drawnZ) > 1.2) gardenDirty = true;
     const hidden = Math.abs(P.eye) > 2 || Math.hypot(P.x + 11.8, P.z + 7) > 6 || !inShop(P.x, P.z);
     world.mirror.visible = !hidden && level >= 2; world.dull.visible = !world.mirror.visible;
@@ -472,7 +489,7 @@ async function start(handed) {
 
   audio.sound = S.set.sound;
   navigator.storage?.persist?.().catch(() => {}); // asks the browser not to clear the save when it's short of space
-  applyQuality(); gates(); ships.screen(S.online.list.length, S.online.riders.filter(Boolean).length); refreshHeld(); drawGarden(0); ui.hud();
+  applyQuality(); gates(); gallery.refresh(); ships.screen(S.online.list.length, S.online.riders.filter(Boolean).length); refreshHeld(); drawGarden(0); ui.hud();
   document.body.classList.add('ready');
   document.getElementById('play').addEventListener('click', () => {
     unlockAudio(); playing = true; document.body.classList.add('playing');
@@ -480,7 +497,7 @@ async function start(handed) {
     if (touch) ui.goFull(true); else lock();
   });
   requestAnimationFrame(n => { last = n; frame(n); });
-  window.game = { ui, life, ships, order: () => { nextOnline = 0; updateOnline(0); }, get S() { return S; }, P, A, act, customers, addCustomer, changed, get target() { return target; }, get level() { return level; }, info: renderer.info, redraw: () => { gardenDirty = true; gates(); } }; // handy for testing in the console
+  window.game = { ui, gallery, life, ships, order: () => { nextOnline = 0; updateOnline(0); }, get S() { return S; }, P, A, act, customers, addCustomer, changed, get target() { return target; }, get level() { return level; }, info: renderer.info, redraw: () => { gardenDirty = true; gates(); } }; // handy for testing in the console
 }
 
 if (hot?.ready) hot.ready(start); else start(hot?.data);

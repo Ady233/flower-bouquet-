@@ -36,8 +36,9 @@ export function makeUI(g) {
   // What the 360° and Arrange buttons work on: the flowers on the workbench, or else the last bouquet you wrapped.
   // seeing = { m, on, from, dirty, leave } while one of those pages is open. on = 'bench' or which of your bouquets.
   let seeing = null, viewer = null; const TURN = SVG('<path d="M12 3.5v9M7.5 9.5C4.6 10.3 2.8 11.700 2.8 13.300c0 2.600 4.100 4.700 9.200 4.700s9.200-2.100 9.200-4.700c0-1.600-1.800-3-4.700-3.800M9.500 14.500l3.200 3.400-3.200 3.300"/>'), MOVE = SVG('<path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>');
-  const toSee = () => { const S = g.S, i = open === 'look' && S.made[seen] ? seen : 0; return open === 'bench' && S.bench.length ? { on: 'bench', m: { items: S.bench, paper: S.paper } } : S.made[i] && { on: i, m: S.made[i] }; };
-  const ROUND = ['view', 'arrange'], leaveRound = () => { const from = seeing.from; seeing = null; if (from === 'look') api.look(seen); else api.open(from); };
+  const toSee = () => { if (open === 'exhibit') return { on: 'g' + arg, arg, m: g.S.gallery.show[arg] }; const S = g.S, i = open === 'look' && S.made[seen] ? seen : 0; return open === 'bench' && S.bench.length ? { on: 'bench', m: { items: S.bench, paper: S.paper } } : S.made[i] && { on: i, m: S.made[i] }; };
+  const ROUND = ['view', 'arrange'], leaveRound = () => { const { from, arg: a } = seeing; seeing = null; if (from === 'look') api.look(seen); else api.open(from, a); };
+  const esc = t => t.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   let found = null; const saveFacts = s => `${money(s.money)}, ${count(s.floors, 'floor')} and ${count(Object.keys(s.book).length, 'kind')} of flower found`;
   let version = ''; try { version = localStorage.getItem('bouquet-shop-version') || ''; } catch { /* storage blocked */ }
   const PAGES = {
@@ -107,9 +108,17 @@ export function makeUI(g) {
       if (!m) return ['Your bouquets', '<p class="none">You haven’t made a bouquet yet. Bring 3 or more flowers to the workbench and wrap them.</p>'];
       const b = D.bouquet(m.items), held = S.bouquet && m === list[0], ids = [...new Set(m.items.map(x => x.id))].sort((a, z) => D.BY_ID[z].value - D.BY_ID[a].value);
       return ['Your bouquets', `<div class="bench look"><div class="side"><div class="spin">${picture(m.items, m.paper)}</div><p>Drag to turn it around</p></div><div class="lines">
-        <div class="about"><h3>${b.name} bouquet</h3><b>${held ? `You’re holding it. Worth ${money(b.price)}` : m.sold ? `Sold for ${money(m.sold)}` : `Worth ${money(b.price)}`}</b><p>${count(b.n, 'flower')}, ${count(b.types, 'kind')}, ${D.PAPERS.find(p => p.id === m.paper)?.name.toLowerCase() || 'kraft'} paper</p></div>
+        <div class="about"><h3>${b.name} bouquet</h3><b>${held ? `You’re holding it. Worth ${money(b.price)}` : m.sold ? `Sold for ${money(m.sold)}` : m.shown ? 'In your gallery' : `Worth ${money(b.price)}`}</b><p>${count(b.n, 'flower')}, ${count(b.types, 'kind')}, ${D.PAPERS.find(p => p.id === m.paper)?.name.toLowerCase() || 'kraft'} paper</p></div>
         <ul class="inside">${ids.map(id => `<li>${icon(g, id)}<span>${m.items.filter(x => x.id === id).length} × ${D.BY_ID[id].name}</span></li>`).join('')}</ul>
         ${list.length > 1 ? `<div class="made">${list.map((x, i) => `<button class="paper${x === m ? ' on' : ''}" data-a="look:${i}" aria-pressed="${x === m}" aria-label="${D.bouquet(x.items).name} bouquet ${i + 1} of ${list.length}"><img src="${g.paper[x.paper] || g.paper.kraft}" alt=""><b>${D.bouquet(x.items).name}</b></button>`).join('')}</div>` : ''}</div></div>`];
+    },
+    exhibit(i) {
+      const m = g.S.gallery.show[i], b = D.bouquet(m.items), ids = [...new Set(m.items.map(x => x.id))].sort((a, z) => D.BY_ID[z].value - D.BY_ID[a].value);
+      return ['On show', `<div class="bench look"><div class="side"><div class="spin">${picture(m.items, m.paper)}</div><p>Drag to turn it around</p></div><div class="lines">
+        <label class="named"><b>Its name</b><input id="name" maxlength="28" value="${esc(m.name || D.exhibitName(m.items))}" autocomplete="off" spellcheck="false" enterkeyhint="done"></label>
+        <div class="about"><b>Worth ${money(b.price)}</b><p>${b.name ? `${b.name} bouquet, ` : ''}${count(b.n, 'flower')}, ${count(b.types, 'kind')}</p></div>
+        <ul class="inside">${ids.map(id => `<li>${icon(g, id)}<span>${m.items.filter(x => x.id === id).length} × ${D.BY_ID[id].name}</span></li>`).join('')}</ul>
+        <div class="acts">${g.S.bouquet ? btn('exhibit:' + i, 'Swap with yours', 'main') : btn('takeDown:' + i, 'Take it back', 'main')}${btn('close', 'Leave it here', 'line')}</div></div></div>`];
     },
     view() {
       const m = seeing.m, b = D.bouquet(m.items);
@@ -160,7 +169,7 @@ export function makeUI(g) {
   function render() {
     const focus = document.activeElement?.dataset?.a, top = body.scrollTop, side = body.querySelector('.tray')?.scrollLeft; shot = null;
     const [t, h] = PAGES[open](arg); $('sheet-title').textContent = t; $('sheet-money').textContent = money(g.S.money); body.innerHTML = h; body.scrollTop = top; if (side) body.querySelector('.tray').scrollLeft = side;
-    const round = ROUND.includes(open), can = open === 'bench' || open === 'look' && g.S.made.length > 0, b3 = $('sheet-360'), b2 = $('sheet-arrange');
+    const round = ROUND.includes(open), can = open === 'bench' || open === 'exhibit' || open === 'look' && g.S.made.length > 0, b3 = $('sheet-360'), b2 = $('sheet-arrange');
     $('sheet-back').hidden = !round; b3.hidden = !(can || open === 'arrange'); b2.hidden = !(can || open === 'view'); if (!b3.innerHTML) { b3.innerHTML = TURN + '360°'; b3.setAttribute('aria-label', 'See your bouquet in 360 degrees'); b2.innerHTML = MOVE + 'Arrange'; } panel.classList.toggle('viewing', round); panel.classList.toggle('three', round || can);
     viewer?.close(); viewer = round ? makeViewer(body.querySelector('.stage'), seeing.m.items, seeing.m.paper, g.S.set.quality === 'low', open === 'arrange' ? () => { seeing.dirty = true; foot(); } : null) : null;
     if (shot) body.querySelector('.shot').append(g.photo(...shot));
@@ -177,12 +186,12 @@ export function makeUI(g) {
     get viewer() { return viewer; },
     close() { if (leaving(() => api.close())) return; viewer?.close(); viewer = null; seeing = null; open = null; panel.classList.remove('three'); sheet.hidden = true; document.activeElement?.blur?.(); },
     go(a) {
-      if (!ROUND.includes(open)) { const t = toSee(); if (!t) return api.toast('Add some flowers first', true); seeing = { on: t.on, m: { items: [...t.m.items], paper: t.m.paper }, from: open }; }
+      if (!ROUND.includes(open)) { const t = toSee(); if (!t) return api.toast('Add some flowers first', true); seeing = { on: t.on, arg: t.arg ?? null, m: { items: [...t.m.items], paper: t.m.paper }, from: open }; }
       if (a === 'arrange' && seeing.m.items.length < 2) return api.toast('You need 2 or more flowers to arrange', true);
       seeing.dirty = seeing.kept = false; seeing.leave = null; api.open(a);
     },
     look(i) { seen = +i; if (open === 'look') render(); else api.open('look'); },
-    refresh() { if (open && open !== 'backup' && !ROUND.includes(open)) render(); }, // drawing the backup page again would wipe a code you're pasting, and the 360° view would jump back
+    refresh() { if (open && open !== 'backup' && open !== 'exhibit' && !ROUND.includes(open)) render(); }, // drawing the backup page again would wipe a code you're pasting, and the 360° view would jump back
     hud() {
       const S = g.S; $('money').textContent = money(S.money);
       $('hand').innerHTML = Array.from({ length: D.HAND_MAX }, (_, i) => S.hand[i] ? chip(g, S.hand[i], 'putBack:' + i, S.hand[i].src === 'u' ? 'Put back' : 'Holding') : '<span class="chip empty"></span>').join('');
@@ -235,6 +244,8 @@ export function makeUI(g) {
   document.addEventListener('click', e => { if (e.isTrusted && e.detail && (used || (sheet.contains(e.target) && !sheet.contains(began)))) { used = false; e.stopPropagation(); e.preventDefault(); } }, true);
   const press = now => e => { const b = e.target.closest('button'); if (!b || b.disabled || /^(jump|act)$/.test(b.id) !== now) return; if (e.cancelable) e.preventDefault(); used = true; const t = e.changedTouches[0]; if (now || b.contains(document.elementFromPoint(t.clientX, t.clientY))) b.click(); };
   $('hud').addEventListener('touchstart', press(true), { passive: false }); $('hud').addEventListener('touchend', press(false), { passive: false });
+  body.addEventListener('change', e => { if (e.target.id === 'name') { g.A.nameIt(arg, e.target.value); const m = g.S.gallery.show[arg]; e.target.value = m.name || D.exhibitName(m.items); } });
+  body.addEventListener('keydown', e => { if (e.target.id === 'name') { e.stopPropagation(); if (e.key === 'Enter') e.target.blur(); } });
   // Turning a bouquet around by dragging it.
   let dragX = null;
   body.addEventListener('pointerdown', e => { if (e.target.closest('.spin')) dragX = e.clientX; });
