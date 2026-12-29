@@ -191,6 +191,7 @@ export function orderMissing(lines, items) {
   }
   return missing;
 }
+export const validOrder = o => Array.isArray(o) && o.length > 0 && o.every(l => l && l.n > 0 && (l.id ? !!BY_ID[l.id] : FLOWERS.some(f => f.color === l.color)));
 export const lineText = l => l.id ? `${l.n} ${l.n > 1 ? BY_ID[l.id].many : BY_ID[l.id].name.toLowerCase()}` : `${l.n} ${l.color} flower${l.n > 1 ? 's' : ''}`;
 export const orderPay = items => { const b = bouquet(items); return Math.round(b.price * 1.5 + b.shop * 0.9 + 10); };
 
@@ -241,7 +242,7 @@ export function remember(S) { S.made = [{ items: S.bouquet.items, paper: S.bouqu
 
 export function newGame() {
   const S = {
-    v: 1, money: START_MONEY, floors: 1, hand: [], bench: [], bouquet: null, made: [], paper: 'kraft',
+    v: 1, money: START_MONEY, floors: 1, hand: [], bench: [], bouquet: null, made: [], orders: [null, null], paper: 'kraft',
     garden: [], timers: newTimers(), up: { growth: 0, plots: 0, luck: 0, shoes: 0 },
     book: {}, tut: 0, stats: { earned: 0, sold: 0, orders: 0, best: 0 },
     set: { sound: true, look: 1, quality: 'auto' }, time: Date.now()
@@ -260,6 +261,8 @@ export function loadGame(raw) {
   S.hand = S.hand.filter(x => known(x) && x.src !== 'u'); // unpaid flowers go back on the shelf
   S.made = S.made.map(m => ({ ...m, items: m.items.filter(known) })).filter(m => m.items.length);
   if (S.bouquet && !S.made.length) remember(S);
+  // Customers whose order you accepted are still waiting when you come back.
+  S.orders = [0, 1].map(i => { const o = S.orders?.[i]; return o && validOrder(o.order) ? o : null; });
   // The garden keeps growing for up to 10 minutes while you're away.
   growGarden(S, Math.max(0, Math.min(600, (Date.now() - S.time) / 1000)));
   return S;

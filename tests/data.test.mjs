@@ -69,3 +69,8 @@ test('made bouquets are remembered, newest first, and old saves still load', () 
   assert.equal(old.made.length, 1); assert.equal(old.made[0].paper, 'pink');
   assert.deepEqual(D.loadGame({ v: 1, money: 5, time: Date.now() }).made, []);
 });
+
+test('accepted orders are kept in the save, broken ones are dropped', () => {
+  const o = { order: [{ id: 'rose', n: 2 }, { color: 'red', n: 1 }], look: {} }, load = orders => D.loadGame({ v: 1, orders, time: Date.now() }).orders;
+  assert.deepEqual(load([null, o]), [null, o]); assert.deepEqual(load(undefined), [null, null]); assert.deepEqual(load([{ order: [{ id: 'nope', n: 1 }] }, { order: [] }]), [null, null]);
+});

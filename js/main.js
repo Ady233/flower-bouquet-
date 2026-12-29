@@ -3,7 +3,7 @@ import * as D from './data.js';
 import { GEO, GEO_FAR, flowerMat, windTime, bouquetGeo, makeIcons, makePhotographer } from './flowers3d.js';
 import { Mesher } from './mesher.js';
 import { buildWorld, colliders, circles, groundAt, inShop, canvasTex, STANDS, PLACES, FH } from './world.js';
-import { person, randomPerson } from './people.js';
+import { person, randomLook } from './people.js';
 import { makeLife } from './life.js';
 import { audio, unlock as unlockAudio, pauseAudio, play } from './audio.js';
 import { makeUI, money } from './ui.js';
@@ -98,22 +98,26 @@ async function start(handed) {
 
   const customers = [null, null]; let nextCustomer = 8;
   const waitSpot = [PLACES.waitA, PLACES.waitB];
-  function bubble(order) {
-    const c = document.createElement('canvas'), n = order.length; c.width = 110 * n + 24; c.height = 164; const g = c.getContext('2d');
-    g.fillStyle = '#fff'; g.beginPath(); g.roundRect(2, 2, c.width - 4, 134, 34); g.fill(); g.beginPath(); g.moveTo(c.width / 2 - 16, 134); g.lineTo(c.width / 2 + 16, 134); g.lineTo(c.width / 2, 160); g.fill();
+  function bubble(order, accepted) {
+    const c = document.createElement('canvas'), n = order.length; c.width = 110 * n + 24 + (accepted ? 70 : 0); c.height = 164; const g = c.getContext('2d');
+    g.fillStyle = accepted ? '#d9f7e3' : '#fff'; g.beginPath(); g.roundRect(2, 2, c.width - 4, 134, 34); g.fill(); g.beginPath(); g.moveTo(c.width / 2 - 16, 134); g.lineTo(c.width / 2 + 16, 134); g.lineTo(c.width / 2, 160); g.fill();
     order.forEach((l, i) => {
       const x = 12 + i * 110;
       if (l.id) g.drawImage(icons[l.id], x + 5, 2, 100, 100); else { g.fillStyle = SWATCH[l.color]; g.beginPath(); g.arc(x + 55, 54, 34, 0, 7); g.fill(); g.lineWidth = 4; g.strokeStyle = '#4a2140'; g.stroke(); }
       g.fillStyle = '#4a2140'; g.font = '600 36px Fredoka, sans-serif'; g.textAlign = 'center'; g.fillText('×' + l.n, x + 55, 126);
     });
+    if (accepted) { g.lineCap = g.lineJoin = 'round'; g.lineWidth = 15; g.strokeStyle = '#2f9d5c'; g.beginPath(); g.moveTo(c.width - 78, 70); g.lineTo(c.width - 58, 92); g.lineTo(c.width - 24, 46); g.stroke(); }
     const sp = new T.Sprite(new T.SpriteMaterial({ map: canvasTex(c) })); sp.scale.set(c.width / 250, c.height / 250, 1); sp.position.y = 2.6; return sp;
   }
   function addCustomer() {
     const i = customers.indexOf(null); if (i < 0) return;
-    const p = randomPerson(), side = Math.random() < .5 ? -1 : 1, order = D.makeOrder(S.floors);
-    p.position.set(side * 17, 0, 15); p.add(bubble(order)); scene.add(p);
-    customers[i] = { p, i, order, state: 'in', path: [[0, 15], [0, 8.4], [waitSpot[i][0], waitSpot[i][2]]], side, left: 240 };
+    const look = randomLook(), p = person(look), side = Math.random() < .5 ? -1 : 1, order = D.makeOrder(S.floors);
+    p.position.set(side * 17, 0, 15); scene.add(p);
+    customers[i] = { p, i, order, look, state: 'in', path: [[0, 15], [0, 8.4], [waitSpot[i][0], waitSpot[i][2]]], side, left: 240 }; showOrder(customers[i]);
   }
+  function showOrder(c) { if (c.sign) { c.p.remove(c.sign); c.sign.material.map.dispose(); c.sign.material.dispose(); } c.p.add(c.sign = bubble(c.order, c.accepted)); }
+  // Customers whose order you accepted before you closed the game.
+  S.orders.forEach((o, i) => { if (!o) return; const p = person(o.look || randomLook()); p.position.set(waitSpot[i][0], 0, waitSpot[i][2]); scene.add(p); customers[i] = { p, i, order: o.order, look: o.look, accepted: true, state: 'wait', path: [], side: 1, left: 0 }; showOrder(customers[i]); });
   function leave(c) { c.state = 'out'; c.path = [[0, 8.4], [0, 15], [c.side * 17, 15]]; }
   function updateCustomers(dt, t) {
     if (S.tut >= TUT.length && (nextCustomer -= dt) <= 0) { nextCustomer = 25 + Math.random() * 25; addCustomer(); }
@@ -126,7 +130,7 @@ async function start(handed) {
         else { p.x += dx / d * step; p.z += dz / d * step; turn(c.p, Math.atan2(dx, dz), dt); }
       } else {
         const near = Math.hypot(P.x - p.x, P.z - p.z) < 6; turn(c.p, near ? Math.atan2(P.x - p.x, P.z - p.z) : 1.2, dt);
-        if ((c.left -= dt) <= 0 && !ui.isOpen()) leave(c);
+        if (!c.accepted && (c.left -= dt) <= 0 && !ui.isOpen()) leave(c); // once you accept, they wait for as long as it takes
       }
       c.p.userData.pose(t + i, !!to);
     });
@@ -170,6 +174,8 @@ async function start(handed) {
   const arrow = new T.Mesh(new T.ConeGeometry(.22, .5, 4).rotateX(Math.PI), new T.MeshBasicMaterial({ color: '#ffb400', depthTest: false, transparent: true, fog: false })); arrow.renderOrder = 9; scene.add(arrow);
   function goal() {
     const t = TUT[S.tut]; if (t) return typeof t.text === 'function' ? t.text() : t.text;
+    const todo = customers.filter(c => c?.accepted && c.state === 'wait'), need = c => S.bouquet ? D.orderMissing(c.order, S.bouquet.items) : c.order;
+    if (todo.length) { const c = todo.find(c => !need(c).length) || todo[0], ready = !need(c).length; return ready ? 'Your bouquet is right for a customer. Bring it to them' : `Order: ${c.order.map(D.lineText).join(', ')}${todo.length > 1 ? ' (+1 more)' : ''}`; }
     if (S.floors < D.FLOORS) { const c = D.FLOOR_COST[S.floors + 1]; return S.money >= c ? `You can unlock floor ${S.floors + 1}! Go to the stairs or Upgrades` : `Save ${money(c)} to unlock floor ${S.floors + 1}`; }
     const n = Object.keys(S.book).length; return n < D.FLOWERS.length ? `Fill your flower book (${n}/${D.FLOWERS.length})` : 'Your flower book is full. Make the best bouquet you can!';
   }
@@ -223,11 +229,12 @@ async function start(handed) {
     upgrade(k) { const c = D.UPGRADES[k].costs[S.up[k]]; if (c === undefined || !spend(c)) return; S.up[k]++; play('up'); changed(); },
     unlock(f) { f = +f; if (f !== S.floors + 1 || !spend(D.FLOOR_COST[f])) return; S.floors = f; gates(); play('up'); ui.close(); ui.banner(`Floor ${f} is open!`, f > 3 ? 'Its flowers now grow in your backyard too' : D.FLOOR_NAMES[f]); changed(); },
     lift(f) { f = +f; if (f > S.floors) return no(`Unlock floor ${f} at the stairs first`); ui.close(); ui.fade(() => { P.y = P.eye = (f - 1) * FH; P.x = 10; P.z = -8.4; P.yaw = Math.PI; P.pitch = -.1; }); },
+    accept(i) { const c = customers[i]; if (!c || c.accepted || c.state !== 'wait') return; c.accepted = true; S.orders[i] = { order: c.order, look: c.look }; showOrder(c); play('bell'); if (!S.bouquet || D.orderMissing(c.order, S.bouquet.items).length) ui.close(); ui.toast('Order accepted! They’ll wait here until you bring it'); changed(); },
     deliver(i) {
-      const c = customers[i]; if (!c || c.state !== 'wait' || !S.bouquet) return; if (D.orderMissing(c.order, S.bouquet.items).length) return no('Some flowers are missing');
-      const pay = D.orderPay(S.bouquet.items); S.bouquet = null; S.made[0].sold = pay; S.stats.sold++; S.stats.orders++; S.stats.best = Math.max(S.stats.best, pay); leave(c); ui.close(); earn(pay, 'The customer loves it!'); changed();
+      const c = customers[i]; if (!c || !c.accepted || c.state !== 'wait' || !S.bouquet) return; if (D.orderMissing(c.order, S.bouquet.items).length) return no('Some flowers are missing');
+      const pay = D.orderPay(S.bouquet.items); S.bouquet = null; S.made[0].sold = pay; S.stats.sold++; S.stats.orders++; S.stats.best = Math.max(S.stats.best, pay); S.orders[i] = null; leave(c); ui.close(); earn(pay, 'The customer loves it!'); changed();
     },
-    decline(i) { const c = customers[i]; if (c) leave(c); ui.close(); },
+    decline(i) { const c = customers[i]; if (c && !c.accepted) leave(c); ui.close(); },
     set(k, v) { S.set[k] = v; if (k === 'quality') applyQuality(); audio.sound = S.set.sound; save(); ui.refresh(); },
     reset() { wiped = true; try { localStorage.removeItem(KEY); } catch { /* nothing saved */ } S = D.newGame(); hot?.snapshot?.(() => S); location.reload(); }
   };
@@ -241,7 +248,7 @@ async function start(handed) {
     { at: PLACES.board, r: 2.6, label: 'Upgrades', act: () => ui.open('upgrades') },
     ...Array.from({ length: D.FLOORS }, (_, f) => ({ at: [10, f * FH + 1.5, -9.4], r: 2.6, label: 'Lift', act: () => ui.open('lift') })),
     ...Object.entries(PLACES.gates).map(([f, at]) => ({ at, r: 2.8, label: 'Unlock', when: () => S.floors === f - 1, act: () => A.unlock(f) })),
-    ...[0, 1].map(i => ({ at: [waitSpot[i][0], 1.4, waitSpot[i][2]], r: 3, label: 'Talk', when: () => customers[i]?.state === 'wait', act: () => ui.open('order', i) }))
+    ...[0, 1].map(i => ({ at: [waitSpot[i][0], 1.4, waitSpot[i][2]], r: 3, label: 'Talk', title: 'Customer order', when: () => customers[i]?.state === 'wait', act: () => ui.open('order', i) }))
   ];
   const life = makeLife(scene, P, () => S, play);
   const CAT = { at: [0, .45, 0], r: 2.6, label: 'Pet', title: 'Ady', sub: 'Your ragdoll cat', act: () => { life.petCat(); if (!S.metAdy) { S.metAdy = true; ui.toast('Ady loves you! Ragdoll cats flop over when you pet them'); } } };
@@ -274,7 +281,7 @@ async function start(handed) {
   }
   function prompt() {
     const t = target; if (!t) return null;
-    if (t.act) return { label: t.label, title: t.label === 'Unlock' ? `Unlock floor ${S.floors + 1}` : t.label === 'Talk' ? 'Customer order' : t.title || '', sub: t.sub || '', price: t.label === 'Unlock' ? money(D.FLOOR_COST[S.floors + 1]) : '' };
+    if (t.act) return { label: t.label, title: t.label === 'Unlock' ? `Unlock floor ${S.floors + 1}` : t.title || '', sub: t.sub || '', price: t.label === 'Unlock' ? money(D.FLOOR_COST[S.floors + 1]) : '' };
     const f = D.BY_ID[t.s ? t.s.id : t.g.id];
     return { label: 'Pick', id: f.id, title: f.name, price: t.s ? `Buy ${money(D.shopPrice(f.id))}` : `Sells ${money(f.value)}`, rarity: f.rarity };
   }
