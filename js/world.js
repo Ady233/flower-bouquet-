@@ -1,4 +1,4 @@
-// The street, the six-floor shop, the garden, and everything you can bump into.
+// The street, the nine-floor shop, the garden, and everything you can bump into.
 import * as T from '../vendor/three.js';
 import { Mesher } from './mesher.js';
 import { GEO_FAR } from './flowers3d.js';
@@ -72,8 +72,10 @@ export const PLACES = {
 };
 
 export function buildWorld(scene) {
-  const M = new Mesher(), G = new Mesher(); // G is unlit: lamps, clouds
-  const ico = new T.IcosahedronGeometry(1, 1), cyl = new T.CylinderGeometry(1, 1, 1, 12);
+  // M is everything with light on it. The parts of the shop go into one mesh for each floor, so far-off floors needn't be drawn.
+  const M = new Mesher(), storeys = Array.from({ length: NF + 1 }, () => new Mesher()), G = new Mesher(); // G is unlit: lamps, clouds
+  M.add = (geo, m, ...rest) => { const [x, y, z] = m.elements.slice(12), f = Math.abs(x) < 13 && Math.abs(z) < 11.2 ? Math.max(0, Math.min(NF, Math.floor((y + .35) / FH))) : 0; storeys[f].add(geo, m, ...rest); return M; };
+  const ico = new T.IcosahedronGeometry(1, 1), cyl = new T.CylinderGeometry(1, 1, 1, 12), speck = new T.IcosahedronGeometry(1, 0);
   const V = (x, y, z) => new T.Vector3(x, y, z), rnd0 = i => { const q = Math.sin(i * 91.7 + 4) * 43758.5; return q - Math.floor(q); };
   const pole = (x, y, z, r, h, c, r2 = r) => M.at(cyl, x, y + h / 2, z, c, 0, V(r, h, r2));
   const plane = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -116,7 +118,7 @@ export function buildWorld(scene) {
 
   // --- the shop ---
   const WALL = '#fff4ee', TRIM = '#e8638f', DEEP = '#a83a66';
-  const inner = ['#ffdfe8', '#d9f2e4', '#e6dcfa', '#fff0c9', '#c9f0ee', '#d5d0ff'], tiles = [['#fff7f0', '#f7d9dd'], ['#fbfff9', '#c9e8d2'], ['#fdf9ff', '#dac9f3'], ['#fffdf4', '#f7e2ab'], ['#f6fffe', '#a8e0db'], ['#efeaff', '#b7abf2']];
+  const inner = ['#ffdfe8', '#d9f2e4', '#e6dcfa', '#fff0c9', '#c9f0ee', '#d5d0ff', '#a9dcf5', '#ffd0e6', '#6f6ac0'], tiles = [['#fff7f0', '#f7d9dd'], ['#fbfff9', '#c9e8d2'], ['#fdf9ff', '#dac9f3'], ['#fffdf4', '#f7e2ab'], ['#f6fffe', '#a8e0db'], ['#efeaff', '#b7abf2'], ['#f0fbff', '#8fd0ee'], ['#fff6fb', '#ffb3d6'], ['#8f8bdc', '#5f5ab0']];
   for (let f = 0; f < NF; f++) {
     const y = f * FH;
     for (let x = -12; x < 12; x += 1.5) for (let z = -10; z < 10; z += 1) {
@@ -236,7 +238,19 @@ export function buildWorld(scene) {
     const frond = new T.ConeGeometry(.2, 1.5, 5).scale(1, 1, .25).rotateZ(-Math.PI / 2).translate(.7, 0, 0); for (let i = 0; i < 9; i++) M.add(frond, new T.Matrix4().makeRotationY(i * .7).multiply(new T.Matrix4().makeRotationZ(i % 2 ? -.5 : -.12)).setPosition(.22, y + 2.62, 0), i % 2 ? '#3f9a4c' : '#5cb95a');
     for (let i = 0; i < 3; i++) M.at(ico, .22 + Math.cos(i * 2.1) * .15, y + 2.46, Math.sin(i * 2.1) * .15, '#7a4a2a', 0, .11); for (let i = 0; i < 9; i++) M.at(GEO_FAR[['hibiscus', 'heliconia', 'plumeria'][i % 3]], Math.cos(i * .7) * .8, y + .5, Math.sin(i * .7) * .8, null, i, 1.5); });
   onFloor(6, (M, y) => { const gem = new T.ConeGeometry(.2, 1, 5); planter(M, y, ['pink']); for (let i = 0; i < 9; i++) { const r = i ? .55 : 0, h = i ? .9 + (i % 3) * .35 : 2.2; M.at(gem, Math.cos(i * .8) * r, y + .5 + h / 2, Math.sin(i * .8) * r, ['#b78bff', '#8fd8ff', '#ff9fd8'][i % 3], i, V(i ? .9 : 1.5, h, i ? .9 : 1.5)); } // glowing crystals
-    for (let i = 0; i < 26; i++) G.at(ico, (rnd0(i) * 2 - 1) * 8.4, y + FH - .5 - rnd0(i + 40) * .7, (rnd0(i + 80) * 2 - 1) * 8, ['#fff3a8', '#ffffff', '#bfe6ff'][i % 3], 0, .05 + rnd0(i + 9) * .05); });
+    for (let i = 0; i < 26; i++) G.at(speck, (rnd0(i) * 2 - 1) * 8.4, y + FH - .5 - rnd0(i + 40) * .7, (rnd0(i + 80) * 2 - 1) * 8, ['#fff3a8', '#ffffff', '#bfe6ff'][i % 3], 0, .05 + rnd0(i + 9) * .05); });
+
+  onFloor(7, (M, y) => { planter(M, y, ['fresh', 'green']); // a coral reef
+    const coral = (x, z, h, c) => { for (let k = 0; k < 7; k++) { const a = k * .9 + x * 3, t = .35 + (k % 3) * .22, l = h * (1 - t * .5); M.add(cyl, new T.Matrix4().makeTranslation(x, y + .5, z).multiply(new T.Matrix4().makeRotationY(a)).multiply(new T.Matrix4().makeRotationZ(t)).multiply(new T.Matrix4().makeScale(.07, l, .07)).multiply(new T.Matrix4().makeTranslation(0, .5, 0)), c); M.add(ico, new T.Matrix4().makeTranslation(x, y + .5, z).multiply(new T.Matrix4().makeRotationY(a)).multiply(new T.Matrix4().makeRotationZ(t)).multiply(new T.Matrix4().makeTranslation(0, l, 0)).multiply(new T.Matrix4().makeScale(.105, .105, .105)), c); } };
+    coral(0, -.1, 1.9, '#ff6b6b'); coral(-.75, .35, 1.1, '#ffb03a'); coral(.75, .3, 1.2, '#b57bff'); for (let i = 0; i < 6; i++) M.at(GEO_FAR[['clownfish', 'jelly', 'starfish'][i % 3]], Math.cos(i * 1.05 + .5) * .95, y + .5, Math.sin(i * 1.05 + .5) * .95, null, i % 2 ? .4 : -.4, 1.5);
+    for (let i = 0; i < 26; i++) G.at(speck, (rnd0(i + 5) * 2 - 1) * 8.4, y + FH - .5 - rnd0(i + 45) * .9, (rnd0(i + 85) * 2 - 1) * 8, ['#d9f4ff', '#bfeaff'][i % 2], 0, .05 + rnd0(i + 9) * .09); });
+  onFloor(8, (M, y) => { planter(M, y, ['pink']); const cand = (x, z, h, r, ry) => { M.at(cyl, x, y + .5 + h / 2, z, '#ffffff', 0, V(.045, h, .045)); M.at(GEO_FAR.candy, x, y + .5 + h - 2.1 * r / .3 * .25, z, null, ry, r / .165); }; // giant lollipops
+    cand(0, -.2, 2.1, .52, 0); cand(-.8, .25, 1.4, .36, -.5); cand(.8, .25, 1.55, .38, .5); for (let i = 0; i < 7; i++) M.at(GEO_FAR[['cupcake', 'icecream', 'popcorn', 'donut'][i % 4]], Math.cos(i * .9 + .3) * 1.02, y + .5, Math.sin(i * .9 + .3) * 1.02, null, 0, 1.45);
+    for (let i = 0; i < 40; i++) G.at(speck, (rnd0(i + 15) * 2 - 1) * 8.4, y + FH - .45 - rnd0(i + 55) * .5, (rnd0(i + 95) * 2 - 1) * 8, ['#ff8fc4', '#ffe23d', '#7fd8ff', '#9ee8a5', '#c9a2ff'][i % 5], 0, .06); });
+  onFloor(9, (M, y) => { planter(M, y, ['pink', 'pink']); const ring = (r, k, c) => M.add(new T.TorusGeometry(1, .13, 6, 36), new T.Matrix4().makeTranslation(0, y + 1.95, 0).multiply(new T.Matrix4().makeRotationX(Math.PI / 2 + .3)).multiply(new T.Matrix4().makeRotationY(.25)).multiply(new T.Matrix4().makeScale(r, r, k)), c), orb = new T.SphereGeometry(1, 22, 14); // a big planet with rings
+    M.at(orb, 0, y + 1.95, 0, '#ffb45f', 0, .62); for (const [d, r, c] of [[.27, .565, '#ffd899'], [.02, .628, '#ea8a45'], [-.26, .57, '#ffd899']]) M.at(new T.TorusGeometry(1, .06, 6, 28).rotateX(Math.PI / 2), 0, y + 1.95 + d, 0, c, 0, V(r * .965, .9, r * .965)); ring(.92, .1, '#fff0c9'); ring(1.12, .08, '#c79bff'); M.at(cyl, 0, y + .9, 0, '#d9d5ff', 0, V(.05, .9, .05));
+    for (let i = 0; i < 6; i++) M.at(GEO_FAR[['rocket', 'ufo', 'sun'][i % 3]], Math.cos(i * 1.05 + .5) * 1.02, y + .5, Math.sin(i * 1.05 + .5) * 1.02, null, 0, 1.4);
+    for (let i = 0; i < 70; i++) G.at(speck, (rnd0(i + 25) * 2 - 1) * 8.8, y + FH - .4 - rnd0(i + 65) * .9, (rnd0(i + 105) * 2 - 1) * 8.4, ['#ffffff', '#fff3a8', '#bfe0ff'][i % 3], 0, .025 + rnd0(i + 9) * .05); });
 
   // floor signs
   FLOOR_NAMES.slice(1).map((n, f) => [`Floor ${f + 1} · ${n}`, f]).forEach(([t, f]) => { const s = sign(t, 4.4, .6, '#ffffff', DEEP); s.position.set(0, f * FH + 3.35, f ? 3 : 5); scene.add(s); });
@@ -319,7 +333,7 @@ export function buildWorld(scene) {
   const yardMesh = new T.Mesh(Y.build(), new T.MeshLambertMaterial({ vertexColors: true })); yardMesh.castShadow = yardMesh.receiveShadow = true; scene.add(yardMesh);
 
   const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, shadowSide: T.BackSide });
-  const main = new T.Mesh(M.build(), mat); main.castShadow = main.receiveShadow = true; scene.add(main);
+  const floors = storeys.map(m => { const o = new T.Mesh(m.build(), mat); o.castShadow = o.receiveShadow = true; scene.add(o); return o; });
   scene.add(new T.Mesh(G.build(), new T.MeshBasicMaterial({ vertexColors: true, fog: false })));
 
   const glass = new Mesher();
@@ -332,5 +346,5 @@ export function buildWorld(scene) {
   mirror.position.set(-11.79, 1.6, -7); mirror.rotation.y = Math.PI / 2; mirror.camera?.layers.enable(1); scene.add(mirror);
   const dull = new T.Mesh(new T.PlaneGeometry(2.2, 2.7), new T.MeshBasicMaterial({ color: '#c7dbe6' })); dull.position.copy(mirror.position); dull.rotation.copy(mirror.rotation); scene.add(dull);
 
-  return { gates, mirror, dull, main, middles, yard: yardMesh };
+  return { gates, mirror, dull, floors, middles, yard: yardMesh };
 }

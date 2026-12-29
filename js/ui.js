@@ -80,9 +80,10 @@ export function makeUI(g) {
         <div class="acts">${btn('ship:' + r, ready ? `Send it for ${money(D.shipPay(S.bouquet.items))}` : 'Send it', 'main', !ready)}</div></section></div>`];
     },
     book() {
-      const S = g.S;
-      return ['Flower book', `<div class="album"><div class="tabs">${D.RARITY.map((r, i) => { const l = D.FLOWERS.filter(f => f.rarity === i); return `<button data-a="tab:${i}" style="--c:${r.color}" aria-pressed="${i === tab}">${r.name} ${l.filter(f => S.book[f.id]).length}/${l.length}</button>`; }).join('')}<button data-a="look:0">Bouquets ${S.made.length}</button></div>
-        <div class="book">${D.FLOWERS.filter(f => f.rarity === tab).map(f => { const k = S.book[f.id]; return `<div class="${k ? '' : 'new'}">${icon(g, f.id)}<b>${f.name}</b><span>Sells ${money(f.value)}${k ? `, picked ${k}` : ''}</span><span>${D.growsYet(f, S) ? `Shop floor ${f.floor}, ${money(D.shopPrice(f.id))}` : `Open floor ${f.floor} first`}</span></div>`; }).join('')}</div></div>`];
+      const S = g.S, found = n => D.FLOWERS.filter(f => f.floor === n && S.book[f.id]).length;
+      return ['Flower book', `<div class="album"><div class="tabs">${Array.from({ length: D.FLOORS }, (_, i) => `<button data-a="tab:${i}" aria-label="Floor ${i + 1}, ${found(i + 1)} of 10 found" aria-pressed="${i === tab}"><b>${i + 1}</b><span>${found(i + 1)}/10</span></button>`).join('')}<button data-a="look:0" class="mine" aria-label="Your bouquets">${SVG('<path d="M6 11h12l-4.5 10h-3zM12 11V7M7.5 11 6 7.5M16.5 11 18 7.5"/><circle cx="12" cy="5" r="2"/><circle cx="5.5" cy="6" r="2"/><circle cx="18.5" cy="6" r="2"/>')}<span>${S.made.length}</span></button></div>
+        <p class="where">Floor ${tab + 1}: ${D.FLOOR_NAMES[tab + 1]}</p>
+        <div class="book">${D.FLOWERS.filter(f => f.floor === tab + 1).map(f => { const k = S.book[f.id]; return `<div class="${k ? '' : 'new'}" style="--c:${D.RARITY[f.rarity].color}">${icon(g, f.id)}<b>${f.name}</b><span>Sells ${money(f.value)}${k ? `, picked ${k}` : ''}</span><span class="rare">${D.growsYet(f, S) ? `${D.RARITY[f.rarity].name}, shop ${money(D.shopPrice(f.id))}` : `Open floor ${f.floor} first`}</span></div>`; }).join('')}</div></div>`];
     },
     full() {
       return ['Full screen', `<ol class="steps"><li class="box">${SVG('<path d="M12 15V3m-4 4 4-4 4 4M8 11H5v10h14V11h-3"/>')}<b>Tap Share</b><span>In Safari. If you don’t see it, tap ••• first</span></li>
@@ -173,8 +174,10 @@ export function makeUI(g) {
   });
   // Phones don't send a click for a second finger, so buttons would do nothing while the other thumb is walking. Press them from the touch itself.
   // Jump and Pick answer at once. The rest wait for the finger to lift, which full screen needs. Then the click that may follow must not press again.
-  let skip = 0; document.addEventListener('click', e => { if (e.isTrusted && performance.now() < skip) { skip = 0; e.stopPropagation(); e.preventDefault(); } }, true);
-  const press = now => e => { const b = e.target.closest('button'); if (!b || b.disabled || /^(jump|act)$/.test(b.id) !== now) return; if (e.cancelable) e.preventDefault(); else skip = performance.now() + 500; const t = e.changedTouches[0]; if (now || b.contains(document.elementFromPoint(t.clientX, t.clientY))) b.click(); };
+  // A tap that starts on one of these buttons can only ever press that button, however slow the phone is: its click never reaches a menu that opened under the finger.
+  let used = false, began = null; document.addEventListener('pointerdown', e => { used = false; began = e.target; }, true);
+  document.addEventListener('click', e => { if (e.isTrusted && e.detail && (used || (sheet.contains(e.target) && !sheet.contains(began)))) { used = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  const press = now => e => { const b = e.target.closest('button'); if (!b || b.disabled || /^(jump|act)$/.test(b.id) !== now) return; if (e.cancelable) e.preventDefault(); used = true; const t = e.changedTouches[0]; if (now || b.contains(document.elementFromPoint(t.clientX, t.clientY))) b.click(); };
   $('hud').addEventListener('touchstart', press(true), { passive: false }); $('hud').addEventListener('touchend', press(false), { passive: false });
   // Turning a bouquet around by dragging it.
   let dragX = null;
