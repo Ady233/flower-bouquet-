@@ -73,14 +73,26 @@ async function start(handed) {
   let gardenDirty = true, target = null, drawnX = 0, drawnZ = 0;
   const upload = (a, n) => { a.clearUpdateRanges(); a.addUpdateRange(0, n); a.needsUpdate = true; };
 
+  // Flowers turn to face you, so you never look at the back of one. facing = where each spot's flower looks now, near = the ones close enough to turn smoothly.
+  const facing = [], near = [], swing = i => ((i * 2.1) % 1 - .5) * .7, angleTo = (x, z) => Math.atan2(P.x - x, P.z - z), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+  function turnFlowers(dt) {
+    const touched = new Set();
+    for (const n of near) {
+      const d = wrap(angleTo(n.s.x, n.s.z) + swing(n.i) - facing[n.i]); if (Math.abs(d) < .02 || Math.hypot(P.x - n.s.x, P.z - n.s.z) < .5) continue;
+      facing[n.i] += d * Math.min(1, dt * 5); setInst(n.m, n.k, n.s.x, 0, n.s.z, facing[n.i], n.size); touched.add(n.m);
+    }
+    for (const m of touched) upload(m.instanceMatrix, m.count * 16);
+  }
+
   function drawGarden(now) {
-    let k = 0, daisy = null, moving = false; drawnX = P.x; drawnZ = P.z;
+    near.length = 0; let k = 0, daisy = null, moving = false; drawnX = P.x; drawnZ = P.z;
     for (const set of [yardNear, yardFar]) for (const id in set) set[id].count = 0;
     for (const g of S.garden) {
-      const s = SPOTS[g.spot], age = g.born ? (now - g.born) / 900 : 1, m = (Math.hypot(s.x - P.x, s.z - P.z) < 8 ? yardNear : yardFar)[g.id];
+      const s = SPOTS[g.spot], age = g.born ? (now - g.born) / 900 : 1, close = Math.hypot(s.x - P.x, s.z - P.z) < 8, m = (close ? yardNear : yardFar)[g.id];
       if (age < 1) moving = true;
       const grow = age < 1 ? Math.sin(Math.min(1, age) * 1.9) / Math.sin(1.9) : 1;
-      setInst(m, m.count++, s.x, 0, s.z, (g.spot * 2.1) % 6.28, Math.max(.01, grow) * (target?.g === g ? 1.95 : 1.65));
+      const size = Math.max(.01, grow) * (target?.g === g ? 1.95 : 1.65); if (!close || facing[g.spot] === undefined) facing[g.spot] = angleTo(s.x, s.z) + swing(g.spot);
+      if (close) near.push({ m, k: m.count, s, i: g.spot, size }); setInst(m, m.count++, s.x, 0, s.z, facing[g.spot], size);
       const r = D.BY_ID[g.id].rarity;
       if (r >= 1) { setInst(rings, k, s.x, .06, s.z, 0, 1); rings.setColorAt(k++, ringCol[r]); }
       if (r === 4) daisy = s;
@@ -104,8 +116,8 @@ async function start(handed) {
     g.fillStyle = accepted ? '#d9f7e3' : '#fff'; g.beginPath(); g.roundRect(2, 2, c.width - 4, 134, 34); g.fill(); g.beginPath(); g.moveTo(c.width / 2 - 16, 134); g.lineTo(c.width / 2 + 16, 134); g.lineTo(c.width / 2, 160); g.fill();
     order.forEach((l, i) => {
       const x = 12 + i * 110;
-      if (l.id) g.drawImage(icons[l.id], x + 5, 2, 100, 100); else { g.fillStyle = SWATCH[l.color]; g.beginPath(); g.arc(x + 55, 54, 34, 0, 7); g.fill(); g.lineWidth = 4; g.strokeStyle = '#4a2140'; g.stroke(); }
-      g.fillStyle = '#4a2140'; g.font = '600 36px Fredoka, sans-serif'; g.textAlign = 'center'; g.fillText('×' + l.n, x + 55, 126);
+      if (l.id) g.drawImage(icons[l.id], x + 5, 2, 100, 100); else { const f = D.ofColor(l.color, S.floors).slice(0, 3); f.forEach((q, k) => { const [a, b, w] = [[[5, 2, 100]], [[-4, 16, 78], [36, 6, 78]], [[-6, 24, 68], [48, 24, 68], [21, 0, 68]]][f.length - 1][k]; g.drawImage(icons[q.id], x + a, b, w, w); }); }
+      g.fillStyle = '#4a2140'; g.font = '600 36px Fredoka, sans-serif'; g.textAlign = 'center'; g.fillText((l.id ? '×' : 'any ') + l.n, x + 55, 126);
     });
     if (accepted) { g.lineCap = g.lineJoin = 'round'; g.lineWidth = 15; g.strokeStyle = '#2f9d5c'; g.beginPath(); g.moveTo(c.width - 78, 70); g.lineTo(c.width - 58, 92); g.lineTo(c.width - 24, 46); g.stroke(); }
     const sp = new T.Sprite(new T.SpriteMaterial({ map: canvasTex(c) })); sp.scale.set(c.width / 250, c.height / 250, 1); sp.position.y = 2.6; return sp;
@@ -412,7 +424,8 @@ async function start(handed) {
       });
       const inside = inShop(P.x, P.z), near = inside && Math.abs(P.eye - s.y) < 3 && Math.hypot(P.x - s.x, P.z - s.z) < 5, geo = (near ? GEO : GEO_FAR)[s.id];
       if (s.mesh.geometry !== geo) s.mesh.geometry = geo;
-      if (s.dirty) { s.dirty = false; s.slots.forEach((k, i) => setInst(s.mesh, i, k.x, k.y, k.z, (i * 1.7) % 1 - .5, Math.max(.001, s.grow[i] * 1.12))); s.mesh.instanceMatrix.needsUpdate = true; }
+      if (near) { const d = wrap(angleTo(s.x, s.z) - (s.face || 0)); if (Math.abs(d) > .03) { s.face = (s.face || 0) + d * Math.min(1, dt * 4); s.dirty = true; } }
+      if (s.dirty) { s.dirty = false; s.slots.forEach((k, i) => setInst(s.mesh, i, k.x, k.y, k.z, (s.face || 0) + ((i * 1.7) % 1 - .5) * .8, Math.max(.001, s.grow[i] * 1.12))); s.mesh.instanceMatrix.needsUpdate = true; }
       s.mesh.visible = inside ? Math.abs(P.eye - s.y) < 3 : s.f === 1 && P.z > -26;
     }
     ships.update(dt, t); if (playing) updateOnline(dt); updateCustomers(dt, t); cashier.userData.pose(t, false);
@@ -430,7 +443,7 @@ async function start(handed) {
 
     const nt = playing && !ui.isOpen() ? findTarget() : null; if (!same(nt, target)) { if (nt?.g || target?.g) gardenDirty = true; target = nt; }
     ui.prompt(prompt());
-    if (gardenDirty) drawGarden(now); if (beam.visible) beam.material.opacity = (.26 + Math.sin(t * 3) * .08) * Math.min(1, Math.hypot(P.x - beam.position.x, P.z - beam.position.z) / 7);
+    if (gardenDirty) drawGarden(now); else if (seeYard && P.z < -9) turnFlowers(dt); if (beam.visible) beam.material.opacity = (.26 + Math.sin(t * 3) * .08) * Math.min(1, Math.hypot(P.x - beam.position.x, P.z - beam.position.z) / 7);
 
     const step = TUT[S.tut], at = step?.at();
     if (playing && step?.done()) { S.tut++; play('place'); ui.hud(); if (S.tut === TUT.length) ui.banner('You’re a florist!', 'Customers will now come in with orders'); }
@@ -463,6 +476,5 @@ async function start(handed) {
   requestAnimationFrame(n => { last = n; frame(n); });
   window.game = { life, ships, order: () => { nextOnline = 0; updateOnline(0); }, get S() { return S; }, P, A, act, customers, addCustomer, changed, get target() { return target; }, get level() { return level; }, info: renderer.info, redraw: () => { gardenDirty = true; gates(); } }; // handy for testing in the console
 }
-const SWATCH = { red: '#e8323f', pink: '#ff8dbb', yellow: '#ffd52e', orange: '#ff8a2b', purple: '#9b63ea', blue: '#5b8cf5', white: '#ffffff', black: '#3a1230' };
 
 if (hot?.ready) hot.ready(start); else start(hot?.data);
