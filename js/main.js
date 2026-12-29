@@ -320,6 +320,7 @@ async function start(handed) {
     return { label: 'Pick', id: f.id, title: f.name, price: t.s ? `Buy ${money(D.shopPrice(f.id))}` : `Sells ${money(f.value)}`, rarity: f.rarity };
   }
 
+  let resting = 0;
   const ui = makeUI({ get S() { return S; }, A, icons, papers, photo: makePhotographer(), customers, ships, owed, unpaid, goal, act, touch, jump: () => { jump = true; } });
 
   // ---------- controls ----------
@@ -453,7 +454,7 @@ async function start(handed) {
     ui.goal(goal());
 
     if ((saveIn -= dt) <= 0) { saveIn = 5; if (playing) save(); }
-    renderer.render(scene, camera);
+    if (!ui.viewer || ++resting % 20 === 0) renderer.render(scene, camera); // the 360° view covers the shop, so let the phone work on that
 
     // Lower the graphics quickly when the game isn't smooth. If that doesn't help, the graphics card isn't the problem, so go back.
     if (raw < .5 && t > 2.5 && playing && S.set.quality === 'auto') { frames++; spent += raw; }
@@ -477,7 +478,7 @@ async function start(handed) {
     if (touch) ui.goFull(true); else lock();
   });
   requestAnimationFrame(n => { last = n; frame(n); });
-  window.game = { life, ships, order: () => { nextOnline = 0; updateOnline(0); }, get S() { return S; }, P, A, act, customers, addCustomer, changed, get target() { return target; }, get level() { return level; }, info: renderer.info, redraw: () => { gardenDirty = true; gates(); } }; // handy for testing in the console
+  window.game = { ui, life, ships, order: () => { nextOnline = 0; updateOnline(0); }, get S() { return S; }, P, A, act, customers, addCustomer, changed, get target() { return target; }, get level() { return level; }, info: renderer.info, redraw: () => { gardenDirty = true; gates(); } }; // handy for testing in the console
 }
 
 if (hot?.ready) hot.ready(start); else start(hot?.data);
