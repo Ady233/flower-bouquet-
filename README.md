@@ -2,7 +2,7 @@
 
 A first-person 3D flower shop game that runs in the browser, on phones and computers. No build step and no server code.
 
-**How to play:** walk into the six-floor shop, pick flowers one by one (you can carry 5), pay the cashier, or pick free flowers in the big backyard behind the shop. Put them on the workbench, wrap a bouquet and sell it. Bouquets come in sizes S, M, L, XL, XXL and GIGA, and bigger sizes pay more. Customers pay extra for orders. The daisy is the rarest and most valuable flower.
+**How to play:** walk into the nine-floor shop, pick flowers one by one (you can carry 5), pay the cashier, or pick free flowers in the big backyard behind the shop. Put them on the workbench, wrap a bouquet and sell it. Bouquets come in sizes S, M, L, XL, XXL and GIGA, and bigger sizes pay more. Customers pay extra for orders. The daisy is the rarest and most valuable flower.
 
 | | Phone | Computer |
 |---|---|---|
@@ -22,7 +22,7 @@ The shop price is always 35% of the garden value.
 ## Files
 
 - `js/data.js`: rules and numbers
-- `js/flowers3d.js`: the 60 flower models
+- `js/flowers3d.js`: the 90 flower models
 - `js/trees.js`: trees and bushes
 - `js/life.js`: how Ady the cat, the shop dog, deer, bees, traffic, petals
 - `js/cat.js`: the model of Ady the cat

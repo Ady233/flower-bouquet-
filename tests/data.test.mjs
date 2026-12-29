@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import * as D from '../js/data.js';
 const it = (id, src = 'g') => ({ id, src });
 
-test('60 flowers, 10 on each floor, unique ids and prices make sense', () => {
-  assert.equal(D.FLOWERS.length, 60);
-  assert.equal(new Set(D.FLOWERS.map(x => x.id)).size, 60);
-  assert.equal(D.FLOORS, 6); assert.equal(D.FLOOR_COST.length, 7); for (let n = 3; n <= 6; n++) assert.ok(D.FLOOR_COST[n] > D.FLOOR_COST[n - 1]);
-  for (const n of [1, 2, 3, 4, 5, 6]) assert.equal(D.FLOWERS.filter(x => x.floor === n).length, 10);
+test('90 flowers, 10 on each floor, unique ids and prices make sense', () => {
+  assert.equal(D.FLOWERS.length, 90);
+  assert.equal(new Set(D.FLOWERS.map(x => x.id)).size, 90);
+  assert.equal(D.FLOORS, 9); assert.equal(D.FLOOR_COST.length, 10); for (let n = 3; n <= 9; n++) assert.ok(D.FLOOR_COST[n] > D.FLOOR_COST[n - 1]);
+  for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) assert.equal(D.FLOWERS.filter(x => x.floor === n).length, 10);
   for (const x of D.FLOWERS) assert.ok(D.shopPrice(x.id) < x.value / 2, x.id);
 });
 test('daisy is the most expensive and the rarest', () => {
@@ -39,7 +39,7 @@ test('orders: named flowers are matched before colours', () => {
   const order = [{ color: 'red', n: 1 }, { id: 'rose', n: 1 }];
   assert.equal(D.orderMissing(order, [it('rose')]).length, 1);
   assert.deepEqual(D.orderMissing(order, [it('rose'), it('tulip')]), []);
-  for (let i = 0; i < 500; i++) for (const l of D.makeOrder(1 + i % 6)) assert.ok(l.n > 0 && l.id !== 'daisy');
+  for (let i = 0; i < 500; i++) for (const l of D.makeOrder(1 + i % D.FLOORS)) assert.ok(l.n > 0 && l.id !== 'daisy');
 });
 test('garden: spots never clash, daisies come rarely, rare ones still fit when full', () => {
   const S = D.newGame(); S.garden = []; S.timers = D.newTimers();
@@ -51,9 +51,9 @@ test('garden: spots never clash, daisies come rarely, rare ones still fit when f
   }
   assert.ok(daisies / H > 4 && daisies / H < 6, 'per hour ' + daisies / H);
 });
-test('flowers from floors 4 to 6 grow outside only after their floor opens', () => {
+test('flowers from floors 4 and up grow outside only after their floor opens', () => {
   const S = D.newGame(), grown = () => { S.garden = []; for (let i = 0; i < 40; i++) { D.growGarden(S, 30); S.garden = S.garden.slice(-20); seen.push(...S.garden.map(g => D.BY_ID[g.id].floor)); } }, seen = [];
-  grown(); assert.ok(Math.max(...seen) <= 3); S.floors = 6; for (let i = 0; i < 4; i++) grown(); assert.equal(Math.max(...seen), 6);
+  grown(); assert.ok(Math.max(...seen) <= 3); S.floors = 9; for (let i = 0; i < 4; i++) grown(); assert.equal(Math.max(...seen), 9);
 });
 test('old or broken saves load', () => {
   assert.equal(D.loadGame(null).money, D.START_MONEY);

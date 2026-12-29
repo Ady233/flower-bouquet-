@@ -40,8 +40,8 @@ async function start(handed) {
   camera.layers.enable(2); scene.add(camera);
 
   scene.add(new T.HemisphereLight('#ffffff', '#f1dfe2', 2.6));
-  const sun = new T.DirectionalLight('#fff0d6', 1.9); sun.position.set(20, 52, 20); sun.target.position.set(0, 0, -14); scene.add(sun, sun.target);
-  sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 38, bottom: -38, near: 1, far: 130 });
+  const sun = new T.DirectionalLight('#fff0d6', 1.9); sun.position.set(18, 74, 16); sun.target.position.set(0, 0, -14); scene.add(sun, sun.target);
+  sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 38, bottom: -38, near: 1, far: 150 });
   sun.shadow.bias = -.0006; sun.shadow.normalBias = .04;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
 
@@ -420,7 +420,7 @@ async function start(handed) {
     camera.position.set(P.x, P.eye + 1.65 + Math.sin(walk * 2.6) * .025, P.z); camera.rotation.set(P.pitch, P.yaw, 0);
     pump = Math.max(0, pump - dt * 4);
     for (const [g, s] of [[right, 1], [left, -1]]) { const h = g.userData.home; g.position.set(h[0] + Math.sin(walk * 1.3) * .008, h[1] + Math.sin(walk * 2.6 + s) * .008 + (s > 0 ? Math.sin(pump * Math.PI) * .07 : 0), h[2]); }
-    const seeYard = P.z < 9.9; for (const set of [yardNear, yardFar]) for (const id in set) set[id].visible = seeYard && set[id].count > 0; rings.visible = seeYard && rings.count > 0; world.yard.visible = P.z < 11; for (const f in world.middles) world.middles[f].visible = Math.abs(P.eye - (f - 1) * FH) < 3.4;
+    const seeYard = P.z < 9.9 && P.eye < 10; // from higher up you can't make them out for (const set of [yardNear, yardFar]) for (const id in set) set[id].visible = seeYard && set[id].count > 0; rings.visible = seeYard && rings.count > 0; world.yard.visible = P.z < 11; { const cur = Math.round(P.eye / FH), all = !inShop(P.x, P.z) || cur < 1 || renderer.shadowMap.needsUpdate; world.floors.forEach((o, f) => { o.visible = all || f === 0 || Math.abs(f - cur) <= 1; }); } for (const f in world.middles) world.middles[f].visible = Math.abs(P.eye - (f - 1) * FH) < 3.4;
     if (P.z < -9 && Math.hypot(P.x - drawnX, P.z - drawnZ) > 1.2) gardenDirty = true;
     const hidden = Math.abs(P.eye) > 2 || Math.hypot(P.x + 11.8, P.z + 7) > 6 || !inShop(P.x, P.z);
     world.mirror.visible = !hidden && level >= 2; world.dull.visible = !world.mirror.visible;

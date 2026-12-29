@@ -43,7 +43,7 @@ export const FLOWERS = [
   f('lotus', 'Lotus', 'lotuses', 3, 450, 360, 3, 'pink'),
   f('protea', 'Protea', 'proteas', 3, 500, 420, 3, 'pink'),
   f('blackrose', 'Black rose', 'black roses', 3, 600, 480, 3, 'black'),
-  f('daisy', 'Daisy', 'daisies', 4, 1500, 720, 3, 'white'),
+  f('daisy', 'Daisy', 'daisies', 4, 3000, 840, 3, 'white'),
 
   f('buttercup', 'Buttercup', 'buttercups', 0, 17, 45, 4, 'yellow'),
   f('forgetme', 'Forget-me-not', 'forget-me-nots', 0, 19, 50, 4, 'blue'),
@@ -76,15 +76,48 @@ export const FLOWERS = [
   f('candy', 'Candy swirl', 'candy swirls', 3, 930, 670, 6, 'pink'),
   f('butterfly', 'Butterfly flower', 'butterfly flowers', 3, 980, 680, 6, 'blue'),
   f('crystal', 'Crystal flower', 'crystal flowers', 3, 1050, 695, 6, 'purple'),
-  f('galaxy', 'Galaxy lily', 'galaxy lilies', 3, 1200, 710, 6, 'black')
+  f('galaxy', 'Galaxy lily', 'galaxy lilies', 3, 1200, 710, 6, 'black'),
+
+  f('coral', 'Coral flower', 'coral flowers', 3, 1250, 712, 7, 'red'),
+  f('shell', 'Shell flower', 'shell flowers', 3, 1280, 714, 7, 'pink'),
+  f('pearl', 'Pearl lily', 'pearl lilies', 3, 1310, 716, 7, 'white'),
+  f('starfish', 'Starfish flower', 'starfish flowers', 3, 1340, 718, 7, 'orange'),
+  f('jelly', 'Jellyfish flower', 'jellyfish flowers', 3, 1370, 720, 7, 'purple'),
+  f('wave', 'Wave flower', 'wave flowers', 3, 1400, 722, 7, 'blue'),
+  f('seaflower', 'Sea anemone', 'sea anemones', 3, 1430, 724, 7, 'pink'),
+  f('clownfish', 'Clownfish flower', 'clownfish flowers', 3, 1460, 726, 7, 'orange'),
+  f('octopus', 'Octopus flower', 'octopus flowers', 3, 1490, 728, 7, 'purple'),
+  f('bubble', 'Bubble flower', 'bubble flowers', 3, 1520, 730, 7, 'blue'),
+
+  f('cookie', 'Cookie flower', 'cookie flowers', 3, 1560, 732, 8, 'orange'),
+  f('cherry', 'Cherry flower', 'cherry flowers', 3, 1590, 734, 8, 'red'),
+  f('strawberry', 'Strawberry flower', 'strawberry flowers', 3, 1620, 736, 8, 'red'),
+  f('popcorn', 'Popcorn flower', 'popcorn flowers', 3, 1650, 738, 8, 'yellow'),
+  f('jellybean', 'Jelly bean flower', 'jelly bean flowers', 3, 1680, 740, 8, 'blue'),
+  f('macaron', 'Macaron flower', 'macaron flowers', 3, 1710, 742, 8, 'purple'),
+  f('donut', 'Donut flower', 'donut flowers', 3, 1740, 744, 8, 'pink'),
+  f('cupcake', 'Cupcake flower', 'cupcake flowers', 3, 1770, 746, 8, 'pink'),
+  f('icecream', 'Ice cream flower', 'ice cream flowers', 3, 1800, 748, 8, 'white'),
+  f('chocolate', 'Chocolate rose', 'chocolate roses', 3, 1850, 750, 8, 'black'),
+
+  f('sun', 'Little sun', 'little suns', 3, 1900, 752, 9, 'yellow'),
+  f('cloud', 'Rainbow cloud', 'rainbow clouds', 3, 1940, 754, 9, 'pink'),
+  f('thunder', 'Thunder flower', 'thunder flowers', 3, 1980, 756, 9, 'yellow'),
+  f('saturn', 'Saturn flower', 'saturn flowers', 3, 2020, 758, 9, 'orange'),
+  f('earth', 'Planet flower', 'planet flowers', 3, 2060, 760, 9, 'blue'),
+  f('comet', 'Comet flower', 'comet flowers', 3, 2100, 762, 9, 'white'),
+  f('ufo', 'UFO flower', 'UFO flowers', 3, 2150, 764, 9, 'purple'),
+  f('rocket', 'Rocket flower', 'rocket flowers', 3, 2200, 766, 9, 'red'),
+  f('aurora', 'Aurora lily', 'aurora lilies', 3, 2300, 768, 9, 'blue'),
+  f('blackhole', 'Black hole flower', 'black hole flowers', 3, 2400, 770, 9, 'black')
 ];
 export const BY_ID = Object.fromEntries(FLOWERS.map(x => [x.id, x]));
 
 export const HAND_MAX = 5;
 export const BENCH_MAX = 40;
 export const WRAP_MIN = 3;
-export const FLOOR_COST = [0, 0, 600, 5000, 15000, 40000, 100000]; // index = floor number
-export const FLOOR_NAMES = ['', 'Everyday flowers', 'Garden favourites', 'Rare flowers', 'Cottage garden', 'Tropical flowers', 'Magic flowers'];
+export const FLOOR_COST = [0, 0, 600, 5000, 15000, 40000, 100000, 250000, 500000, 1000000]; // index = floor number
+export const FLOOR_NAMES = ['', 'Everyday flowers', 'Garden favourites', 'Rare flowers', 'Cottage garden', 'Tropical flowers', 'Magic flowers', 'Ocean flowers', 'Sweet flowers', 'Space flowers'];
 export const FLOORS = FLOOR_NAMES.length - 1;
 export const START_MONEY = 40;
 
