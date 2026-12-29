@@ -74,3 +74,10 @@ test('accepted orders are kept in the save, broken ones are dropped', () => {
   const o = { order: [{ id: 'rose', n: 2 }, { color: 'red', n: 1 }], look: {} }, load = orders => D.loadGame({ v: 1, orders, time: Date.now() }).orders;
   assert.deepEqual(load([null, o]), [null, o]); assert.deepEqual(load(undefined), [null, null]); assert.deepEqual(load([{ order: [{ id: 'nope', n: 1 }] }, { order: [] }]), [null, null]);
 });
+
+test('online orders: always possible to fill, pay more than shop orders, survive a reload', () => {
+  for (let i = 0; i < 300; i++) { const o = D.newOnline(1 + i % D.FLOORS); assert.ok(o.name && D.validOrder(o.order)); for (const l of o.order) if (l.id) assert.ok(D.BY_ID[l.id].floor <= 1 + i % D.FLOORS); }
+  const items = [it('rose'), it('tulip'), it('lily', 's')]; assert.ok(D.shipPay(items) > D.orderPay(items));
+  const o = { name: 'Maya', order: [{ id: 'rose', n: 1 }] }, S = D.loadGame({ v: 1, online: { list: [o, { order: [] }], riders: [null, o] }, time: Date.now() });
+  assert.deepEqual(S.online, { list: [o], riders: [null, o] }); assert.deepEqual(D.loadGame({ v: 1, time: Date.now() }).online, { list: [], riders: [null, null] });
+});

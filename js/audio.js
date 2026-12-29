@@ -23,6 +23,8 @@ const SOUNDS = {
   pick: (n = 0) => { const k = 2 ** ([0, 2, 4, 7, 9][Math.min(4, n)] / 12); note(520 * k, 0, .1, 'triangle', .35, out, 880 * k); },
   step: hard => note(hard ? 150 : 95, 0, .05, 'triangle', hard ? .07 : .09, out, 60),
   bark: () => { for (const t of [0, .17]) { note(420, t, .09, 'sawtooth', .12, out, 210); note(620, t, .07, 'triangle', .16, out, 300); } },
+  ding: () => { note(1568, 0, .35, 'sine', .2); note(2093, .11, .5, 'sine', .2); },
+  beep: () => { note(620, 0, .11, 'square', .06); note(620, .17, .16, 'square', .06); },
   meow: () => { note(560, 0, .16, 'triangle', .16, out, 880); note(880, .15, .28, 'triangle', .15, out, 470); },
   purr: () => { for (let i = 0; i < 34; i++) note(i % 2 ? 54 : 62, i * .055, .05, 'sawtooth', .07 + .03 * Math.sin(i / 5)); },
   horn: () => { for (const f of [392, 494]) { note(f, 0, .22, 'square', .05); note(f, .3, .34, 'square', .05); } },

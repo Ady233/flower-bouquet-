@@ -101,11 +101,13 @@ export function makeLife(scene, P, S, say) {
   const cars = [['suv', 22.1, 1, -40], ['hatch', 25.9, -1, 30], ['sedan', 22.1, 1, 30]].map(([k, z, dir, x]) => {
     const a = actor(PROPS[k], x, z, 1.2, 2.4); a.g.rotation.y = dir * Math.PI / 2; a.shut = [[x, z, 1.15], [x, z, 1.15]]; circles.push(...a.shut); return Object.assign(a, { dir, z, v: 9, honk: 0 });
   });
+  const blocks = []; // delivery riders in the lane, so cars don't drive through them
   function moveCars(dt, t) {
     for (const c of cars) {
       const p = c.g.position; let gap = 99;
       if (Math.abs(P.z - c.z) < 2.3) { const g = (P.x - p.x) * c.dir; if (g > -1) gap = g; }
       const you = gap < 11; for (const o of cars) if (o !== c && o.dir === c.dir) { const g = (o.g.position.x - p.x) * c.dir; if (g > 0) gap = Math.min(gap, g - 1.5); }
+      for (const o of blocks) if (Math.abs(o.z - c.z) < 1.5) { const g = (o.x - p.x) * c.dir; if (g > 0) gap = Math.min(gap, g); }
       const want = Math.max(0, Math.min(9, (gap - 4.4) * 1.6)); c.v += (want - c.v) * Math.min(1, dt * (want < c.v ? 7 : 1.5)); if (gap < 3.6) c.v = 0;
       p.x += c.v * c.dir * dt; if (p.x * c.dir > 74) p.x = -74 * c.dir;
       c.body.position.y = Math.sin(t * 22) * .006 * (c.v > .5 ? 1 : .5); c.shut[0][0] = p.x - 1.05; c.shut[1][0] = p.x + 1.05;
@@ -128,7 +130,7 @@ export function makeLife(scene, P, S, say) {
   }
 
   return {
-    dog, pet, cat, petCat, burst, petals, cars, deer, get finding() { return find; },
+    dog, pet, cat, petCat, burst, petals, cars, blocks, deer, get finding() { return find; },
     update(dt, t) {
       const yard = P.z < 11, street = P.z > -12;
       const shop = P.z > -18 && P.y < 4; if (cat.g.visible = shop) moveCat(dt, t);

@@ -26,6 +26,8 @@ export function makeUI(g) {
   const picture = (items, paper) => { shot = [items, paper]; return '<div class="shot"></div>'; };
   const flowers = l => `<div class="few">${l.map(x => `<span>${icon(g, x.id)}<b>${money(x.src === 'u' ? D.shopPrice(x.id) : D.singlePrice(x))}</b></span>`).join('')}</div>`;
 
+  const wantList = order => `<ul>${order.map(l => `<li>${l.id ? icon(g, l.id) : `<span class="dot ${l.color}"></span>`}<b>${D.lineText(l)}</b>${l.id ? `<span>Shop floor ${D.BY_ID[l.id].floor}</span>` : ''}</li>`).join('')}</ul>`;
+
   const PAGES = {
     cashier() {
       const S = g.S, due = g.owed(), own = S.hand.filter(x => x.src !== 'u'), singles = own.reduce((s, x) => s + D.singlePrice(x), 0), b = S.bouquet && D.bouquet(S.bouquet.items);
@@ -60,9 +62,22 @@ export function makeUI(g) {
     order(i) {
       const c = g.customers[i], S = g.S; if (!c) return ['Customer', '<p>They have left.</p>'];
       const miss = S.bouquet ? D.orderMissing(c.order, S.bouquet.items) : c.order, ready = S.bouquet && !miss.length;
-      return ['Customer order', `<div class="till"><section class="box big want"><h3>“I’d like a bouquet with…”</h3><ul>${c.order.map(l => `<li>${l.id ? icon(g, l.id) : `<span class="dot ${l.color}"></span>`}<b>${D.lineText(l)}</b>${l.id ? `<span>Shop floor ${D.BY_ID[l.id].floor}</span>` : ''}</li>`).join('')}</ul><p>${c.accepted ? 'Extra flowers are fine. Orders pay about 1½ times the normal price.' : 'If you accept, they’ll wait here until you bring it. Orders pay about 1½ times the normal price.'}</p></section>
+      return ['Customer order', `<div class="till"><section class="box big want"><h3>“I’d like a bouquet with…”</h3>${wantList(c.order)}<p>${c.accepted ? 'Extra flowers are fine. Orders pay about 1½ times the normal price.' : 'If you accept, they’ll wait here until you bring it. Orders pay about 1½ times the normal price.'}</p></section>
         ${!c.accepted ? `<section class="box"><h3>Will you make it?</h3><p>${S.bouquet && !miss.length ? 'The bouquet you’re holding is just right' : 'Take as long as you like'}</p><div class="mid">${S.bouquet ? picture(S.bouquet.items, S.bouquet.paper) : '<p>You can turn it down if you don’t have these flowers.</p>'}</div><div class="acts">${btn('accept:' + i, 'Accept order', 'main')}${btn('decline:' + i, 'Turn down', 'bare')}</div></section></div>` : `<section class="box"><h3>Your bouquet</h3><p>${!S.bouquet ? 'You aren’t holding one' : ready ? 'It has everything they want' : `Still missing: ${miss.map(D.lineText).join(', ')}`}</p><div class="mid">${S.bouquet ? picture(S.bouquet.items, S.bouquet.paper) : '<p>Wrap one at the workbench, then bring it here.</p>'}</div>
         <div class="acts">${btn('deliver:' + i, ready ? `Hand over for ${money(D.orderPay(S.bouquet.items))}` : 'Hand over', 'main', !ready)}</div></section></div>`}`];
+    },
+    // ---------- online orders ----------
+    ipad() {
+      const S = g.S, { list, riders } = S.online, wants = o => `<div class="wants">${o.order.map(l => `<span title="${D.lineText(l)}">${l.id ? icon(g, l.id) : `<i class="dot ${l.color}"></i>`}<b>${l.n}</b></span>`).join('')}</div>`, full = !riders.includes(null);
+      return ['Online orders', `<div class="feed">${riders.map((o, r) => !o ? '' : `<section class="box ticket taken"><h3>${o.name}</h3>${wants(o)}<p>${g.ships.riders[r]?.state === 'wait' ? 'Rider is waiting on the road' : 'Rider is on the way'}</p></section>`).join('')}
+        ${list.map((o, i) => `<section class="box ticket"><h3>${o.name}</h3>${wants(o)}<p>${o.order.map(D.lineText).join(', ')}</p><div class="acts">${btn('take:' + i, 'Accept', 'main', full)}${btn('skip:' + i, 'Turn down', 'bare')}</div></section>`).join('')}
+        ${list.length ? '' : `<p class="none">${riders.some(Boolean) ? 'No other orders right now.' : 'No online orders right now. New ones make a “ding”.'}</p>`}</div>`];
+    },
+    ship(r) {
+      const o = g.S.online.riders[r], S = g.S; if (!o) return ['Delivery', '<p>This one has been delivered.</p>']; const miss = S.bouquet ? D.orderMissing(o.order, S.bouquet.items) : o.order, ready = S.bouquet && !miss.length;
+      return [`Delivery for ${o.name}`, `<div class="till"><section class="box big want"><h3>The order</h3>${wantList(o.order)}<p>Extra flowers are fine. Online orders pay about 1¾ times the normal price.</p></section>
+        <section class="box"><h3>Your bouquet</h3><p>${!S.bouquet ? 'You aren’t holding one' : ready ? 'It has everything on the list' : `Still missing: ${miss.map(D.lineText).join(', ')}`}</p><div class="mid">${S.bouquet ? picture(S.bouquet.items, S.bouquet.paper) : '<p>Wrap one at the workbench, then bring it to the rider.</p>'}</div>
+        <div class="acts">${btn('ship:' + r, ready ? `Send it for ${money(D.shipPay(S.bouquet.items))}` : 'Send it', 'main', !ready)}</div></section></div>`];
     },
     book() {
       const S = g.S;
