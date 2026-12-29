@@ -1,6 +1,7 @@
 // Everything drawn on top of the 3D view: money, hand, messages and menus.
 import * as D from './data.js';
 import { makeCode, readCode } from './backup.js';
+import { makeViewer } from './viewer.js';
 
 const $ = id => document.getElementById(id);
 export const money = n => '$' + Math.round(n).toLocaleString('en-US');
@@ -31,6 +32,9 @@ export function makeUI(g) {
   const cap = t => t[0].toUpperCase() + t.slice(1), mix = c => { const l = D.ofColor(c, g.S.floors).slice(0, 3); return `<span class="mix n${l.length}">${l.map(f => icon(g, f.id)).join('')}</span>`; };
   const wantList = order => `<ul>${order.map(l => `<li>${l.id ? icon(g, l.id) : mix(l.color)}<b>${cap(D.lineText(l))}</b><span>${l.id ? `Shop floor ${D.BY_ID[l.id].floor}` : `Like ${D.ofColor(l.color, g.S.floors).slice(0, 3).map(f => f.name.toLowerCase()).join(', ')}`}</span></li>`).join('')}</ul>`;
 
+  // What the 360° button shows: the flowers on the workbench, or else the last bouquet you wrapped. seeing = { m, from } while it's open.
+  let seeing = null, viewer = null; const TURN = SVG('<path d="M12 3.5v9M7.5 9.5C4.600 10.300 2.800 11.700 2.800 13.300c0 2.600 4.100 4.700 9.200 4.700s9.200-2.100 9.200-4.700c0-1.600-1.800-3-4.700-3.800M9.500 14.500l3.200 3.400-3.200 3.300"/>');
+  const toSee = () => { const S = g.S; return open === 'look' ? S.made[seen] || S.made[0] : S.bench.length ? { items: S.bench, paper: S.paper } : S.bouquet || S.made[0]; };
   let found = null; const saveFacts = s => `${money(s.money)}, ${count(s.floors, 'floor')} and ${count(Object.keys(s.book).length, 'kind')} of flower found`;
   let version = ''; try { version = localStorage.getItem('bouquet-shop-version') || ''; } catch { /* storage blocked */ }
   const PAGES = {
@@ -104,6 +108,10 @@ export function makeUI(g) {
         <ul class="inside">${ids.map(id => `<li>${icon(g, id)}<span>${m.items.filter(x => x.id === id).length} × ${D.BY_ID[id].name}</span></li>`).join('')}</ul>
         ${list.length > 1 ? `<div class="made">${list.map((x, i) => `<button class="paper${x === m ? ' on' : ''}" data-a="look:${i}" aria-pressed="${x === m}" aria-label="${D.bouquet(x.items).name} bouquet ${i + 1} of ${list.length}"><img src="${g.paper[x.paper] || g.paper.kraft}" alt=""><b>${D.bouquet(x.items).name}</b></button>`).join('')}</div>` : ''}</div></div>`];
     },
+    view() {
+      const m = seeing.m, b = D.bouquet(m.items);
+      return ['360° view', `<div class="round"><div class="stage"></div><p><b>${b.name ? `${b.name} bouquet, ` : ''}${count(m.items.length, 'flower')}</b>${g.touch ? 'Drag to turn, pinch to zoom' : 'Drag to turn, scroll to zoom'}</p></div>`];
+    },
     backup() {
       const S = g.S, a = found && saveFacts(found);
       return ['Backup', `<div class="till backup"><section class="box big"><h3>Keep a backup</h3><p>Copy this code and keep it somewhere safe, like Notes. Make a new one now and then.</p><textarea id="code" readonly aria-label="Your backup code">Making your code…</textarea><div class="acts">${btn('copyCode', 'Copy code', 'main')}${navigator.share ? btn('shareCode', 'Share', 'line') : ''}</div></section>
@@ -137,7 +145,7 @@ export function makeUI(g) {
     const c = getComputedStyle(sheet), W = sheet.clientWidth, H = sheet.clientHeight, w = W - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), h = H - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom), tall = w < 560;
     let z = Math.min(1.7, (H > 560 ? w * .9 : w) / PANEL_W, (H > 560 ? h * .85 : h) / PANEL_H);
     if (z < 1) z = Math.min(1, Math.max(z, Math.min(w / 700, h / 346))); // small phones squeeze the gaps before shrinking the buttons
-    panel.className = tall ? 'tall' : h / z < 376 ? 'low' : ''; panel.style.zoom = tall ? '' : z;
+    panel.className = (tall ? 'tall' : h / z < 376 ? 'low' : '') + (open === 'view' ? ' viewing' : ''); panel.style.zoom = tall ? '' : z;
     panel.style.width = tall ? '' : Math.min(PANEL_W, w / z) + 'px'; panel.style.height = tall ? '' : Math.min(PANEL_H, h / z) + 'px';
   }
   new ResizeObserver(() => { if (open) fit(); }).observe(sheet); // not the resize event: iPhones can send it before the new size is known
@@ -145,6 +153,8 @@ export function makeUI(g) {
   function render() {
     const focus = document.activeElement?.dataset?.a, top = body.scrollTop, side = body.querySelector('.tray')?.scrollLeft; shot = null;
     const [t, h] = PAGES[open](arg); $('sheet-title').textContent = t; $('sheet-money').textContent = money(g.S.money); body.innerHTML = h; body.scrollTop = top; if (side) body.querySelector('.tray').scrollLeft = side;
+    const turn = $('sheet-360'); turn.hidden = !['bench', 'look', 'view'].includes(open) || open === 'look' && !g.S.made.length; turn.innerHTML = open === 'view' ? 'Back' : TURN + '360°'; turn.setAttribute('aria-label', open === 'view' ? 'Back' : 'See your bouquet in 360 degrees'); panel.classList.toggle('viewing', open === 'view');
+    viewer?.close(); viewer = open === 'view' ? makeViewer(body.querySelector('.stage'), seeing.m.items, seeing.m.paper, g.S.set.quality === 'low') : null;
     if (shot) body.querySelector('.shot').append(g.photo(...shot));
     if (open === 'backup') makeCode(g.S).then(c => { const e = $('code'); if (e) e.value = c; });
     if (focus && focus !== 'close') body.querySelector(`[data-a="${focus}"]`)?.focus({ preventScroll: true });
@@ -152,9 +162,10 @@ export function makeUI(g) {
   const api = {
     isOpen: () => !!open, goFull,
     open(p, a = null) { open = p; arg = a; sure = false; found = null; sheet.hidden = false; fit(); $('toast').className = ''; $('banner').className = ''; body.scrollTop = 0; render(); if (document.pointerLockElement) document.exitPointerLock(); $('sheet-x').focus({ preventScroll: true }); },
-    close() { open = null; sheet.hidden = true; document.activeElement?.blur?.(); },
+    get viewer() { return viewer; },
+    close() { viewer?.close(); viewer = null; open = null; sheet.hidden = true; document.activeElement?.blur?.(); },
     look(i) { seen = +i; if (open === 'look') render(); else api.open('look'); },
-    refresh() { if (open && open !== 'backup') render(); }, // drawing the backup page again would wipe a code you're pasting
+    refresh() { if (open && open !== 'backup' && open !== 'view') render(); }, // drawing the backup page again would wipe a code you're pasting, and the 360° view would jump back
     hud() {
       const S = g.S; $('money').textContent = money(S.money);
       $('hand').innerHTML = Array.from({ length: D.HAND_MAX }, (_, i) => S.hand[i] ? chip(g, S.hand[i], 'putBack:' + i, S.hand[i].src === 'u' ? 'Put back' : 'Holding') : '<span class="chip empty"></span>').join('');
@@ -185,6 +196,10 @@ export function makeUI(g) {
     if (a === 'open') return api.open(x);
     if (a === 'tab') { tab = +x; body.scrollTop = 0; return render(); }
     if (a === 'look') return api.look(x);
+    if (a === 'view') {
+      if (open === 'view') { const from = seeing.from; seeing = null; return from === 'look' ? api.look(seen) : api.open(from); }
+      const m = toSee(); if (!m) return api.toast('Add some flowers first, then look at them here', true); seeing = { m: { items: [...m.items], paper: m.paper }, from: open }; return api.open('view');
+    }
     if (CODE[a]) return CODE[a]();
     if (a === 'full') return goFull();
     if (a === 'act') return g.act();

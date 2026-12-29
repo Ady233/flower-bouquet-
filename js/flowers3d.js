@@ -5,7 +5,7 @@ import { Mesher, merge, col } from './mesher.js';
 import { FLOWERS, PAPERS } from './data.js';
 
 const D = Math.PI / 180;
-let HI = true;
+let HI = true, ULTRA = false; // ULTRA = extra smooth, only for the 360° view
 const mix = (a, b, t) => a + (b - a) * t;
 
 // Petal outline: how wide it is at t (0 = base, 1 = tip). k is where it is widest, p how blunt the tip is.
@@ -18,7 +18,7 @@ const SHAPES = {
 // One petal growing along +x and curling upwards. Angles are degrees above flat.
 // notch dents the tip, ruf waves the edge, frill cuts it into little teeth, vein darkens the middle line, rim lightens the edge.
 function petal({ len, wid, tilt = 20, bend = 0, cup = .25, shape = 'round', c0, c1, seg = 7, notch = 0, ruf = 0, frill = 0, vein = .12, rim = .16, ao = .3, fine = wid >= .12 }) { // fine = smoother, for big petals you see up close
-  const n = HI ? seg + (fine ? 4 : 0) : Math.min(seg, 3), across = HI && (wid >= .07 || frill) ? (frill || fine ? 8 : ruf ? 6 : 4) : 2, W = across + 1;
+  const big = ULTRA && wid >= .05, n = big ? Math.round((seg + (fine ? 4 : 0)) * 1.8) : HI ? seg + (fine ? 4 : 0) : Math.min(seg, 3), across = big && !frill ? (wid >= .1 ? 14 : 8) : HI && (wid >= .07 || frill) ? (frill || fine ? 8 : ruf ? 6 : 4) : 2, W = across + 1;
   const P = [], C = [], I = [], a = col(c0), b = col(c1 || c0), w = SHAPES[shape];
   let x = 0, y = 0, last = 0;
   for (let i = 0; i <= n; i++) {
@@ -47,7 +47,7 @@ const wob = i => { const s = Math.sin(i * 127.1 + 3.7) * 43758.5; return (s - Ma
 
 class Head extends Mesher {
   constructor(base = M4(0, 0, 0)) { super(); this.base = base; this.k = 0; }
-  put(g, m, c, shade) { return this.add(g, this.base.clone().multiply(m), c, shade); }
+  put(g, m, c, shade) { return this.add(ULTRA && SMOOTH.get(g) || g, this.base.clone().multiply(m), c, shade); }
   // Petals in a circle. No two are quite the same, like on a real flower.
   ring(n, o) {
     const g = petal({ ...o, fine: o.fine ?? (n <= 8 && o.wid >= .1) }), loose = o.loose ?? 1;
@@ -72,20 +72,26 @@ class Head extends Mesher {
   }
 }
 const rod = new T.CylinderGeometry(1, 1, 1, 4, 1, true), torus = new T.TorusGeometry(1, .16, 8, 24), torusFar = new T.TorusGeometry(1, .16, 4, 12);
+// Rounder stand-ins for the simple shapes, for the 360° view.
+const SMOOTH = new Map([[bead, new T.SphereGeometry(1, 9, 6)], [ballFar, new T.SphereGeometry(1, 14, 10)], [ballMid, new T.SphereGeometry(1, 20, 14)], [ball, new T.SphereGeometry(1, 28, 20)], [rod, new T.CylinderGeometry(1, 1, 1, 8, 1, true)], [torus, new T.TorusGeometry(1, .16, 14, 56)]]);
 const layers = (h, rows) => rows.forEach((r, i) => h.ring(r.n, { off: i * .62, ...r }));
 const floret = f => { const h = new Head(); f(h); return h.build(); };
 const GA = 2.39996, STEM = .5, FACE = .5;
 
-const roseOf = (dark, mid, lite) => h => {
-  layers(h, [
-    { n: 5, len: .175, wid: .185, tilt: 2, bend: 62, cup: .35, shape: 'drop', c0: mid, c1: lite },
-    { n: 5, len: .165, wid: .175, tilt: 24, bend: 58, cup: .45, shape: 'drop', c0: dark, c1: lite, y: .006 },
-    { n: 5, len: .155, wid: .155, tilt: 44, bend: 52, cup: .6, shape: 'drop', c0: dark, c1: mid, y: .01 },
-    { n: 4, len: .15, wid: .13, tilt: 60, bend: 44, cup: .8, shape: 'drop', c0: dark, c1: mid, y: .014 },
-    { n: 4, len: .145, wid: .1, tilt: 74, bend: 28, cup: 1, shape: 'drop', c0: dark, c1: mid, y: .018 },
-    { n: 3, len: .14, wid: .066, tilt: 84, bend: 14, cup: 1.2, shape: 'drop', c0: dark, c1: dark, y: .02 }]);
-  sepals(h);
-};
+// A petal shaped like a piece of a cup, standing around the middle of the flower. Each one starts just inside its neighbour, like in a real rose, so they never cut through each other.
+function shell({ r, h, arc, flare = 0, slip = .01, base = .4, c0, c1, ruf = 0, rim = .3 }) {
+  const n = ULTRA ? 12 : HI ? 6 : 3, m = Math.max(HI ? 6 : 3, Math.round(arc * (ULTRA ? 10 : HI ? 5 : 1.6))), P = [], C = [], I = [], a = col(c0), b = col(c1);
+  for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
+    const t = i / n, s = j / m * 2 - 1, e = Math.abs(s), q = r * (base + (1 - base) * Math.sin(Math.min(1, t * 1.25) * Math.PI / 2)) + s * slip + flare * t ** 4 * (1 - e ** 4 * .4), y = h * t * (1 - .34 * e ** 3) - flare * .3 * t ** 7 + ruf * Math.sin(s * arc * 5 + r * 90) * t * t, w = s * arc / 2;
+    P.push(Math.cos(w) * q, y, Math.sin(w) * q); const z = t ** 1.4, k = (.55 + .45 * t) * (1 - .1 * (1 - e) * (1 - t)), l = rim * t ** 5; C.push(mix(mix(a.r, b.r, z) * k, b.r + (1 - b.r) * .25, l), mix(mix(a.g, b.g, z) * k, b.g + (1 - b.g) * .25, l), mix(mix(a.b, b.b, z) * k, b.b + (1 - b.b) * .25, l));
+    if (i && j) { const o = i * (m + 1) + j, u = m + 1; I.push(o - u - 1, o - u, o - 1, o - u, o, o - 1); }
+  }
+  const g = solidGeo(P, C, I); g.computeVertexNormals(); return g;
+}
+// rows = [how many, radius, height, how far the lip rolls out, width as a share of the circle]. color(row, petal) gives the two colours.
+const shells = (h, rows, color, o = {}) => rows.forEach(([n, r, hh, flare, wide], i) => { for (let q = 0; q < n; q++) { const [c0, c1] = color(i, q), j = i * 7 + q; h.put(shell({ r, h: hh * (1 + wob(j) * .04), arc: Math.PI * 2 / n * wide, flare, slip: r * .085, c0, c1, ...o }), M4(0, o.y || 0, 0, 0, i * 2.1 + q / n * Math.PI * 2 + wob(j + 40) * .08), null, 1 + wob(j + 80) * .05); } if (i === rows.length - 1) egg(h, [0, (o.y || 0) + .012, 0], [r * .5, hh * .22, r * .5], color(i, 0)[0]); }); // the last part closes the bottom
+const ROSE = [[1, .014, .15, 0, .97], [2, .029, .153, .002, 1.3], [3, .046, .155, .004, 1.32], [3, .065, .155, .008, 1.35], [4, .085, .15, .014, 1.35], [5, .106, .138, .024, 1.35], [5, .125, .118, .042, 1.35]];
+const roseOf = (c0, c1, c2, o) => h => { const a = col(c1), b = col(c2), at = t => '#' + new T.Color().copy(a).lerp(b, t).getHexString(); shells(h, ROSE, i => [c0, at(i / 6)], o); sepals(h); };
 const sepals = (h, len = .1, n = 5) => h.ring(n, { len, wid: .035, tilt: -12, bend: -35, shape: 'point', c0: '#3f8a41', c1: '#79bf5c', y: -.004 });
 
 // Little flowers spread over a dome, all facing outwards. how = how far round the dome they go.
@@ -95,7 +101,7 @@ function dome(h, f, n, r, y, k, how = 1.6) {
     h.put(Array.isArray(f) ? f[i % f.length] : f, new T.Matrix4().compose(new T.Vector3(v.x * r, y + v.y * r * .85, v.z * r), q, new T.Vector3(k, k, k)), null, 1 + wob(i + 3) * .07); }
 }
 // A thin stalk from point a to point b.
-function link(h, a, b, r, c) { const A = new T.Vector3(...a), d = new T.Vector3(...b).sub(A), l = d.length(); h.put(rod, new T.Matrix4().compose(A.addScaledVector(d, .5), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()), new T.Vector3(r, l * 1.05, r)), c); }
+function link(h, a, b, r, c) { const A = new T.Vector3(...a), d = new T.Vector3(...b).sub(A), l = d.length(); (h.put || h.add).call(h, rod, new T.Matrix4().compose(A.addScaledVector(d, .5), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()), new T.Vector3(r, l * 1.05, r)), c); }
 const dotAt = (h, [x, y, z], r, c) => h.put(!HI ? (r < .02 ? beadFar : ballFar) : r < .013 ? bead : r < .03 ? ballFar : r < .065 ? ballMid : ball, M4(x, y, z, 0, 0, 0, r), c);
 const egg = (h, [x, y, z], [a, b, c], k, rz = 0) => h.put(!HI ? (Math.max(a, b, c) < .02 ? beadFar : ballFar) : Math.max(a, b, c) < .022 ? bead : Math.max(a, b, c) < .065 ? ballMid : ball, M4(x, y, z, 0, 0, rz, a, b, c), k);
 // A little smile on a face that looks up (leaning heads), and a full face that looks forward.
@@ -198,16 +204,13 @@ const RECIPES = {
   lily: { lean: FACE * 1.2, make(h) { const o = { cup: .3, shape: 'point', bend: -96, seg: 9, loose: .5 };
     h.ring(3, { len: .28, wid: .11, tilt: 60, ...o, c0: '#c3e08a', c1: '#ffffff' }); h.ring(3, { len: .275, wid: .13, tilt: 56, ...o, off: 1.047, c0: '#ff8fb8', c1: '#fff6fa', vein: .16 });
     h.threads(6, .075, .17, '#cfe8a0', '#b5451a', .015); h.put(rod, M4(0, .1, 0, 0, 0, 0, .006, .2, .006), '#cfe8a0'); h.ball(0, .2, 0, .012, '#8a5fa8', .7); } },
-  ranunculus: { make(h) { [[9, 2, .175], [9, 20, .165], [8, 36, .15], [8, 50, .135], [7, 62, .12], [6, 73, .105], [5, 82, .092]].forEach(([n, tilt, len], i) =>
-    h.ring(n, { len, wid: .135 - i * .013, tilt, bend: 52 - i * 4, cup: .5, off: i * .4, y: i * .003, seg: 5, shape: 'drop', c0: '#e8551f', c1: ['#ffc7a0', '#ffb88c', '#ffa978', '#ff9a64', '#ff8c53', '#f97f45', '#ee7138'][i] })); h.ball(0, .05, 0, .024, '#7fae3f'); } },
+  ranunculus: { make(h) { shells(h, [[1, .012, .1, 0, .97], [3, .025, .106, 0, 1.35], [4, .039, .112, 0, 1.35], [5, .053, .116, .002, 1.35], [5, .067, .118, .004, 1.35], [6, .082, .117, .008, 1.35], [6, .097, .111, .014, 1.35], [7, .111, .1, .024, 1.35], [7, .124, .082, .038, 1.35]], i => [i < 2 ? '#c9b04a' : '#f07a35', i < 2 ? '#ff9d4d' : i < 6 ? '#ffae70' : '#ffc79a']); } },
   hydrangea: { thick: 1.5, leaf: 'wide', make(h) {
     const fl = ['#5b86ee', '#7aa3ff', '#9a93ff', '#8ec5ff', '#b8a4ff'].map(c => floret(b => { b.ring(4, { len: .043, wid: .046, tilt: 8, bend: 10, seg: HI ? 4 : 2, shape: 'drop', c0: '#e9f0ff', c1: c }); if (HI) b.put(bead, M4(0, .005, 0, 0, 0, 0, .006), '#f5f2c0'); }));
     h.ball(0, .06, 0, .12, '#4469bd', .8); const N = HI ? 72 : 44;
     for (let i = 0; i < N; i++) { const t = (i + .5) / N, ph = Math.acos(1 - 1.6 * t), a = i * GA, n = new T.Vector3(Math.sin(ph) * Math.cos(a), Math.cos(ph), Math.sin(ph) * Math.sin(a)), r = 1 + wob(i) * .05;
       h.put(fl[i * 3 % 5], new T.Matrix4().compose(new T.Vector3(n.x * .148 * r, .06 + n.y * .12 * r, n.z * .148 * r), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), n).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), i)), new T.Vector3().setScalar(HI ? 1 : 1.25)), null, 1 + wob(i + 7) * .08); } } },
-  peony: { leaf: 'wide', make(h) { const o = { cup: .55, shape: 'drop', ruf: .04, rim: .2, ao: .38, loose: .8 }; layers(h, [
-    { n: 6, len: .24, wid: .23, tilt: -8, bend: 78, c0: '#d63a7b', c1: '#ffb3d0', ...o }, { n: 7, len: .225, wid: .2, tilt: 10, bend: 80, c0: '#d63a7b', c1: '#ff9fc4', ...o }, { n: 7, len: .21, wid: .175, tilt: 26, bend: 78, c0: '#d03374', c1: '#ff8cb8', ...o },
-    { n: 7, len: .19, wid: .145, tilt: 42, bend: 68, c0: '#c92c6d', c1: '#ff7aad', ...o }, { n: 7, len: .175, wid: .115, tilt: 58, bend: 50, c0: '#c02565', c1: '#ff6ca4', frill: .05, ...o }, { n: 6, len: .165, wid: .09, tilt: 74, bend: 24, c0: '#b81f5e', c1: '#ff5f9b', frill: .06, ...o }]); } },
+  peony: { leaf: 'wide', make(h) { shells(h, [[2, .016, .15, 0, 1.2], [4, .036, .16, .002, 1.4], [5, .058, .166, .004, 1.4], [6, .082, .168, .008, 1.4], [6, .108, .164, .014, 1.4], [6, .136, .15, .024, 1.4], [6, .16, .122, .045, 1.4]], i => [['#b81f5e', '#c02565', '#c92c6d', '#d03374', '#d63a7b', '#dd4a88', '#e35a94'][i], ['#ff5f9b', '#ff6ca4', '#ff7aad', '#ff8cb8', '#ff9cc3', '#ffaace', '#ffbcd8'][i]], { ruf: .006, base: .35, rim: .4 }); } },
   calla: { leaf: 'wide', make(h) {
     const P = [], C = [], I = [], n = HI ? 26 : 12, m = HI ? 10 : 5, a = col('#b9d98a'), b = col('#fffdf6');
     for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) {
@@ -241,7 +244,7 @@ const RECIPES = {
     h.ring(n, { len, wid: .115 - i * .006, tilt, bend: 44, off: i * .37, c1, ...o })); h.put(new T.CylinderGeometry(.045, .026, .07, 14), M4(0, .05, 0), '#e8d24a'); h.seeds(11, .036, .088, .0065, ['#7f9c2f'], 0); h.threads(26, .062, .07, '#ffe58a', '#ffc21f', .008); } },
   protea: { thick: 1.8, leaf: 'wide', make(h) { const o = { cup: .7, shape: 'point', rim: .45 }; [[13, 26, .235, '#f4527f'], [13, 40, .235, '#ff6f97'], [12, 54, .23, '#ff8cad'], [11, 66, .215, '#ffa9c1']].forEach(([n, tilt, len, c1], i) =>
     h.ring(n, { len, wid: .068, tilt, bend: 28, off: i * .25, c0: '#86a05c', c1, ...o })); h.ball(0, .085, 0, .066, '#d98a9f', 1.25); h.seeds(80, .068, .115, .009, ['#8e3b5a', '#c9607f', '#f2a7b8'], 1); } },
-  blackrose: { make: roseOf('#0b0309', '#33102a', '#74305c') },
+  blackrose: { make: roseOf('#0b0309', '#2a0c22', '#5c2348', { rim: .12 }) },
   daisy: { lean: FACE * 1.1, make(h) { const o = { shape: 'strap', vein: .06, ao: .16 }; layers(h, [
     { n: 17, len: .185, wid: .068, r: .03, tilt: -2, bend: 14, c0: '#f3e7c4', c1: '#ffffff', ...o }, { n: 16, len: .17, wid: .062, r: .03, tilt: 9, bend: 14, y: .008, c0: '#fff2d0', c1: '#ffffff', ...o }]);
     h.ball(0, .008, 0, .056, '#e89c08', .5); h.seeds(90, .058, .022, .0078, ['#ffd843', '#ffc51f', '#f7ab0a'], .35); sepals(h, .1, 10); } },
@@ -277,7 +280,7 @@ const RECIPES = {
     const n = HI ? 21 : 17; for (let i = 0; i < n; i++) { const t = i / n, a = i * GA, k = 1.08 - t * .64; h.put(bell, M4(Math.cos(a) * .022, .05 + t * .36, Math.sin(a) * .022, 0, -a, -2.05 + t * .55, k), null, 1 + wob(i) * .06); }
     h.put(rod, M4(0, .21, 0, 0, 0, 0, .009, .44, .009), '#5c9a50'); h.ball(0, .435, 0, .014, '#a9d06a', 1.8); } },
   camellia: { leaf: 'wide', lean: FACE * .5, make(h) { const o = { shape: 'round', cup: .3, rim: .28, vein: .05, ao: .4, loose: .25, c0: '#a80f2c' };
-    [[8, 0, .2, .15], [8, 13, .18, .14], [7, 26, .158, .125], [7, 39, .135, .108], [6, 52, .112, .09], [5, 66, .09, .07], [4, 78, .07, .05]].forEach(([n, tilt, len, wid], i) => h.ring(n, { len, wid, tilt, bend: 20, off: i * .4, y: i * .009, seg: 5, c1: ['#ff4a5f', '#fa4259', '#f33a52', '#ea334b', '#e02d45', '#d4273f', '#c62138'][i], ...o })); } },
+    [[8, 0, .2, .15], [8, 13, .18, .14], [7, 26, .158, .125], [7, 39, .135, .108], [6, 52, .112, .09]].forEach(([n, tilt, len, wid], i) => h.ring(n, { len, wid, tilt, bend: 20, off: i * .4, y: i * .009, seg: 5, c1: ['#ff4a5f', '#fa4259', '#f33a52', '#ea334b', '#e02d45', '#d4273f', '#c62138'][i], ...o })); shells(h, [[1, .012, .09, 0, .97], [3, .025, .092, .002, 1.3], [4, .041, .09, .006, 1.3]], () => ['#8c0a24', '#dc2c48'], { y: .036, rim: .2 }); } },
   magnolia: { leaf: 'wide', thick: 1.7, make(h) { const o = { cup: .5, shape: 'drop', seg: 8, vein: .1, rim: .1, ao: .12, loose: .5 };
     layers(h, [{ n: 6, len: .27, wid: .165, tilt: 8, bend: 58, c0: '#e0569b', c1: '#fff7fa', ...o }, { n: 5, len: .26, wid: .16, tilt: 36, bend: 50, c0: '#e6669f', c1: '#ffffff', ...o }, { n: 3, len: .235, wid: .14, tilt: 58, bend: 40, c0: '#ea78aa', c1: '#ffffff', ...o }]);
     h.ball(0, .06, 0, .026, '#a7c957', 2); h.seeds(24, .03, .02, .009, ['#e2557f', '#c13a68'], .4); } },
@@ -312,7 +315,7 @@ const RECIPES = {
   star: { lean: FACE * 1.5, make(h) { h.put(starGeo(.25, .115, .055, '#ffb300', '#fff06a'), M4(0, .02, 0, 0, Math.PI / 2)); h.ring(10, { len: .2, wid: .06, tilt: -4, bend: 6, off: .314, y: -.012, shape: 'point', c0: '#ff8a00', c1: '#ffe9a8' }); h.ball(0, .068, 0, .034, '#ffffff', .6); const n = HI ? 10 : 5; for (let i = 0; i < n; i++) { const a = i / n * 6.283 + .314; h.ball(Math.cos(a) * .225, .055 + (i % 2) * .03, Math.sin(a) * .225, .0115, '#fffbe0'); } } },
   moon: { lean: FACE * 1.5, make(h) { layers(h, [{ n: 9, len: .22, wid: .11, tilt: 2, bend: 14, c0: '#2b4fa8', c1: '#bfe0ff', rim: .3 }, { n: 9, len: .18, wid: .095, tilt: 14, bend: 14, y: .008, c0: '#365fc0', c1: '#dcefff', rim: .3 }]); h.put(crescent(.115, .045), M4(0, .062, 0, 0, .5)); for (const [x, z, r] of [[.045, -.01, .014], [.015, .05, .009], [.075, .045, .008]]) h.ball(x, .062, z, r, '#fff6b8'); } },
   heart: { lean: FACE * 1.3, make(h) { const g = heart(.235, '#d40a50', '#ff5f9c', .06), k = heart(.12, '#ffb3d0', '#ffffff', .06); for (let i = 0; i < 4; i++) { h.put(g, M4(0, 0, 0, 0, i * 1.571 + .785, .12)); h.put(k, M4(0, .02, 0, 0, i * 1.571 + .785, .2)); } h.ring(4, { len: .19, wid: .07, tilt: 0, bend: 10, y: -.006, shape: 'point', c0: '#3f8a41', c1: '#8fd06a', loose: 0 }); h.ball(0, .035, 0, .026, '#fff0a0', .8); h.seeds(16, .026, .045, .0075, ['#ffd23f', '#ffb300'], .5); } },
-  rainbow: { make(h) { const C = ['#ff2d46', '#ff8a1f', '#ffe11f', '#2fc95a', '#1fa0ff', '#8a45ff']; [[5, 2, 62, .185, .19], [5, 24, 58, .172, .178], [5, 44, 52, .16, .158], [4, 60, 44, .153, .132], [4, 74, 28, .147, .102], [3, 84, 14, .142, .068]].forEach(([n, tilt, bend, len, wid], i) => { for (let q = 0; q < n; q++) h.ring(1, { len, wid, tilt, bend, cup: .35 + i * .16, shape: 'drop', off: i * .62 + q / n * 6.283, y: i * .004, c0: C[(i + q) % 6], c1: C[(i + q) % 6], rim: .3, ao: .28 }); }); sepals(h); } },
+  rainbow: { make(h) { const C = ['#ff2d46', '#ff8a1f', '#ffe11f', '#2fc95a', '#1fa0ff', '#8a45ff']; shells(h, ROSE, (i, q) => [C[(i + q * 2) % 6], C[(i + q * 2) % 6]], { rim: .2 }); sepals(h); } },
   snow: { lean: FACE * 1.5, make(h) { const c = '#e9f8ff', d = '#7fd0ff'; for (let i = 0; i < 6; i++) { const base = M4(0, .02, 0, 0, i / 6 * 6.283); const bar = (x, z, a, len, w) => h.put(shard, base.clone().multiply(M4(x + Math.cos(a) * len / 2, 0, -Math.sin(a) * len / 2 + z, 0, a, -Math.PI / 2, w, len, w)), i % 2 ? c : '#d3f0ff'); bar(.02, 0, 0, .24, .017); for (const [x, l] of [[.085, .085], [.15, .07], [.2, .042]]) for (const s of [-1, 1]) bar(x, 0, s * 1.02, l, .0125); }
     h.ring(12, { len: .15, wid: .055, tilt: 0, bend: 10, y: -.004, shape: 'point', c0: '#2f8fe0', c1: '#a9e2ff' }); h.ring(6, { len: .075, wid: .05, tilt: 24, bend: 12, y: .03, off: .52, shape: 'point', c0: d, c1: '#ffffff' }); h.ball(0, .045, 0, .024, '#ffffff', .8); } },
   fire: { make(h) { const o = { cup: .5, shape: 'point', seg: 9, vein: 0, ao: .05, rim: .05, loose: 1.6 }; layers(h, [{ n: 6, len: .27, wid: .125, tilt: 26, bend: 74, c0: '#c40a00', c1: '#ff5a0a', ...o }, { n: 6, len: .27, wid: .115, tilt: 46, bend: 52, c0: '#ff3a00', c1: '#ff9d0a', ...o }, { n: 5, len: .255, wid: .1, tilt: 62, bend: 36, c0: '#ff7a00', c1: '#ffd21f', ...o }, { n: 4, len: .22, wid: .08, tilt: 76, bend: 20, c0: '#ffb300', c1: '#fff7a8', ...o }]); for (let i = 0; i < 7; i++) h.ball(Math.cos(i * GA) * (.05 + i * .012), .27 + (i % 3) * .035, Math.sin(i * GA) * (.05 + i * .012), .0095, i % 2 ? '#ffe45a' : '#ff8a1f', 1.4); } },
@@ -397,6 +400,9 @@ function buildFlower(id) {
 const buildAll = hi => { HI = hi; const o = Object.fromEntries(FLOWERS.map(x => [x.id, buildFlower(x.id)])); HI = true; return o; };
 export const GEO = buildAll(true), GEO_FAR = buildAll(false);
 
+const smooth = {}; // made the first time a flower is looked at in the 360° view
+const smoothFlower = id => { if (!smooth[id]) { ULTRA = true; smooth[id] = buildFlower(id); ULTRA = false; } return smooth[id]; };
+
 export const windTime = { value: 0 };
 export const flowerMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
 flowerMat.onBeforeCompile = s => {
@@ -425,39 +431,91 @@ function paperColor(p, u, v, nu) { // u = panel number around, v = 0 bottom to 1
     default: return p.color;
   }
 }
-// A paper cone with a wavy top edge, drawn panel by panel so patterns stay crisp.
-function wrapCone(p, bottom, top, y0, y1, wave, plain) {
-  const nu = p.style && !plain ? 48 : 32, nv = p.style && !plain ? 14 : 3, P = [], C = [], c = new T.Color();
-  const at = (u, v) => { const a = u / nu * Math.PI * 2, r = mix(bottom, top, v ** 1.15) * (1 + Math.cos(a * 8) * wave * v), y = mix(y0, y1, v) + Math.cos(a * 8) * wave * .5 * v * v; return [Math.cos(a) * r, y, Math.sin(a) * r]; };
+// A paper cone with soft folds and a wavy top edge. The pattern is drawn cell by cell so it stays crisp, while the shape itself is smooth.
+function wrapCone(p, bottom, top, y0, y1, wave, plain, fine) {
+  const k = fine ? 2 : 1, nu = 48 * k, nv = plain ? 3 * k : p.style ? 14 : 4 * k, P = [], N = [], C = [], c = new T.Color(), a3 = new T.Vector3(), b3 = new T.Vector3();
+  const at = (u, v) => { const a = u / nu * Math.PI * 2, w = Math.cos(a * 8), r = mix(bottom, top, v ** 1.15) * (1 + w * wave * v + Math.cos(a * 16) * .045 * (1 - v) ** 2); return [Math.cos(a) * r, mix(y0, y1, v) + w * wave * .5 * v * v, Math.sin(a) * r]; };
+  const grid = Array.from({ length: nu + 1 }, (_, u) => Array.from({ length: nv + 1 }, (_, j) => {
+    const v = j / nv, d = (x, y, o) => { const m = at(...x), n = at(...y); return o.set(m[0] - n[0], m[1] - n[1], m[2] - n[2]); };
+    d([u + .2, v], [u - .2, v], a3); d([u, Math.min(1, v + .02)], [u, Math.max(0, v - .02)], b3); b3.cross(a3).normalize(); if (y1 < y0) b3.negate(); return [at(u, v), [b3.x, b3.y, b3.z], .92 + .08 * Math.cos(u / nu * Math.PI * 16)];
+  }));
   for (let u = 0; u < nu; u++) for (let j = 0; j < nv; j++) {
-    const v = j / nv, w = (j + 1) / nv, k = plain ? plain : paperColor(p, u, v, nu); if (Array.isArray(k)) c.copy(col(k[0])).lerp(col(k[1]), k[2]); else c.copy(col(k));
-    const s = .84 + .16 * v + (u % 4 === 0 ? -.05 : 0);
-    P.push(...at(u, v), ...at(u + 1, w), ...at(u + 1, v), ...at(u, v), ...at(u, w), ...at(u + 1, w)); for (let q = 0; q < 6; q++) C.push(c.r * s, c.g * s, c.b * s);
+    const q = plain ? plain : paperColor(p, Math.floor(u / k), j / nv, 48); if (Array.isArray(q)) c.copy(col(q[0])).lerp(col(q[1]), q[2]); else c.copy(col(q));
+    for (const [x, y] of [[0, 0], [1, 1], [1, 0], [0, 0], [0, 1], [1, 1]]) { const [pos, nor, f] = grid[u + x][j + y], s = f * (.84 + .16 * (j + y) / nv); P.push(...pos); N.push(...nor); C.push(c.r * s, c.g * s, c.b * s); }
   }
-  const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('color', new T.BufferAttribute(new Float32Array(C), 3)); g.computeVertexNormals(); return g;
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('normal', new T.BufferAttribute(new Float32Array(N), 3)); g.setAttribute('color', new T.BufferAttribute(new Float32Array(C), 3)); return g;
+}
+// A strip of ribbon along a path in the x-y plane, facing z. wide(t) is its width; notch cuts a V in the end.
+function ribbon(path, wide, color, notch) {
+  const n = path.length - 1, P = [], C = [], I = [], c = col(color);
+  path.forEach(([x, y, z], i) => {
+    const a = path[Math.max(0, i - 1)], b = path[Math.min(n, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, w = wide(i / n) / 2, s = .86 + .14 * Math.sin(i / n * Math.PI);
+    for (const k of [-1, 0, 1]) { const back = i === n && notch && !k ? notch : 0; P.push(x - (b[1] - a[1]) / l * w * k - (b[0] - a[0]) / l * back, y + (b[0] - a[0]) / l * w * k - (b[1] - a[1]) / l * back, z - (k ? 0 : w * .12)); C.push(c.r * s, c.g * s, c.b * s); }
+    if (i) for (const k of [0, 1]) { const o = i * 3 + k; I.push(o - 3, o, o - 2, o - 2, o, o + 1); }
+  });
+  const g = solidGeo(P, C, I); g.computeVertexNormals(); return g;
+}
+// The ribbon around the paper: a soft band that widens with it. Only its outside is drawn, so nothing shows through from below.
+function ribbonBand(r, slope) {
+  const P = [], C = [], I = [], n = 40; for (let i = 0; i <= n; i++) for (let j = 0; j < 5; j++) { const a = i / n * Math.PI * 2, y = .008 + j * .009, q = r + Math.max(0, y - .02) * slope * 1.25 + Math.max(0, .02 - y) * .9 + (j % 4 ? .005 : 0); P.push(Math.cos(a) * q, y, Math.sin(a) * q); C.push(1, 1, 1); if (i && j) { const o = i * 5 + j; I.push(o, o - 5, o - 1, o - 5, o - 6, o - 1); } }
+  const g = solidGeo(P, C, I); g.computeVertexNormals(); return g;
 }
 const bowCache = {};
-// A bouquet as one mesh. Its handle is at the origin, flowers point up. More flowers make it wider and taller.
-export function bouquetGeo(items, paperId, wrapped = true) {
-  const n = items.length, spread = Math.min(.82, .16 + Math.sqrt(n) * .125), extra = wrapped ? Math.max(0, Math.sqrt(n) - 2) * .075 : 0;
-  // In big bouquets only the dozen flowers facing you get the detailed version.
-  const facing = new Set(items.map((_, i) => [i, Math.sin(-i * GA) * Math.sqrt(i) - (i < 4 ? 9 : 0)]).sort((a, b) => a[1] - b[1]).slice(0, 13).map(x => x[0]));
-  const parts = items.map((x, i) => {
-    const q = Math.sqrt((i + .3) / Math.max(1, n)) * spread, a = i * GA;
-    return { geo: (facing.has(i) ? GEO : GEO_FAR)[x.id], m: new T.Matrix4().makeRotationAxis(new T.Vector3(Math.cos(a), 0, Math.sin(a)), q).multiply(M4(0, .02 + extra - q * .05, 0, 0, a * .3)) };
-  });
-  if (wrapped) {
-    const p = PAPERS.find(x => x.id === paperId) || PAPERS[0], h = .4 + extra * .75, top = Math.tan(Math.min(.8, spread)) * h * .92 + .07, tie = .045 + top * .12, W = new Mesher();
-    W.add(wrapCone(p, tie * .8, top * .97, .03, h * 1.13, .05, '#fffdfa')); W.add(wrapCone(p, tie, top, 0, h, .035));
-    W.add(wrapCone(p, tie, tie * 1.7, .03, -.09, .06)); // the gathered end below the ribbon
-    W.add(torus, M4(0, .035, 0, Math.PI / 2, 0, 0, tie * 1.12, tie * 1.12, tie * 1.6), p.ribbon);
-    const key = p.ribbon; bowCache[key] ||= [petal({ len: .13, wid: .085, tilt: 34, bend: -50, cup: .9, shape: 'drop', c0: key, c1: key, rim: .1 }), petal({ len: .17, wid: .04, tilt: -50, bend: -30, shape: 'fan', c0: key, c1: key, rim: .1 })];
-    const s = .75 + top;
-    for (const a of [-.75, -2.39]) W.add(bowCache[key][0], M4(0, .035, tie * 1.1, 0, a, 0, s)); for (const a of [-1.2, -1.94]) W.add(bowCache[key][1], M4(0, .035, tie * 1.1, 0, a, 0, s)); W.add(ball, M4(0, .04, tie * 1.25, 0, 0, 0, .02 * s), p.ribbon);
-    parts.push({ geo: W.build(), m: M4(0, 0, 0) });
+// A tied bow: two open loops, two tails with a notch, and a knot. About .26 wide, facing +z.
+function bow(color) {
+  if (bowCache[color]) return bowCache[color];
+  const W = new Mesher(), steps = 16;
+  for (const s of [-1, 1]) {
+    // out along the front, round the end and home along the back
+    W.add(ribbon(Array.from({ length: steps + 1 }, (_, i) => { const t = i / steps, x = Math.sin(t * Math.PI) ** .8; return [s * x * .135, x * .03 + Math.sin(t * Math.PI * 2) * .012, .012 + Math.sin(t * Math.PI * 2) * .034]; }), t => .024 + .05 * Math.sin(t * Math.PI) ** .7, color));
+    W.add(ribbon(Array.from({ length: 9 }, (_, i) => { const t = i / 8; return [s * (.008 + t * .058 + t * t * .012), -t * .17, .008 + Math.sin(t * 4) * .012]; }), t => .02 + .024 * Math.min(1, t * 2), color, .02));
   }
-  return merge(parts);
+  W.add(ball, M4(0, .002, .014, 0, 0, 0, .021, .025, .018), color); return bowCache[color] = W.build();
 }
+
+// How wide each flower's head is, so bouquets can give it enough room.
+const sizeOf = {};
+function headSize(id) {
+  if (sizeOf[id]) return sizeOf[id];
+  const P = GEO_FAR[id].attributes.position, n = GEO_FAR[id].userData.cut.v, from = (RECIPES[id].stem || STEM) * .8; let x0 = 0, x1 = 0, z0 = 0, z1 = 0;
+  for (let i = 0; i < n; i++) if (P.getY(i) > from) { const x = P.getX(i), z = P.getZ(i); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  return sizeOf[id] = Math.min(.19, Math.max(.05, (x1 - x0 + z1 - z0) / 4));
+}
+// Where each flower goes: x, z = how far it leans out in each direction (in radians). Flowers push each other apart until everyone has room.
+function arrange(items, reach) {
+  const n = items.length, r = items.map(x => Math.atan(headSize(x.id) * .82 / reach)), max = Math.min(.92, Math.max(.24, Math.sqrt(r.reduce((s, x) => s + x * x, 0)) * .93 - (n > 1 ? .07 : 0)));
+  const at = items.map((_, i) => { const q = Math.sqrt((i + .3) / n) * max, a = i * GA; return { x: -Math.sin(a) * q, z: Math.cos(a) * q }; });
+  for (let step = 0; step < 40; step++) {
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const a = at[i], b = at[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || .001, o = (r[i] + r[j] - d) * .3; if (o > 0) { const kx = dx / d * o, kz = dz / d * o; a.x -= kx; a.z -= kz; b.x += kx; b.z += kz; } }
+    for (const a of at) { a.x *= .975; a.z *= .975; const q = Math.hypot(a.x, a.z); if (q > max) { a.x *= max / q; a.z *= max / q; } }
+  }
+  return { at, max };
+}
+let sprig = null;
+// A bouquet as one mesh. Its handle is at the origin, flowers point up and look outward, so it's nice from every side. More flowers make it wider and taller.
+// fine = every flower in full detail, for looking at it up close. Otherwise only the dozen flowers on the front get that.
+export function bouquetGeo(items, paperId, wrapped = true, fine = false) {
+  const n = items.length;
+  if (!wrapped) { const spread = Math.min(.82, .16 + Math.sqrt(n) * .125); return merge(items.map((x, i) => { const q = Math.sqrt((i + .3) / Math.max(1, n)) * spread, a = i * GA; return { geo: GEO[x.id], m: new T.Matrix4().makeRotationAxis(new T.Vector3(Math.cos(a), 0, Math.sin(a)), q).multiply(M4(0, .02 - q * .05, 0, 0, a * .3)) }; })); }
+  const extra = Math.max(0, Math.sqrt(n) - 2) * .075, reach = STEM + extra, { at, max } = arrange(items, reach), front = new Set(at.map((a, i) => [i, a.z]).sort((a, b) => b[1] - a[1]).slice(0, 13).map(x => x[0]));
+  const up = new T.Vector3(0, 1, 0), W = new Mesher(), p = PAPERS.find(x => x.id === paperId) || PAPERS[0];
+  const y1 = (reach - .075) * Math.cos(max), h = y1 / 1.1, top = Math.tan(max) * h + .045, tie = .04 + top * .1;
+  const parts = at.map((a, i) => {
+    const q = Math.hypot(a.x, a.z), id = items[i].id, out = Math.atan2(a.x, a.z), dir = new T.Vector3(q ? a.z / q : 1, 0, q ? -a.x / q : 0), lift = reach - (RECIPES[id].stem || STEM) + (1 - q / max) * Math.min(.06, n * .006) + wob(i) * .012;
+    if (i < 16) { const b = up.clone().applyAxisAngle(dir, q).multiplyScalar(lift + .08), f = i * GA, e = tie * .75 * Math.sqrt((i + .5) / Math.min(n, 16)); link(W, [b.x, b.y, b.z], [Math.cos(f) * e * .8, .03, Math.sin(f) * e * .8], .0105, '#4a8f45'); link(W, [Math.cos(f) * e * .8, .035, Math.sin(f) * e * .8], [Math.cos(f) * e * 1.5, -.125 - .02 * wob(i + 5), Math.sin(f) * e * 1.5], .0105, '#5a9c4e'); }
+    return { geo: fine && n <= 15 ? smoothFlower(id) : (fine || front.has(i) ? GEO : GEO_FAR)[id], m: new T.Matrix4().makeRotationAxis(dir, q).multiply(M4(0, lift, 0, 0, i ? out + wob(i) * .25 : 0)) };
+  });
+  // leaves peeking out between the flowers and the paper
+  sprig ||= petal({ len: .2, wid: .075, tilt: 74, bend: -34, cup: .5, shape: 'point', c0: '#2f7438', c1: '#7cc45f', vein: -.22, rim: .06 });
+  const leaves = Math.round(5 + max * 9); for (let i = 0; i < leaves; i++) { const a = i / leaves * Math.PI * 2 + wob(i) * .2, r = Math.tan(max) * (y1 - .1); parts.push({ geo: sprig, m: M4(Math.cos(a) * r, y1 - .1, -Math.sin(a) * r, 0, a, -max * .75, .9 + .2 * wob(i + 9)) }); }
+  for (let i = 0; n > 4 && i < n; i++) { const a = i * GA + 1.1, q = Math.sqrt((i + .8) / n) * max * .8; parts.push({ geo: sprig, m: new T.Matrix4().makeRotationAxis(new T.Vector3(Math.cos(a), 0, Math.sin(a)), q).multiply(M4(0, reach - .2, 0, 0, a * 2, 0, .95)) }); } // and some filling the gaps in the middle
+  W.add(wrapCone(p, tie * .8, top * 1.02, .03, y1, .05, '#fffdfa', fine)); W.add(wrapCone(p, tie, top, .02, h, .035, null, fine)); W.add(wrapCone(p, tie, tie * 1.75, .02, -.09, .07, null, fine)); // the last one is the gathered end below the ribbon
+  const band = tie * 1.07 + .004; W.add(ribbonBand(band, Math.max(0, top - tie) / h), M4(0, 0, 0), p.ribbon); W.add(bow(p.ribbon), M4(0, .034, band + .012, 0, 0, 0, .72 + top * .8));
+  const g = merge(parts), C = g.attributes.color.array, P = g.attributes.position.array; // deep inside the bouquet it gets darker
+  for (let i = 0; i < C.length; i += 3) { const t = Math.min(1, Math.max(0, (Math.hypot(P[i], P[i + 1], P[i + 2]) / reach - .62) / .3)), k = .55 + .45 * t; C[i] *= k; C[i + 1] *= k; C[i + 2] *= k; }
+  const whole = merge([{ geo: g, m: ID4 }, { geo: W.build(), m: ID4 }]); g.dispose(); return whole;
+}
+const ID4 = new T.Matrix4();
 
 // Draws every flower and paper once to make the menu pictures. Uses its own small renderer, then throws it away.
 export function makeIcons(size = 128) {
