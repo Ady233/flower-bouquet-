@@ -22,3 +22,7 @@ test('nothing strange in a code gets into the game', () => {
   const c = D.cleanSave(S); assert.ok(!JSON.stringify(c).includes('onerror')); assert.equal(c.floors, D.FLOORS); assert.equal(c.hand.length, D.HAND_MAX); assert.equal(c.up.growth, D.UPGRADES.growth.costs.length);
   for (const bad of [null, {}, { v: 2, money: 1 }, { v: 1, money: 'x' }, { v: 1, money: -5 }]) assert.equal(D.cleanSave(bad), null);
 });
+test('where you put each flower is kept in a code, and nonsense places are dropped', async () => {
+  const S = rich(); S.bench = D.place(S.bench, [[.5, -.25], [0, 1]]); const back = await readCode(await makeCode(S)); assert.deepEqual(back.bench.map(x => x.at), [[.5, -.25], [0, 1]]);
+  for (const at of [[5, 0], ['a', 0], [1], 'x', [null, 0]]) { S.bench[0].at = at; assert.equal(D.cleanSave(S).bench[0].at, undefined); assert.equal(D.loadGame(JSON.parse(JSON.stringify(S))).bench[0].at, undefined); }
+});

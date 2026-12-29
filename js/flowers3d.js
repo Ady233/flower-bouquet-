@@ -481,29 +481,49 @@ function headSize(id) {
   for (let i = 0; i < n; i++) if (P.getY(i) > from) { const x = P.getX(i), z = P.getZ(i); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
   return sizeOf[id] = Math.min(.19, Math.max(.05, (x1 - x0 + z1 - z0) / 4));
 }
-// Where each flower goes: x, z = how far it leans out in each direction (in radians). Flowers push each other apart until everyone has room.
+// Where each flower goes: x, z = how far it leans out in each direction (in radians). Flowers you placed yourself stay put,
+// the others push each other apart until everyone has room.
 function arrange(items, reach) {
   const n = items.length, r = items.map(x => Math.atan(headSize(x.id) * .82 / reach)), max = Math.min(.92, Math.max(.24, Math.sqrt(r.reduce((s, x) => s + x * x, 0)) * .93 - (n > 1 ? .07 : 0)));
-  const at = items.map((_, i) => { const q = Math.sqrt((i + .3) / n) * max, a = i * GA; return { x: -Math.sin(a) * q, z: Math.cos(a) * q }; });
-  for (let step = 0; step < 40; step++) {
-    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const a = at[i], b = at[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || .001, o = (r[i] + r[j] - d) * .3; if (o > 0) { const kx = dx / d * o, kz = dz / d * o; a.x -= kx; a.z -= kz; b.x += kx; b.z += kz; } }
-    for (const a of at) { a.x *= .975; a.z *= .975; const q = Math.hypot(a.x, a.z); if (q > max) { a.x *= max / q; a.z *= max / q; } }
+  const at = items.map((x, i) => { if (x.at) return { x: x.at[0] * max, z: x.at[1] * max, own: true }; const q = Math.sqrt((i + .3) / n) * max, a = i * GA; return { x: -Math.sin(a) * q, z: Math.cos(a) * q }; });
+  if (!at.every(a => a.own)) for (let step = 0; step < 40; step++) {
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const a = at[i], b = at[j]; if (a.own && b.own) continue; const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || .001, o = (r[i] + r[j] - d) * (a.own || b.own ? .6 : .3); if (o > 0) { const kx = dx / d * o, kz = dz / d * o; if (!a.own) { a.x -= kx; a.z -= kz; } if (!b.own) { b.x += kx; b.z += kz; } } }
+    for (const a of at) if (!a.own) { a.x *= .975; a.z *= .975; const q = Math.hypot(a.x, a.z); if (q > max) { a.x *= max / q; a.z *= max / q; } }
   }
-  return { at, max };
+  return { at, r, max };
 }
+// The plan of a wrapped bouquet: where everything goes, before anything is drawn.
+export function planBouquet(items) { const n = items.length, reach = STEM + Math.max(0, Math.sqrt(n) - 2) * .075; return { items, n, reach, ...arrange(items, reach) }; }
+const tiltAxis = a => { const q = Math.hypot(a.x, a.z); return new T.Vector3(q ? a.z / q : 1, 0, q ? -a.x / q : 0); };
+const liftOf = (P, i) => { const q = Math.hypot(P.at[i].x, P.at[i].z); return P.reach - (RECIPES[P.items[i].id].stem || STEM) + (1 - q / P.max) * Math.min(.06, P.n * .006) + wob(i) * .012; };
+export function flowerPose(P, i, raise = 0, size = 1) {
+  const a = P.at[i], q = Math.hypot(a.x, a.z); // it always looks outward
+  return new T.Matrix4().makeRotationAxis(tiltAxis(a), q).multiply(M4(0, liftOf(P, i) + raise, 0, 0, q > .001 ? Math.atan2(a.x, a.z) + wob(i) * .25 : 0, 0, size));
+}
+// One flower without its leaves, as detailed as the 360° view shows it.
+const alone = {};
+export function bouquetFlower(id, n) { const key = id + (n <= 15); return alone[key] ||= merge([{ geo: n <= 15 ? smoothFlower(id) : GEO[id], m: new T.Matrix4() }]); }
 let sprig = null;
 // A bouquet as one mesh. Its handle is at the origin, flowers point up and look outward, so it's nice from every side. More flowers make it wider and taller.
 // fine = every flower in full detail, for looking at it up close. Otherwise only the dozen flowers on the front get that.
 export function bouquetGeo(items, paperId, wrapped = true, fine = false) {
   const n = items.length;
   if (!wrapped) { const spread = Math.min(.82, .16 + Math.sqrt(n) * .125); return merge(items.map((x, i) => { const q = Math.sqrt((i + .3) / Math.max(1, n)) * spread, a = i * GA; return { geo: GEO[x.id], m: new T.Matrix4().makeRotationAxis(new T.Vector3(Math.cos(a), 0, Math.sin(a)), q).multiply(M4(0, .02 - q * .05, 0, 0, a * .3)) }; })); }
-  const extra = Math.max(0, Math.sqrt(n) - 2) * .075, reach = STEM + extra, { at, max } = arrange(items, reach), front = new Set(at.map((a, i) => [i, a.z]).sort((a, b) => b[1] - a[1]).slice(0, 13).map(x => x[0]));
-  const up = new T.Vector3(0, 1, 0), W = new Mesher(), p = PAPERS.find(x => x.id === paperId) || PAPERS[0];
+  const P = planBouquet(items), front = new Set(P.at.map((a, i) => [i, a.z]).sort((a, b) => b[1] - a[1]).slice(0, 13).map(x => x[0]));
+  const g = merge(items.map((x, i) => ({ geo: fine && n <= 15 ? smoothFlower(x.id) : (fine || front.has(i) ? GEO : GEO_FAR)[x.id], m: flowerPose(P, i) }))), rest = bouquetRest(P, paperId, fine);
+  shadeInside(g, P.reach); const whole = merge([{ geo: g, m: ID4 }, { geo: rest, m: ID4 }]); g.dispose(); rest.dispose(); return whole;
+}
+function shadeInside(g, reach) { // deep inside the bouquet it gets darker
+  const C = g.attributes.color.array, P = g.attributes.position.array;
+  for (let i = 0; i < C.length; i += 3) { const t = Math.min(1, Math.max(0, (Math.hypot(P[i], P[i + 1], P[i + 2]) / reach - .62) / .3)), k = .55 + .45 * t; C[i] *= k; C[i + 1] *= k; C[i + 2] *= k; }
+}
+// Everything but the flowers: stems, leaves, paper and ribbon.
+export function bouquetRest(plan, paperId, fine) {
+  const { n, at, max, reach } = plan, parts = [], up = new T.Vector3(0, 1, 0), W = new Mesher(), p = PAPERS.find(x => x.id === paperId) || PAPERS[0];
   const y1 = (reach - .075) * Math.cos(max), h = y1 / 1.1, top = Math.tan(max) * h + .045, tie = .04 + top * .1;
-  const parts = at.map((a, i) => {
-    const q = Math.hypot(a.x, a.z), id = items[i].id, out = Math.atan2(a.x, a.z), dir = new T.Vector3(q ? a.z / q : 1, 0, q ? -a.x / q : 0), lift = reach - (RECIPES[id].stem || STEM) + (1 - q / max) * Math.min(.06, n * .006) + wob(i) * .012;
-    if (i < 16) { const b = up.clone().applyAxisAngle(dir, q).multiplyScalar(lift + .08), f = i * GA, e = tie * .75 * Math.sqrt((i + .5) / Math.min(n, 16)); link(W, [b.x, b.y, b.z], [Math.cos(f) * e * .8, .03, Math.sin(f) * e * .8], .0105, '#4a8f45'); link(W, [Math.cos(f) * e * .8, .035, Math.sin(f) * e * .8], [Math.cos(f) * e * 1.5, -.125 - .02 * wob(i + 5), Math.sin(f) * e * 1.5], .0105, '#5a9c4e'); }
-    return { geo: fine && n <= 15 ? smoothFlower(id) : (fine || front.has(i) ? GEO : GEO_FAR)[id], m: new T.Matrix4().makeRotationAxis(dir, q).multiply(M4(0, lift, 0, 0, i ? out + wob(i) * .25 : 0)) };
+  at.forEach((a, i) => {
+    const b = up.clone().applyAxisAngle(tiltAxis(a), Math.hypot(a.x, a.z)).multiplyScalar(liftOf(plan, i) + .08), f = i * GA, e = tie * .75 * Math.sqrt((i + .5) / Math.max(n, 1)), c = [Math.cos(f) * e * .8, .03, Math.sin(f) * e * .8];
+    link(W, [b.x, b.y, b.z], c, .0105, '#4a8f45'); if (i < 16) link(W, c, [Math.cos(f) * e * 1.5, -.125 - .02 * wob(i + 5), Math.sin(f) * e * 1.5], .0105, '#5a9c4e');
   });
   // leaves peeking out between the flowers and the paper
   sprig ||= petal({ len: .2, wid: .075, tilt: 74, bend: -34, cup: .5, shape: 'point', c0: '#2f7438', c1: '#7cc45f', vein: -.22, rim: .06 });
@@ -511,9 +531,12 @@ export function bouquetGeo(items, paperId, wrapped = true, fine = false) {
   for (let i = 0; n > 4 && i < n; i++) { const a = i * GA + 1.1, q = Math.sqrt((i + .8) / n) * max * .8; parts.push({ geo: sprig, m: new T.Matrix4().makeRotationAxis(new T.Vector3(Math.cos(a), 0, Math.sin(a)), q).multiply(M4(0, reach - .2, 0, 0, a * 2, 0, .95)) }); } // and some filling the gaps in the middle
   W.add(wrapCone(p, tie * .8, top * 1.02, .03, y1, .05, '#fffdfa', fine)); W.add(wrapCone(p, tie, top, .02, h, .035, null, fine)); W.add(wrapCone(p, tie, tie * 1.75, .02, -.09, .07, null, fine)); // the last one is the gathered end below the ribbon
   const band = tie * 1.07 + .004; W.add(ribbonBand(band, Math.max(0, top - tie) / h), M4(0, 0, 0), p.ribbon); W.add(bow(p.ribbon), M4(0, .034, band + .012, 0, 0, 0, .72 + top * .8));
-  const g = merge(parts), C = g.attributes.color.array, P = g.attributes.position.array; // deep inside the bouquet it gets darker
-  for (let i = 0; i < C.length; i += 3) { const t = Math.min(1, Math.max(0, (Math.hypot(P[i], P[i + 1], P[i + 2]) / reach - .62) / .3)), k = .55 + .45 * t; C[i] *= k; C[i + 1] *= k; C[i + 2] *= k; }
-  const whole = merge([{ geo: g, m: ID4 }, { geo: W.build(), m: ID4 }]); g.dispose(); return whole;
+  const g = merge(parts); shadeInside(g, reach); const all = merge([{ geo: g, m: ID4 }, { geo: W.build(), m: ID4 }]); g.dispose(); return all;
+}
+// A new random order: the flowers swap places, and each gets the room it needs. Gives spots like the ones in a save.
+export function shuffleSpots(items, rnd = Math.random) {
+  const order = items.map((_, i) => i); for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  const P = planBouquet(order.map(i => ({ id: items[i].id }))), spots = []; order.forEach((i, k) => { spots[i] = [P.at[k].x / P.max, P.at[k].z / P.max]; }); return spots;
 }
 const ID4 = new T.Matrix4();
 
@@ -551,7 +574,7 @@ export function makePhotographer(size = 440) {
       const mat = flowerMat.clone(); mat.onBeforeCompile = flowerMat.onBeforeCompile; mesh = new T.Mesh(GEO.rose, mat); scene.add(mesh);
       renderer.domElement.addEventListener('webglcontextrestored', () => { last = ''; });
     }
-    const key = paperId + items.map(x => x.id).join();
+    const key = paperId + items.map(x => x.id + (x.at || '')).join();
     if (key !== last) {
       last = key; if (mesh.geometry !== GEO.rose) mesh.geometry.dispose(); const geo = mesh.geometry = bouquetGeo(items, paperId); geo.computeBoundingBox();
       const { min, max } = geo.boundingBox, y = (min.y + max.y) / 2, half = Math.max(max.y - min.y, max.x - min.x, max.z - min.z) / 2, d = half * 1.02 / Math.tan(27 * Math.PI / 360) + max.z * .6;

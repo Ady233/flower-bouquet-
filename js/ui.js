@@ -2,6 +2,7 @@
 import * as D from './data.js';
 import { makeCode, readCode } from './backup.js';
 import { makeViewer } from './viewer.js';
+import { shuffleSpots } from './flowers3d.js';
 
 const $ = id => document.getElementById(id);
 export const money = n => '$' + Math.round(n).toLocaleString('en-US');
@@ -32,9 +33,11 @@ export function makeUI(g) {
   const cap = t => t[0].toUpperCase() + t.slice(1), mix = c => { const l = D.ofColor(c, g.S.floors).slice(0, 3); return `<span class="mix n${l.length}">${l.map(f => icon(g, f.id)).join('')}</span>`; };
   const wantList = order => `<ul>${order.map(l => `<li>${l.id ? icon(g, l.id) : mix(l.color)}<b>${cap(D.lineText(l))}</b><span>${l.id ? `Shop floor ${D.BY_ID[l.id].floor}` : `${D.lineFloors(l, g.S.floors)}. Like ${D.ofColor(l.color, g.S.floors).slice(0, 3).map(f => f.name.toLowerCase()).join(', ')}`}</span></li>`).join('')}</ul>`;
 
-  // What the 360° button shows: the flowers on the workbench, or else the last bouquet you wrapped. seeing = { m, from } while it's open.
-  let seeing = null, viewer = null; const TURN = SVG('<path d="M12 3.5v9M7.5 9.5C4.600 10.300 2.800 11.700 2.800 13.300c0 2.600 4.100 4.700 9.200 4.700s9.200-2.100 9.200-4.700c0-1.600-1.800-3-4.700-3.800M9.500 14.500l3.200 3.400-3.200 3.300"/>');
-  const toSee = () => { const S = g.S; return open === 'look' ? S.made[seen] || S.made[0] : S.bench.length ? { items: S.bench, paper: S.paper } : S.bouquet || S.made[0]; };
+  // What the 360° and Arrange buttons work on: the flowers on the workbench, or else the last bouquet you wrapped.
+  // seeing = { m, on, from, dirty, leave } while one of those pages is open. on = 'bench' or which of your bouquets.
+  let seeing = null, viewer = null; const TURN = SVG('<path d="M12 3.5v9M7.5 9.5C4.6 10.3 2.8 11.700 2.8 13.300c0 2.600 4.100 4.700 9.200 4.700s9.200-2.100 9.200-4.700c0-1.600-1.800-3-4.700-3.800M9.500 14.500l3.200 3.400-3.200 3.300"/>'), MOVE = SVG('<path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>');
+  const toSee = () => { const S = g.S, i = open === 'look' && S.made[seen] ? seen : 0; return open === 'bench' && S.bench.length ? { on: 'bench', m: { items: S.bench, paper: S.paper } } : S.made[i] && { on: i, m: S.made[i] }; };
+  const ROUND = ['view', 'arrange'], leaveRound = () => { const from = seeing.from; seeing = null; if (from === 'look') api.look(seen); else api.open(from); };
   let found = null; const saveFacts = s => `${money(s.money)}, ${count(s.floors, 'floor')} and ${count(Object.keys(s.book).length, 'kind')} of flower found`;
   let version = ''; try { version = localStorage.getItem('bouquet-shop-version') || ''; } catch { /* storage blocked */ }
   const PAGES = {
@@ -112,6 +115,10 @@ export function makeUI(g) {
       const m = seeing.m, b = D.bouquet(m.items);
       return ['360° view', `<div class="round"><div class="stage"></div><p><b>${b.name ? `${b.name} bouquet, ` : ''}${count(m.items.length, 'flower')}</b>${g.touch ? 'Drag to turn, pinch to zoom' : 'Drag to turn, scroll to zoom'}</p></div>`];
     },
+    arrange() {
+      const m = seeing.m;
+      return ['Arrange', `<div class="round"><div class="stage"></div>${seeing.leave ? `<div class="foot"><b>Save the new places?</b><div class="acts">${btn('saveSpots', 'Save', 'main')}${btn('dropSpots', 'Don’t save', 'line')}</div></div>` : `<div class="foot"><p>${g.touch ? 'Drag a flower to move it. Drop it on another to swap them. Drag the empty space to turn.' : 'Drag a flower to move it. Drop it on another to swap them. Drag the empty space to turn, scroll to zoom.'}</p><div class="acts">${btn('shuffle', 'Random', 'line')}${btn('saveSpots', seeing.kept && !seeing.dirty ? 'Saved' : 'Save', 'main', !seeing.dirty)}</div></div>`}</div>`];
+    },
     backup() {
       const S = g.S, a = found && saveFacts(found);
       return ['Backup', `<div class="till backup"><section class="box big"><h3>Keep a backup</h3><p>Copy this code and keep it somewhere safe, like Notes. Make a new one now and then.</p><textarea id="code" readonly aria-label="Your backup code">Making your code…</textarea><div class="acts">${btn('copyCode', 'Copy code', 'main')}${navigator.share ? btn('shareCode', 'Share', 'line') : ''}</div></section>
@@ -145,7 +152,7 @@ export function makeUI(g) {
     const c = getComputedStyle(sheet), W = sheet.clientWidth, H = sheet.clientHeight, w = W - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), h = H - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom), tall = w < 560;
     let z = Math.min(1.7, (H > 560 ? w * .9 : w) / PANEL_W, (H > 560 ? h * .85 : h) / PANEL_H);
     if (z < 1) z = Math.min(1, Math.max(z, Math.min(w / 700, h / 346))); // small phones squeeze the gaps before shrinking the buttons
-    panel.className = (tall ? 'tall' : h / z < 376 ? 'low' : '') + (open === 'view' ? ' viewing' : ''); panel.style.zoom = tall ? '' : z;
+    panel.className = (tall ? 'tall' : h / z < 376 ? 'low' : '') + (ROUND.includes(open) ? ' viewing' : '') + (panel.classList.contains('three') ? ' three' : ''); panel.style.zoom = tall ? '' : z;
     panel.style.width = tall ? '' : Math.min(PANEL_W, w / z) + 'px'; panel.style.height = tall ? '' : Math.min(PANEL_H, h / z) + 'px';
   }
   new ResizeObserver(() => { if (open) fit(); }).observe(sheet); // not the resize event: iPhones can send it before the new size is known
@@ -153,19 +160,29 @@ export function makeUI(g) {
   function render() {
     const focus = document.activeElement?.dataset?.a, top = body.scrollTop, side = body.querySelector('.tray')?.scrollLeft; shot = null;
     const [t, h] = PAGES[open](arg); $('sheet-title').textContent = t; $('sheet-money').textContent = money(g.S.money); body.innerHTML = h; body.scrollTop = top; if (side) body.querySelector('.tray').scrollLeft = side;
-    const turn = $('sheet-360'); turn.hidden = !['bench', 'look', 'view'].includes(open) || open === 'look' && !g.S.made.length; turn.innerHTML = open === 'view' ? 'Back' : TURN + '360°'; turn.setAttribute('aria-label', open === 'view' ? 'Back' : 'See your bouquet in 360 degrees'); panel.classList.toggle('viewing', open === 'view');
-    viewer?.close(); viewer = open === 'view' ? makeViewer(body.querySelector('.stage'), seeing.m.items, seeing.m.paper, g.S.set.quality === 'low') : null;
+    const round = ROUND.includes(open), can = open === 'bench' || open === 'look' && g.S.made.length > 0, b3 = $('sheet-360'), b2 = $('sheet-arrange');
+    $('sheet-back').hidden = !round; b3.hidden = !(can || open === 'arrange'); b2.hidden = !(can || open === 'view'); if (!b3.innerHTML) { b3.innerHTML = TURN + '360°'; b3.setAttribute('aria-label', 'See your bouquet in 360 degrees'); b2.innerHTML = MOVE + 'Arrange'; } panel.classList.toggle('viewing', round); panel.classList.toggle('three', round || can);
+    viewer?.close(); viewer = round ? makeViewer(body.querySelector('.stage'), seeing.m.items, seeing.m.paper, g.S.set.quality === 'low', open === 'arrange' ? () => { seeing.dirty = true; foot(); } : null) : null;
     if (shot) body.querySelector('.shot').append(g.photo(...shot));
     if (open === 'backup') makeCode(g.S).then(c => { const e = $('code'); if (e) e.value = c; });
     if (focus && focus !== 'close') body.querySelector(`[data-a="${focus}"]`)?.focus({ preventScroll: true });
   }
+  // Redraws only the buttons under the bouquet, so the picture stays as it is.
+  const foot = () => { const t = document.createElement('div'); t.innerHTML = PAGES.arrange()[1]; body.querySelector('.foot').replaceWith(t.querySelector('.foot')); };
+  // Leaving with changes asks first. go = where to after that.
+  const leaving = go => { if (open === 'arrange' && seeing.dirty && !seeing.leave) { seeing.leave = go; foot(); return true; } return false; };
   const api = {
     isOpen: () => !!open, goFull,
     open(p, a = null) { open = p; arg = a; sure = false; found = null; sheet.hidden = false; fit(); $('toast').className = ''; $('banner').className = ''; body.scrollTop = 0; render(); if (document.pointerLockElement) document.exitPointerLock(); $('sheet-x').focus({ preventScroll: true }); },
     get viewer() { return viewer; },
-    close() { viewer?.close(); viewer = null; open = null; sheet.hidden = true; document.activeElement?.blur?.(); },
+    close() { if (leaving(() => api.close())) return; viewer?.close(); viewer = null; seeing = null; open = null; panel.classList.remove('three'); sheet.hidden = true; document.activeElement?.blur?.(); },
+    go(a) {
+      if (!ROUND.includes(open)) { const t = toSee(); if (!t) return api.toast('Add some flowers first', true); seeing = { on: t.on, m: { items: [...t.m.items], paper: t.m.paper }, from: open }; }
+      if (a === 'arrange' && seeing.m.items.length < 2) return api.toast('You need 2 or more flowers to arrange', true);
+      seeing.dirty = seeing.kept = false; seeing.leave = null; api.open(a);
+    },
     look(i) { seen = +i; if (open === 'look') render(); else api.open('look'); },
-    refresh() { if (open && open !== 'backup' && open !== 'view') render(); }, // drawing the backup page again would wipe a code you're pasting, and the 360° view would jump back
+    refresh() { if (open && open !== 'backup' && !ROUND.includes(open)) render(); }, // drawing the backup page again would wipe a code you're pasting, and the 360° view would jump back
     hud() {
       const S = g.S; $('money').textContent = money(S.money);
       $('hand').innerHTML = Array.from({ length: D.HAND_MAX }, (_, i) => S.hand[i] ? chip(g, S.hand[i], 'putBack:' + i, S.hand[i].src === 'u' ? 'Put back' : 'Holding') : '<span class="chip empty"></span>').join('');
@@ -183,6 +200,9 @@ export function makeUI(g) {
     fade(f) { const e = $('fade'); e.className = 'on'; setTimeout(() => { f(); e.className = ''; }, 260); }
   };
   const CODE = {
+    shuffle() { viewer.spots = shuffleSpots(seeing.m.items); seeing.dirty = true; foot(); },
+    saveSpots() { const go = seeing.leave; seeing.m.items = g.A.arrange(seeing.on, D.place(seeing.m.items, viewer.spots)); seeing.dirty = false; seeing.kept = true; seeing.leave = null; foot(); api.toast('Saved'); if (go) go(); },
+    dropSpots() { const go = seeing.leave; seeing.dirty = false; seeing.leave = null; go(); },
     async copyCode() { const e = $('code'); try { await navigator.clipboard.writeText(e.value); } catch { e.focus(); e.select(); if (!document.execCommand('copy')) return api.toast('Hold the code to select it, then copy', true); } api.toast('Copied! Now paste it somewhere safe, like Notes'); },
     async shareCode() { try { await navigator.share({ title: 'Bouquet Shop backup', text: $('code').value }); } catch { /* closed the share sheet */ } },
     async pasteCode() { try { $('paste').value = await navigator.clipboard.readText(); } catch { $('paste').focus(); api.toast('Hold the box, then tap Paste', true); } },
@@ -196,10 +216,10 @@ export function makeUI(g) {
     if (a === 'open') return api.open(x);
     if (a === 'tab') { tab = +x; body.scrollTop = 0; return render(); }
     if (a === 'look') return api.look(x);
-    if (a === 'view') {
-      if (open === 'view') { const from = seeing.from; seeing = null; return from === 'look' ? api.look(seen) : api.open(from); }
-      const m = toSee(); if (!m) return api.toast('Add some flowers first, then look at them here', true); seeing = { m: { items: [...m.items], paper: m.paper }, from: open }; return api.open('view');
+    if (a === 'view' || a === 'arrange') {
+      if (leaving(() => api.go(a))) return; return api.go(a);
     }
+    if (a === 'back') { if (!leaving(leaveRound)) leaveRound(); return; }
     if (CODE[a]) return CODE[a]();
     if (a === 'full') return goFull();
     if (a === 'act') return g.act();
