@@ -94,7 +94,7 @@ export function buildWorld(scene) {
     for (let fy = 1; fy < h - 2; fy += 3.2) for (let k = -1; k <= 1; k++) { M.box(x + k * w * .3, fy + .4, fz, w * .18, 1.6, .14, '#ffffff'); M.box(x + k * w * .3, fy + .52, fz + s * .04, w * .14, 1.36, .14, '#8fc7ea'); }
   };
   [[-30, 9, '#ffd59e', '#e07a5f'], [-19, 12, '#a9d6e5', '#457b9d'], [-8, 8, '#f7b2bd', '#b5506d'], [3, 11, '#d9c7f2', '#7b5ea7'], [14, 9, '#b9e3c6', '#4c956c'], [26, 13, '#ffe08a', '#d98b26']].forEach(([x, h, c, r]) => house(x, 41, 10, h, 9, c, r));
-  house(-25, 4, 11, 8, 11, '#ffc9a8', '#c96f4a'); house(25, 4, 11, 10, 11, '#bfe0f0', '#4a7fa5');
+  house(-25, 4, 11, 8, 11, '#ffc9a8', '#c96f4a'); // the art gallery stands on the other side, see gallery.js
 
   // Trees are collected here and drawn as a few instanced meshes at the end.
   const trees = { green: [], fresh: [], pink: [], greenFar: [], pinkFar: [] };
@@ -324,14 +324,15 @@ export function buildWorld(scene) {
   prop(Y, 'stall', 12, -13.6, Math.PI / 2); circles.push([11, -13.6, 1], [13, -13.6, 1]);
   for (let i = 0; i < 14; i++) put(GEO_FAR[['daffodil', 'gerbera', 'hydrangea', 'lily', 'anemone', 'marigold', 'iris'][i % 7]], 10.9 + (i % 7) * .37, 1, -13.42 - Math.floor(i / 7) * .36, null, i, 1);
   box(12, .72, -13.6, 2.7, .28, .8, '#e2b07a'); box(12, 1, -13.6, 2.58, .015, .68, '#6b4630');
-  prop(Y, 'signpost', 4.4, -15.4); circles.push([4.4, -15.4, .2]); [['Pond', 1.9, -.05], ['Picnic', 1.4, .05]].forEach(([t, y, x]) => { const s = sign(t, .8, .26, '#e98a63', '#fffaf0'); s.position.set(4.4 + x, y, -15.26); scene.add(s); });
+  prop(Y, 'signpost', 4.4, -15.4); circles.push([4.4, -15.4, .2]); [['Pond', 1.9, -.05], ['Picnic', 1.4, .05], ['Gallery', 2.38, .02]].forEach(([t, y, x]) => { const s = sign(t, .8, .26, '#e98a63', '#fffaf0'); s.position.set(4.4 + x, y, -15.26); scene.add(s); });
   prop(Y, 'barn', 47, -30, -Math.PI / 2); prop(Y, 'mill', 16, -86);
   // fence and hedges
   const pick = (x, z, along) => { box(x, 0, z, along ? .34 : .08, 1.2, along ? .08 : .34, '#ffffff'); };
   for (let x = -YARD.x; x <= YARD.x; x += .75) pick(x, YARD.far, true);
   for (let z = YARD.far; z <= -11.2; z += .75) { pick(-YARD.x, z); pick(YARD.x, z); }
   for (const h of [.35, .85]) { box(0, h, YARD.far + .06, YARD.x * 2, .12, .06, '#f1e6e9'); for (const s of [-1, 1]) box((YARD.x - .06) * s, h, midZ, .06, .12, depth, '#f1e6e9'); }
-  for (const s of [-1, 1]) { box(21.3 * s, 0, -10.8, 18, 1.7, .8, '#4c9a4a'); box(21.3 * s, 1.7, -10.8, 17.8, .2, .6, '#6cc05a'); solid(21.3 * s, -10.8, 18, .8, 0, 9); solid((YARD.x + .2) * s, midZ, .8, depth + 2, 0, 9); }
+  for (const [x, w] of [[-21.3, 18], [16.68, 8.76], [28.2, 4.2]]) { box(x, 0, -10.8, w, 1.7, .8, '#4c9a4a'); box(x, 1.7, -10.8, w - .2, .2, .6, '#6cc05a'); solid(x, -10.8, w, .8, 0, 9); } // with a gap for the gallery
+  for (const s of [-1, 1]) { solid((YARD.x + .2) * s, midZ, .8, depth + 2, 0, 9); }
   solid(0, YARD.far - .2, YARD.x * 2 + 2, .8, 0, 9);
   // trees inside and all around
   TREES.forEach(([x, z, s], i) => { tree(x, z, s, i % 3 === 1 ? 'pink' : i % 3 ? 'fresh' : 'green'); circles.push([x, z, .32 * s]); });

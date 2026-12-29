@@ -274,6 +274,19 @@ export function growGarden(S, dt, rnd = Math.random) {
 function thinOut(S) { const n = GROW.map(() => 0); S.garden = S.garden.filter(g => ++n[BY_ID[g.id].rarity] <= room(BY_ID[g.id].rarity, S)); }
 
 // Bouquets you've made, newest first. While you hold one, it's the first in the list.
+// ---------- the art gallery ----------
+export const GALLERY_COST = 10000, GALLERY_SPOTS = 9; // the last spot is the big pedestal in the middle
+const FIRST = ['Velvet', 'Golden', 'Dreamy', 'Midnight', 'Summer', 'Wild', 'Royal', 'Secret', 'Gentle', 'Morning'], LAST = ['Dream', 'Song', 'Waltz', 'Story', 'Magic', 'Sunrise', 'Parade', 'Whisper'];
+// A name for a bouquet, always the same one for the same flowers: "Velvet Orchid Waltz".
+export function exhibitName(items) {
+  const top = items.reduce((a, x) => BY_ID[x.id].value > BY_ID[a.id].value ? x : a, items[0]); let h = items.length; for (const x of items) for (const c of x.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return `${FIRST[h % FIRST.length]} ${BY_ID[top.id].name} ${LAST[(h >>> 5) % LAST.length]}`;
+}
+// What one visitor leaves in the tip box. Grows slowly with what's on show, so selling bouquets stays the main thing.
+export const galleryTip = G => { const worth = G.show.reduce((s, m) => s + (m ? bouquet(m.items).price : 0), 0); return worth ? Math.round(5 + .5 * Math.sqrt(worth)) : 0; };
+const tidyName = n => typeof n === 'string' ? n.replace(/[^\p{L}\p{N} .,!?'’&-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 28) : '';
+export const nameExhibit = (m, name) => { const n = tidyName(name); if (n && n !== exhibitName(m.items)) m.name = n; else delete m.name; };
+
 export const MADE_MAX = 12;
 export function remember(S) { S.made = [{ items: S.bouquet.items, paper: S.bouquet.paper }, ...S.made].slice(0, MADE_MAX); }
 
@@ -281,7 +294,7 @@ export function newGame() {
   const S = {
     v: 1, money: START_MONEY, floors: 1, hand: [], bench: [], bouquet: null, made: [], orders: [null, null], online: { list: [], riders: [null, null] }, paper: 'kraft',
     garden: [], timers: newTimers(), up: { growth: 0, plots: 0, luck: 0, shoes: 0 },
-    book: {}, tut: 0, stats: { earned: 0, sold: 0, orders: 0, best: 0 },
+    gallery: { open: false, tips: 0, show: Array(GALLERY_SPOTS).fill(null) }, book: {}, tut: 0, stats: { earned: 0, sold: 0, orders: 0, best: 0 },
     set: { sound: true, look: 1, quality: 'auto' }, time: Date.now()
   };
   growGarden(S, 150);
@@ -297,12 +310,13 @@ export function cleanSave(raw) {
   if (!raw || raw.v !== 1 || !Number.isFinite(raw.money) || raw.money < 0) return null;
   const num = (x, lo, hi, or = lo) => Number.isFinite(x) ? Math.min(hi, Math.max(lo, Math.floor(x))) : or, arr = x => Array.isArray(x) ? x : [], PAPER = id => PAPERS.some(p => p.id === id) ? id : 'kraft';
   const items = (a, max) => arr(a).filter(x => x && BY_ID[x.id] && ['g', 's'].includes(x.src)).slice(0, max).map(x => ({ id: x.id, src: x.src, ...(goodSpot(x.at) ? { at: x.at.map(tidy) } : {}) }));
-  const pack = m => { const l = items(m?.items, BENCH_MAX); return l.length ? { items: l, paper: PAPER(m.paper), ...(Number.isFinite(m.sold) ? { sold: num(m.sold, 0, 1e12) } : {}) } : null; };
+  const pack = m => { const l = items(m?.items, BENCH_MAX); return l.length ? { items: l, paper: PAPER(m.paper), ...(Number.isFinite(m.sold) ? { sold: num(m.sold, 0, 1e12) } : {}), ...(m.shown === true ? { shown: true } : {}), ...(tidyName(m.name) ? { name: tidyName(m.name) } : {}) } : null; };
   const order = o => o && validOrder(o.order) ? { order: o.order.slice(0, 5).map(l => ({ ...(l.id ? { id: l.id } : { color: l.color }), n: num(l.n, 1, 9) })), ...(ONLINE_NAMES.includes(o.name) ? { name: o.name } : {}) } : null, named = o => { const q = order(o); return q && { name: ONLINE_NAMES[0], ...q }; };
   const base = newGame(), set = raw.set || {}, stats = raw.stats || {};
   return {
     v: 1, money: num(raw.money, 0, 1e12), floors: num(raw.floors, 1, FLOORS), hand: items(raw.hand, HAND_MAX), bench: items(raw.bench, BENCH_MAX), bouquet: pack(raw.bouquet), made: arr(raw.made).map(pack).filter(Boolean).slice(0, MADE_MAX), paper: PAPER(raw.paper),
     orders: [0, 1].map(i => order(raw.orders?.[i])), online: { list: arr(raw.online?.list).map(named).filter(Boolean).slice(0, ONLINE_MAX), riders: [0, 1].map(i => named(raw.online?.riders?.[i])) },
+    gallery: { open: raw.gallery?.open === true, tips: num(raw.gallery?.tips, 0, 1e9), show: base.gallery.show.map((_, i) => pack(raw.gallery?.show?.[i])) },
     garden: base.garden, timers: base.timers, up: Object.fromEntries(Object.entries(UPGRADES).map(([k, u]) => [k, num(raw.up?.[k], 0, u.costs.length)])),
     book: Object.fromEntries(FLOWERS.map(f => [f.id, num(raw.book?.[f.id], 0, 1e9)]).filter(x => x[1])), tut: num(raw.tut, 0, 99), metAdy: !!raw.metAdy,
     stats: Object.fromEntries(Object.keys(base.stats).map(k => [k, num(stats[k], 0, 1e12)])), set: { sound: set.sound !== false, look: [.6, 1, 1.5].includes(set.look) ? set.look : 1, quality: ['auto', 'high', 'low'].includes(set.quality) ? set.quality : 'auto' }, time: Date.now()
@@ -318,7 +332,8 @@ export function loadGame(raw) {
   S.garden = S.garden.filter(known); if (old) { thinOut(S); growGarden(S, 300); } S.bench = S.bench.filter(known);
   S.hand = S.hand.filter(x => known(x) && x.src !== 'u'); // unpaid flowers go back on the shelf
   S.made = S.made.map(m => ({ ...m, items: m.items.filter(known) })).filter(m => m.items.length);
-  for (const l of [S.hand, S.bench, S.bouquet?.items || [], ...S.made.map(m => m.items)]) for (const x of l) if (x.at && !goodSpot(x.at)) delete x.at;
+  S.gallery = { ...base.gallery, ...raw.gallery }; S.gallery.show = base.gallery.show.map((_, i) => { const m = S.gallery.show?.[i], items = m?.items?.filter(known); return items?.length ? { ...m, items } : null; });
+  for (const l of [S.hand, S.bench, S.bouquet?.items || [], ...S.made.map(m => m.items), ...S.gallery.show.map(m => m?.items || [])]) for (const x of l) if (x.at && !goodSpot(x.at)) delete x.at;
   if (S.bouquet && !S.made.length) remember(S);
   // Customers whose order you accepted are still waiting when you come back.
   const keep = a => [0, 1].map(i => { const o = a?.[i]; return o && validOrder(o.order) ? o : null; });

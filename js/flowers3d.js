@@ -506,11 +506,13 @@ export function bouquetFlower(id, n) { const key = id + (n <= 15); return alone[
 let sprig = null;
 // A bouquet as one mesh. Its handle is at the origin, flowers point up and look outward, so it's nice from every side. More flowers make it wider and taller.
 // fine = every flower in full detail, for looking at it up close. Otherwise only the dozen flowers on the front get that.
+// 'far' = every flower simple, for bouquets across the room.
 export function bouquetGeo(items, paperId, wrapped = true, fine = false) {
+  const far = fine === 'far'; if (far) fine = false;
   const n = items.length;
   if (!wrapped) { const spread = Math.min(.82, .16 + Math.sqrt(n) * .125); return merge(items.map((x, i) => { const q = Math.sqrt((i + .3) / Math.max(1, n)) * spread, a = i * GA; return { geo: GEO[x.id], m: new T.Matrix4().makeRotationAxis(new T.Vector3(Math.cos(a), 0, Math.sin(a)), q).multiply(M4(0, .02 - q * .05, 0, 0, a * .3)) }; })); }
   const P = planBouquet(items), front = new Set(P.at.map((a, i) => [i, a.z]).sort((a, b) => b[1] - a[1]).slice(0, 13).map(x => x[0]));
-  const g = merge(items.map((x, i) => ({ geo: fine && n <= 15 ? smoothFlower(x.id) : (fine || front.has(i) ? GEO : GEO_FAR)[x.id], m: flowerPose(P, i) }))), rest = bouquetRest(P, paperId, fine);
+  const g = merge(items.map((x, i) => ({ geo: fine && n <= 15 ? smoothFlower(x.id) : (fine || !far && front.has(i) ? GEO : GEO_FAR)[x.id], m: flowerPose(P, i) }))), rest = bouquetRest(P, paperId, fine);
   shadeInside(g, P.reach); const whole = merge([{ geo: g, m: ID4 }, { geo: rest, m: ID4 }]); g.dispose(); rest.dispose(); return whole;
 }
 function shadeInside(g, reach) { // deep inside the bouquet it gets darker

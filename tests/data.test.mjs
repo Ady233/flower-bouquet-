@@ -101,3 +101,12 @@ test('online orders: always possible to fill, pay more than shop orders, survive
   const o = { name: 'Maya', order: [{ id: 'rose', n: 1 }] }, S = D.loadGame({ v: 1, online: { list: [o, { order: [] }], riders: [null, o] }, time: Date.now() });
   assert.deepEqual(S.online, { list: [o], riders: [null, o] }); assert.deepEqual(D.loadGame({ v: 1, time: Date.now() }).online, { list: [], riders: [null, null] });
 });
+test('gallery: names stay the same, tips grow slowly, and it survives saving', () => {
+  const b = ids => ids.map(id => ({ id, src: 'g' })), items = b(['rose', 'orchid', 'tulip']); assert.match(D.exhibitName(items), /^\w+ Orchid \w+$/); assert.equal(D.exhibitName(items), D.exhibitName(b(['rose', 'orchid', 'tulip'])));
+  for (const x of D.FLOWERS) for (const n of [1, 7, 20]) assert.ok(!/undefined/.test(D.exhibitName(b(Array(n).fill(x.id)))));
+  const S = D.newGame(); assert.equal(D.galleryTip(S.gallery), 0); S.gallery.open = true; S.gallery.show[2] = { items, paper: 'mint' }; const one = D.galleryTip(S.gallery); assert.ok(one > 5 && one < 30, String(one));
+  S.gallery.show = S.gallery.show.map(() => ({ items: b(D.FLOWERS.slice(-30).map(x => x.id)), paper: 'mint' })); const best = D.galleryTip(S.gallery); assert.ok(best > one && best < 600, String(best));
+  D.nameExhibit(S.gallery.show[0], '  <b>My "best" one!</b> '); assert.equal(S.gallery.show[0].name, 'bMy best one!b'); S.gallery.tips = 77;
+  for (const L of [D.loadGame(JSON.parse(JSON.stringify(S))), D.loadGame(D.cleanSave(S))]) { assert.equal(L.gallery.open, true); assert.equal(L.gallery.tips, 77); assert.equal(L.gallery.show[0].items.length, 30); assert.equal(L.gallery.show[0].name, 'bMy best one!b'); }
+  assert.deepEqual(D.loadGame({ v: 1, money: 1, time: Date.now() }).gallery, { open: false, tips: 0, show: Array(9).fill(null) });
+});

@@ -29,6 +29,7 @@ const SOUNDS = {
   purr: () => { for (let i = 0; i < 34; i++) note(i % 2 ? 54 : 62, i * .055, .05, 'sawtooth', .07 + .03 * Math.sin(i / 5)); },
   horn: () => { for (const f of [392, 494]) { note(f, 0, .22, 'square', .05); note(f, .3, .34, 'square', .05); } },
   bird: () => { const f = 2100 + Math.random() * 900; for (let i = 0; i < 2 + Math.random() * 3; i++) note(f * (1 + i * .04), i * .13, .1, 'sine', .035, out, f * 1.35); },
+  coin: () => { note(1760, 0, .12, 'triangle', .14); note(2349, .07, .22, 'triangle', .14); },
   place: () => { note(330, 0, .1, 'triangle', .35, out, 240); },
   no: () => { note(200, 0, .12, 'square', .1); note(160, .1, .16, 'square', .1); },
   cash: () => { [988, 1319, 1568].forEach((f, i) => note(f, i * .07, .3, 'triangle', .28)); },
