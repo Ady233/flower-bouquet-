@@ -11,7 +11,8 @@ test('90 flowers, 10 on each floor, unique ids and prices make sense', () => {
   for (const x of D.FLOWERS) assert.ok(D.shopPrice(x.id) < x.value / 2, x.id);
 });
 test('daisy is the most expensive and the rarest', () => {
-  for (const x of D.FLOWERS) if (x.id !== 'daisy') { assert.ok(x.value < D.BY_ID.daisy.value); assert.ok(x.every < D.BY_ID.daisy.every); }
+  for (const x of D.FLOWERS) if (x.id !== 'daisy') { assert.ok(x.value < D.BY_ID.daisy.value); assert.ok(x.rarity < D.BY_ID.daisy.rarity); }
+  for (let r = 1; r < 5; r++) { assert.ok(D.GROW[r].every >= D.GROW[r - 1].every); assert.ok(D.GROW[r].share < D.GROW[r - 1].share); }
 });
 test('buying shop flowers and reselling them always loses money', () => {
   for (const x of D.FLOWERS) assert.ok(D.singlePrice(it(x.id, 's')) < D.shopPrice(x.id));
@@ -52,8 +53,27 @@ test('garden: spots never clash, daisies come rarely, rare ones still fit when f
   assert.ok(daisies / H > 4 && daisies / H < 6, 'per hour ' + daisies / H);
 });
 test('flowers from floors 4 and up grow outside only after their floor opens', () => {
-  const S = D.newGame(), grown = () => { S.garden = []; for (let i = 0; i < 40; i++) { D.growGarden(S, 30); S.garden = S.garden.slice(-20); seen.push(...S.garden.map(g => D.BY_ID[g.id].floor)); } }, seen = [];
+  const S = D.newGame(), grown = () => { S.garden = []; for (let i = 0; i < 40; i++) { seen.push(...D.growGarden(S, 30).map(g => D.BY_ID[g.id].floor)); S.garden = S.garden.slice(-20); } }, seen = [];
   grown(); assert.ok(Math.max(...seen) <= 3); S.floors = 9; for (let i = 0; i < 4; i++) grown(); assert.equal(Math.max(...seen), 9);
+});
+test('the garden stays a mix: few epics, and every open floor is there', () => {
+  for (const [floors, plots] of [[3, 0], [5, 2], [9, 3]]) for (const picks of [true, false]) {
+    const S = D.newGame(); S.floors = floors; S.up = { growth: plots, plots, luck: plots, shoes: 0 }; let epic = 0, all = 0; const seen = Array(floors + 1).fill(0); let looks = 0;
+    for (let t = 0; t < 5400; t += 10) {
+      D.growGarden(S, 10); if (picks && t % 40 === 0) { S.garden.sort((a, b) => D.BY_ID[b.id].value - D.BY_ID[a.id].value); S.garden.splice(0, 5); }
+      if (t > 1200 && t % 100 === 0) { looks++; all += S.garden.length; epic += S.garden.filter(g => D.BY_ID[g.id].rarity === 3).length; for (let f = 1; f <= floors; f++) if (S.garden.some(g => D.BY_ID[g.id].floor === f)) seen[f]++; }
+    }
+    assert.ok(epic / all < .09, 'epic ' + epic / all); assert.ok(all / looks > D.spotCount(S.up) * .7, 'garden is full enough');
+    if (!picks) for (let f = 1; f <= floors; f++) assert.equal(seen[f], looks, 'floor ' + f); else assert.ok(seen[1] === looks && seen[2] === looks);
+  }
+});
+test('a garden full of epics from an old save becomes a mix', () => {
+  const ids = D.FLOWERS.filter(x => x.rarity === 3).map(x => x.id), S = D.loadGame({ v: 1, money: 5, floors: 9, garden: Array.from({ length: 90 }, (_, i) => ({ id: ids[i % ids.length], spot: i })), timers: { rose: 3 }, time: Date.now() });
+  assert.ok(S.garden.filter(g => D.BY_ID[g.id].rarity === 3).length <= 6); assert.ok(S.garden.some(g => D.BY_ID[g.id].floor === 1)); assert.ok(S.garden.length > 60);
+  const again = D.loadGame(JSON.parse(JSON.stringify(S))); assert.deepEqual(again.garden.slice(0, S.garden.length), S.garden);
+});
+test('order lines say which floors to look on', () => {
+  assert.equal(D.lineFloors({ id: 'daisy', n: 1 }, 9), 'Floor 3'); assert.equal(D.lineFloors({ color: 'purple', n: 1 }, 9), 'Every open floor'); assert.equal(D.lineFloors({ color: 'orange', n: 1 }, 9), 'Floors 1–3, 5–9'); assert.equal(D.lineFloors({ color: 'red', n: 1 }, 1), 'Floor 1');
 });
 test('old or broken saves load', () => {
   assert.equal(D.loadGame(null).money, D.START_MONEY);

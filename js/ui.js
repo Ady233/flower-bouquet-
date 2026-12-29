@@ -30,7 +30,7 @@ export function makeUI(g) {
 
   // Up to three real flowers of a colour, for "any orange flower".
   const cap = t => t[0].toUpperCase() + t.slice(1), mix = c => { const l = D.ofColor(c, g.S.floors).slice(0, 3); return `<span class="mix n${l.length}">${l.map(f => icon(g, f.id)).join('')}</span>`; };
-  const wantList = order => `<ul>${order.map(l => `<li>${l.id ? icon(g, l.id) : mix(l.color)}<b>${cap(D.lineText(l))}</b><span>${l.id ? `Shop floor ${D.BY_ID[l.id].floor}` : `Like ${D.ofColor(l.color, g.S.floors).slice(0, 3).map(f => f.name.toLowerCase()).join(', ')}`}</span></li>`).join('')}</ul>`;
+  const wantList = order => `<ul>${order.map(l => `<li>${l.id ? icon(g, l.id) : mix(l.color)}<b>${cap(D.lineText(l))}</b><span>${l.id ? `Shop floor ${D.BY_ID[l.id].floor}` : `${D.lineFloors(l, g.S.floors)}. Like ${D.ofColor(l.color, g.S.floors).slice(0, 3).map(f => f.name.toLowerCase()).join(', ')}`}</span></li>`).join('')}</ul>`;
 
   // What the 360° button shows: the flowers on the workbench, or else the last bouquet you wrapped. seeing = { m, from } while it's open.
   let seeing = null, viewer = null; const TURN = SVG('<path d="M12 3.5v9M7.5 9.5C4.600 10.300 2.800 11.700 2.800 13.300c0 2.600 4.100 4.700 9.200 4.700s9.200-2.100 9.200-4.700c0-1.600-1.800-3-4.700-3.800M9.500 14.500l3.200 3.400-3.200 3.300"/>');
@@ -77,9 +77,9 @@ export function makeUI(g) {
     },
     // ---------- online orders ----------
     ipad() {
-      const S = g.S, { list, riders } = S.online, wants = o => `<div class="wants">${o.order.map(l => `<span title="${D.lineText(l)}">${l.id ? icon(g, l.id) : mix(l.color)}<b>${l.n}</b></span>`).join('')}</div>`, full = !riders.includes(null);
-      return ['Online orders', `<div class="feed">${riders.map((o, r) => !o ? '' : `<section class="box ticket taken"><h3>${o.name}</h3>${wants(o)}<p>${g.ships.riders[r]?.state === 'wait' ? 'Rider is waiting on the road' : 'Rider is on the way'}</p></section>`).join('')}
-        ${list.map((o, i) => `<section class="box ticket"><h3>${o.name}</h3>${wants(o)}<p>${cap(o.order.map(D.lineText).join(', '))}</p><div class="acts">${btn('take:' + i, 'Accept', 'main', full)}${btn('skip:' + i, 'Turn down', 'bare')}</div></section>`).join('')}
+      const S = g.S, { list, riders } = S.online, wants = o => `<ul class="where">${o.order.map(l => `<li>${l.id ? icon(g, l.id) : mix(l.color)}<div><b>${cap(D.lineText(l))}</b><span>${D.lineFloors(l, S.floors)}</span></div></li>`).join('')}</ul>`, full = !riders.includes(null);
+      return ['Online orders', `<div class="feed">${riders.map((o, r) => !o ? '' : `<section class="box ticket taken"><h3>${o.name}</h3><p>${g.ships.riders[r]?.state === 'wait' ? 'Rider is waiting on the road' : 'Rider is on the way'}</p>${wants(o)}</section>`).join('')}
+        ${list.map((o, i) => `<section class="box ticket"><h3>${o.name}</h3>${wants(o)}<div class="acts">${btn('take:' + i, 'Accept', 'main', full)}${btn('skip:' + i, 'Turn down', 'bare')}</div></section>`).join('')}
         ${list.length ? '' : `<p class="none">${riders.some(Boolean) ? 'No other orders right now.' : 'No online orders right now. New ones make a “ding”.'}</p>`}</div>`];
     },
     ship(r) {

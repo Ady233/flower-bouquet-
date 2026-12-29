@@ -8,108 +8,108 @@ export const RARITY = [
   { name: 'Legendary', color: '#f2ab0c' }
 ];
 
-// value = what a garden flower sells for on its own. every = seconds between garden spawns.
+// value = what a garden flower sells for on its own.
 // floor = where the shop sells it. The shop price is worked out from value (see shopPrice).
-const f = (id, name, many, rarity, value, every, floor, color) => ({ id, name, many, rarity, value, every, floor, color });
+const f = (id, name, many, rarity, value, floor, color) => ({ id, name, many, rarity, value, floor, color });
 export const FLOWERS = [
-  f('tulip', 'Tulip', 'tulips', 0, 15, 10, 1, 'red'),
-  f('crocus', 'Crocus', 'crocuses', 0, 10, 25, 1, 'purple'),
-  f('poppy', 'Poppy', 'poppies', 0, 12, 30, 1, 'red'),
-  f('marigold', 'Marigold', 'marigolds', 0, 14, 35, 1, 'orange'),
-  f('bluebell', 'Bluebell', 'bluebells', 0, 16, 40, 1, 'blue'),
-  f('daffodil', 'Daffodil', 'daffodils', 0, 18, 45, 1, 'yellow'),
-  f('carnation', 'Carnation', 'carnations', 0, 20, 50, 1, 'pink'),
-  f('cosmos', 'Cosmos', 'cosmos', 0, 22, 60, 1, 'pink'),
-  f('gerbera', 'Gerbera', 'gerberas', 1, 24, 50, 1, 'orange'),
-  f('sunflower', 'Sunflower', 'sunflowers', 1, 28, 55, 1, 'yellow'),
+  f('tulip', 'Tulip', 'tulips', 0, 15, 1, 'red'),
+  f('crocus', 'Crocus', 'crocuses', 0, 10, 1, 'purple'),
+  f('poppy', 'Poppy', 'poppies', 0, 12, 1, 'red'),
+  f('marigold', 'Marigold', 'marigolds', 0, 14, 1, 'orange'),
+  f('bluebell', 'Bluebell', 'bluebells', 0, 16, 1, 'blue'),
+  f('daffodil', 'Daffodil', 'daffodils', 0, 18, 1, 'yellow'),
+  f('carnation', 'Carnation', 'carnations', 0, 20, 1, 'pink'),
+  f('cosmos', 'Cosmos', 'cosmos', 0, 22, 1, 'pink'),
+  f('gerbera', 'Gerbera', 'gerberas', 1, 24, 1, 'orange'),
+  f('sunflower', 'Sunflower', 'sunflowers', 1, 28, 1, 'yellow'),
 
-  f('rose', 'Rose', 'roses', 1, 32, 30, 2, 'red'),
-  f('lavender', 'Lavender', 'lavenders', 1, 30, 60, 2, 'purple'),
-  f('hyacinth', 'Hyacinth', 'hyacinths', 1, 34, 65, 2, 'pink'),
-  f('iris', 'Iris', 'irises', 1, 36, 70, 2, 'purple'),
-  f('anemone', 'Anemone', 'anemones', 1, 38, 75, 2, 'white'),
-  f('mum', 'Chrysanthemum', 'chrysanthemums', 1, 40, 80, 2, 'yellow'),
-  f('lily', 'Lily', 'lilies', 2, 88, 110, 2, 'white'),
-  f('ranunculus', 'Ranunculus', 'ranunculus', 2, 90, 130, 2, 'orange'),
-  f('hydrangea', 'Hydrangea', 'hydrangeas', 2, 94, 120, 2, 'blue'),
-  f('peony', 'Peony', 'peonies', 2, 99, 90, 2, 'pink'),
+  f('rose', 'Rose', 'roses', 1, 32, 2, 'red'),
+  f('lavender', 'Lavender', 'lavenders', 1, 30, 2, 'purple'),
+  f('hyacinth', 'Hyacinth', 'hyacinths', 1, 34, 2, 'pink'),
+  f('iris', 'Iris', 'irises', 1, 36, 2, 'purple'),
+  f('anemone', 'Anemone', 'anemones', 1, 38, 2, 'white'),
+  f('mum', 'Chrysanthemum', 'chrysanthemums', 1, 40, 2, 'yellow'),
+  f('lily', 'Lily', 'lilies', 2, 88, 2, 'white'),
+  f('ranunculus', 'Ranunculus', 'ranunculus', 2, 90, 2, 'orange'),
+  f('hydrangea', 'Hydrangea', 'hydrangeas', 2, 94, 2, 'blue'),
+  f('peony', 'Peony', 'peonies', 2, 99, 2, 'pink'),
 
-  f('calla', 'Calla lily', 'calla lilies', 2, 103, 160, 3, 'white'),
-  f('dahlia', 'Dahlia', 'dahlias', 2, 106, 150, 3, 'red'),
-  f('delphinium', 'Delphinium', 'delphiniums', 2, 110, 180, 3, 'blue'),
-  f('orchid', 'Orchid', 'orchids', 3, 170, 240, 3, 'purple'),
-  f('paradise', 'Bird of paradise', 'birds of paradise', 3, 175, 300, 3, 'orange'),
-  f('bluepoppy', 'Himalayan poppy', 'Himalayan poppies', 3, 185, 330, 3, 'blue'),
-  f('lotus', 'Lotus', 'lotuses', 3, 190, 360, 3, 'pink'),
-  f('protea', 'Protea', 'proteas', 3, 200, 420, 3, 'pink'),
-  f('blackrose', 'Black rose', 'black roses', 3, 220, 480, 3, 'black'),
-  f('daisy', 'Daisy', 'daisies', 4, 600, 840, 3, 'white'),
+  f('calla', 'Calla lily', 'calla lilies', 2, 103, 3, 'white'),
+  f('dahlia', 'Dahlia', 'dahlias', 2, 106, 3, 'red'),
+  f('delphinium', 'Delphinium', 'delphiniums', 2, 110, 3, 'blue'),
+  f('orchid', 'Orchid', 'orchids', 3, 170, 3, 'purple'),
+  f('paradise', 'Bird of paradise', 'birds of paradise', 3, 175, 3, 'orange'),
+  f('bluepoppy', 'Himalayan poppy', 'Himalayan poppies', 3, 185, 3, 'blue'),
+  f('lotus', 'Lotus', 'lotuses', 3, 190, 3, 'pink'),
+  f('protea', 'Protea', 'proteas', 3, 200, 3, 'pink'),
+  f('blackrose', 'Black rose', 'black roses', 3, 220, 3, 'black'),
+  f('daisy', 'Daisy', 'daisies', 4, 600, 3, 'white'),
 
-  f('buttercup', 'Buttercup', 'buttercups', 0, 17, 45, 4, 'yellow'),
-  f('forgetme', 'Forget-me-not', 'forget-me-nots', 0, 19, 50, 4, 'blue'),
-  f('pansy', 'Pansy', 'pansies', 0, 23, 60, 4, 'purple'),
-  f('cornflower', 'Cornflower', 'cornflowers', 1, 29, 75, 4, 'blue'),
-  f('zinnia', 'Zinnia', 'zinnias', 1, 32, 80, 4, 'red'),
-  f('petunia', 'Petunia', 'petunias', 1, 35, 85, 4, 'purple'),
-  f('snapdragon', 'Snapdragon', 'snapdragons', 1, 42, 90, 4, 'yellow'),
-  f('foxglove', 'Foxglove', 'foxgloves', 2, 92, 170, 4, 'pink'),
-  f('camellia', 'Camellia', 'camellias', 2, 97, 180, 4, 'red'),
-  f('magnolia', 'Magnolia', 'magnolias', 2, 101, 190, 4, 'white'),
+  f('buttercup', 'Buttercup', 'buttercups', 0, 17, 4, 'yellow'),
+  f('forgetme', 'Forget-me-not', 'forget-me-nots', 0, 19, 4, 'blue'),
+  f('pansy', 'Pansy', 'pansies', 0, 23, 4, 'purple'),
+  f('cornflower', 'Cornflower', 'cornflowers', 1, 29, 4, 'blue'),
+  f('zinnia', 'Zinnia', 'zinnias', 1, 32, 4, 'red'),
+  f('petunia', 'Petunia', 'petunias', 1, 35, 4, 'purple'),
+  f('snapdragon', 'Snapdragon', 'snapdragons', 1, 42, 4, 'yellow'),
+  f('foxglove', 'Foxglove', 'foxgloves', 2, 92, 4, 'pink'),
+  f('camellia', 'Camellia', 'camellias', 2, 97, 4, 'red'),
+  f('magnolia', 'Magnolia', 'magnolias', 2, 101, 4, 'white'),
 
-  f('hibiscus', 'Hibiscus', 'hibiscus', 2, 108, 210, 5, 'red'),
-  f('plumeria', 'Plumeria', 'plumerias', 2, 112, 220, 5, 'white'),
-  f('anthurium', 'Anthurium', 'anthuriums', 2, 116, 230, 5, 'red'),
-  f('bougain', 'Bougainvillea', 'bougainvilleas', 2, 117, 240, 5, 'pink'),
-  f('bromeliad', 'Bromeliad', 'bromeliads', 2, 119, 250, 5, 'orange'),
-  f('tigerlily', 'Tiger lily', 'tiger lilies', 2, 122, 260, 5, 'orange'),
-  f('fuchsia', 'Fuchsia', 'fuchsias', 2, 126, 270, 5, 'purple'),
-  f('waterlily', 'Blue water lily', 'blue water lilies', 3, 175, 460, 5, 'blue'),
-  f('heliconia', 'Heliconia', 'heliconias', 3, 180, 490, 5, 'orange'),
-  f('passion', 'Passion flower', 'passion flowers', 3, 190, 520, 5, 'purple'),
+  f('hibiscus', 'Hibiscus', 'hibiscus', 2, 108, 5, 'red'),
+  f('plumeria', 'Plumeria', 'plumerias', 2, 112, 5, 'white'),
+  f('anthurium', 'Anthurium', 'anthuriums', 2, 116, 5, 'red'),
+  f('bougain', 'Bougainvillea', 'bougainvilleas', 2, 117, 5, 'pink'),
+  f('bromeliad', 'Bromeliad', 'bromeliads', 2, 119, 5, 'orange'),
+  f('tigerlily', 'Tiger lily', 'tiger lilies', 2, 122, 5, 'orange'),
+  f('fuchsia', 'Fuchsia', 'fuchsias', 2, 126, 5, 'purple'),
+  f('waterlily', 'Blue water lily', 'blue water lilies', 3, 175, 5, 'blue'),
+  f('heliconia', 'Heliconia', 'heliconias', 3, 180, 5, 'orange'),
+  f('passion', 'Passion flower', 'passion flowers', 3, 190, 5, 'purple'),
 
-  f('star', 'Star flower', 'star flowers', 3, 230, 600, 6, 'yellow'),
-  f('moon', 'Moon flower', 'moon flowers', 3, 235, 610, 6, 'blue'),
-  f('heart', 'Heart blossom', 'heart blossoms', 3, 240, 620, 6, 'pink'),
-  f('rainbow', 'Rainbow rose', 'rainbow roses', 3, 250, 635, 6, 'red'),
-  f('snow', 'Snowflake flower', 'snowflake flowers', 3, 260, 650, 6, 'white'),
-  f('fire', 'Fire lily', 'fire lilies', 3, 265, 660, 6, 'orange'),
-  f('candy', 'Candy swirl', 'candy swirls', 3, 275, 670, 6, 'pink'),
-  f('butterfly', 'Butterfly flower', 'butterfly flowers', 3, 280, 680, 6, 'blue'),
-  f('crystal', 'Crystal flower', 'crystal flowers', 3, 290, 695, 6, 'purple'),
-  f('galaxy', 'Galaxy lily', 'galaxy lilies', 3, 310, 710, 6, 'black'),
+  f('star', 'Star flower', 'star flowers', 3, 230, 6, 'yellow'),
+  f('moon', 'Moon flower', 'moon flowers', 3, 235, 6, 'blue'),
+  f('heart', 'Heart blossom', 'heart blossoms', 3, 240, 6, 'pink'),
+  f('rainbow', 'Rainbow rose', 'rainbow roses', 3, 250, 6, 'red'),
+  f('snow', 'Snowflake flower', 'snowflake flowers', 3, 260, 6, 'white'),
+  f('fire', 'Fire lily', 'fire lilies', 3, 265, 6, 'orange'),
+  f('candy', 'Candy swirl', 'candy swirls', 3, 275, 6, 'pink'),
+  f('butterfly', 'Butterfly flower', 'butterfly flowers', 3, 280, 6, 'blue'),
+  f('crystal', 'Crystal flower', 'crystal flowers', 3, 290, 6, 'purple'),
+  f('galaxy', 'Galaxy lily', 'galaxy lilies', 3, 310, 6, 'black'),
 
-  f('coral', 'Coral flower', 'coral flowers', 3, 320, 712, 7, 'red'),
-  f('shell', 'Shell flower', 'shell flowers', 3, 320, 714, 7, 'pink'),
-  f('pearl', 'Pearl lily', 'pearl lilies', 3, 325, 716, 7, 'white'),
-  f('starfish', 'Starfish flower', 'starfish flowers', 3, 330, 718, 7, 'orange'),
-  f('jelly', 'Jellyfish flower', 'jellyfish flowers', 3, 335, 720, 7, 'purple'),
-  f('wave', 'Wave flower', 'wave flowers', 3, 335, 722, 7, 'blue'),
-  f('seaflower', 'Sea anemone', 'sea anemones', 3, 340, 724, 7, 'pink'),
-  f('clownfish', 'Clownfish flower', 'clownfish flowers', 3, 345, 726, 7, 'orange'),
-  f('octopus', 'Octopus flower', 'octopus flowers', 3, 345, 728, 7, 'purple'),
-  f('bubble', 'Bubble flower', 'bubble flowers', 3, 350, 730, 7, 'blue'),
+  f('coral', 'Coral flower', 'coral flowers', 3, 320, 7, 'red'),
+  f('shell', 'Shell flower', 'shell flowers', 3, 320, 7, 'pink'),
+  f('pearl', 'Pearl lily', 'pearl lilies', 3, 325, 7, 'white'),
+  f('starfish', 'Starfish flower', 'starfish flowers', 3, 330, 7, 'orange'),
+  f('jelly', 'Jellyfish flower', 'jellyfish flowers', 3, 335, 7, 'purple'),
+  f('wave', 'Wave flower', 'wave flowers', 3, 335, 7, 'blue'),
+  f('seaflower', 'Sea anemone', 'sea anemones', 3, 340, 7, 'pink'),
+  f('clownfish', 'Clownfish flower', 'clownfish flowers', 3, 345, 7, 'orange'),
+  f('octopus', 'Octopus flower', 'octopus flowers', 3, 345, 7, 'purple'),
+  f('bubble', 'Bubble flower', 'bubble flowers', 3, 350, 7, 'blue'),
 
-  f('cookie', 'Cookie flower', 'cookie flowers', 3, 355, 732, 8, 'orange'),
-  f('cherry', 'Cherry flower', 'cherry flowers', 3, 360, 734, 8, 'red'),
-  f('strawberry', 'Strawberry flower', 'strawberry flowers', 3, 360, 736, 8, 'red'),
-  f('popcorn', 'Popcorn flower', 'popcorn flowers', 3, 365, 738, 8, 'yellow'),
-  f('jellybean', 'Jelly bean flower', 'jelly bean flowers', 3, 370, 740, 8, 'blue'),
-  f('macaron', 'Macaron flower', 'macaron flowers', 3, 370, 742, 8, 'purple'),
-  f('donut', 'Donut flower', 'donut flowers', 3, 375, 744, 8, 'pink'),
-  f('cupcake', 'Cupcake flower', 'cupcake flowers', 3, 380, 746, 8, 'pink'),
-  f('icecream', 'Ice cream flower', 'ice cream flowers', 3, 380, 748, 8, 'white'),
-  f('chocolate', 'Chocolate rose', 'chocolate roses', 3, 385, 750, 8, 'black'),
+  f('cookie', 'Cookie flower', 'cookie flowers', 3, 355, 8, 'orange'),
+  f('cherry', 'Cherry flower', 'cherry flowers', 3, 360, 8, 'red'),
+  f('strawberry', 'Strawberry flower', 'strawberry flowers', 3, 360, 8, 'red'),
+  f('popcorn', 'Popcorn flower', 'popcorn flowers', 3, 365, 8, 'yellow'),
+  f('jellybean', 'Jelly bean flower', 'jelly bean flowers', 3, 370, 8, 'blue'),
+  f('macaron', 'Macaron flower', 'macaron flowers', 3, 370, 8, 'purple'),
+  f('donut', 'Donut flower', 'donut flowers', 3, 375, 8, 'pink'),
+  f('cupcake', 'Cupcake flower', 'cupcake flowers', 3, 380, 8, 'pink'),
+  f('icecream', 'Ice cream flower', 'ice cream flowers', 3, 380, 8, 'white'),
+  f('chocolate', 'Chocolate rose', 'chocolate roses', 3, 385, 8, 'black'),
 
-  f('sun', 'Little sun', 'little suns', 3, 390, 752, 9, 'yellow'),
-  f('cloud', 'Rainbow cloud', 'rainbow clouds', 3, 395, 754, 9, 'pink'),
-  f('thunder', 'Thunder flower', 'thunder flowers', 3, 400, 756, 9, 'yellow'),
-  f('saturn', 'Saturn flower', 'saturn flowers', 3, 405, 758, 9, 'orange'),
-  f('earth', 'Planet flower', 'planet flowers', 3, 410, 760, 9, 'blue'),
-  f('comet', 'Comet flower', 'comet flowers', 3, 410, 762, 9, 'white'),
-  f('ufo', 'UFO flower', 'UFO flowers', 3, 415, 764, 9, 'purple'),
-  f('rocket', 'Rocket flower', 'rocket flowers', 3, 420, 766, 9, 'red'),
-  f('aurora', 'Aurora lily', 'aurora lilies', 3, 430, 768, 9, 'blue'),
-  f('blackhole', 'Black hole flower', 'black hole flowers', 3, 440, 770, 9, 'black')
+  f('sun', 'Little sun', 'little suns', 3, 390, 9, 'yellow'),
+  f('cloud', 'Rainbow cloud', 'rainbow clouds', 3, 395, 9, 'pink'),
+  f('thunder', 'Thunder flower', 'thunder flowers', 3, 400, 9, 'yellow'),
+  f('saturn', 'Saturn flower', 'saturn flowers', 3, 405, 9, 'orange'),
+  f('earth', 'Planet flower', 'planet flowers', 3, 410, 9, 'blue'),
+  f('comet', 'Comet flower', 'comet flowers', 3, 410, 9, 'white'),
+  f('ufo', 'UFO flower', 'UFO flowers', 3, 415, 9, 'purple'),
+  f('rocket', 'Rocket flower', 'rocket flowers', 3, 420, 9, 'red'),
+  f('aurora', 'Aurora lily', 'aurora lilies', 3, 430, 9, 'blue'),
+  f('blackhole', 'Black hole flower', 'black hole flowers', 3, 440, 9, 'black')
 ];
 export const BY_ID = Object.fromEntries(FLOWERS.map(x => [x.id, x]));
 
@@ -225,6 +225,8 @@ export function orderMissing(lines, items) {
   return missing;
 }
 export const validOrder = o => Array.isArray(o) && o.length > 0 && o.every(l => l && l.n > 0 && (l.id ? !!BY_ID[l.id] : FLOWERS.some(f => f.color === l.color)));
+// Which shop floors have what an order line asks for, e.g. "Floor 3" or "Floors 1–3, 5".
+export const lineFloors = (l, floors) => { const a = l.id ? [BY_ID[l.id].floor] : [...new Set(ofColor(l.color, floors).map(x => x.floor))].sort((x, y) => x - y); if (a.length > 1 && a.length === floors) return 'Every open floor'; const runs = []; for (const f of a) { const r = runs.at(-1); if (r && f === r[1] + 1) r[1] = f; else runs.push([f, f]); } return a.length ? `Floor${a.length > 1 ? 's' : ''} ${runs.map(([x, y]) => x === y ? x : y === x + 1 ? `${x}, ${y}` : `${x}–${y}`).join(', ')}` : ''; };
 export const lineText = l => l.id ? `${l.n} ${l.n > 1 ? BY_ID[l.id].many : BY_ID[l.id].name.toLowerCase()}` : `any ${l.n > 1 ? l.n + ' ' : ''}${l.color} flower${l.n > 1 ? 's' : ''}`;
 // Flowers of one colour that you can get right now, cheapest first. The daisy is left out: it's far too valuable for this.
 export const ofColor = (color, floors) => FLOWERS.filter(f => f.color === color && f.floor <= floors && f.id !== 'daisy').sort((a, b) => a.value - b.value);
@@ -234,46 +236,42 @@ export const newOnline = (floors, rnd = Math.random) => ({ name: ONLINE_NAMES[Ma
 export const shipPay = items => { const b = bouquet(items); return Math.round(b.price * 1.75 + b.shop * 0.9 + 25); };
 export const orderPay = items => { const b = bouquet(items); return Math.round(b.price * 1.5 + b.shop * 0.9 + 10); };
 
-const spawnGap = (x, rnd) => x.every * (0.8 + rnd() * 0.4);
-export function newTimers(rnd = Math.random) {
-  return Object.fromEntries(FLOWERS.map(x => [x.id, spawnGap(x, rnd)]));
-}
-
-// Flowers from floors 4 and up start growing outside once you open their floor.
+// How each rarity grows in the backyard. every = seconds between new ones, patch = how many come up together,
+// share = the most of the yard it may fill. They add up to 1, so there is always a free spot waiting for the rare ones.
+export const GROW = [
+  { every: 7, patch: 4, share: 0.44 },
+  { every: 7, patch: 2, share: 0.29 },
+  { every: 12, patch: 1, share: 0.18 },
+  { every: 55, patch: 1, share: 0.07 },
+  { every: 840, patch: 1, share: 0.02 }
+];
+const growGap = (r, rnd) => GROW[r].every * (0.8 + rnd() * 0.4), room = (r, S) => Math.max(1, Math.floor(spotCount(S.up) * GROW[r].share));
+export const newTimers = (rnd = Math.random) => GROW.map((_, r) => growGap(r, rnd));
 export const growsYet = (x, S) => x.floor <= Math.max(3, S.floors || 1);
 
 // Advances the garden by dt seconds. Returns the flowers that appeared.
 export function growGarden(S, dt, rnd = Math.random) {
-  const spots = spotCount(S.up), born = [];
-  for (const x of FLOWERS) {
-    if (!growsYet(x, S)) continue;
-    let speed = 1 / 0.85 ** S.up.growth;
-    if (x.rarity >= 2) speed /= 0.85 ** S.up.luck;
-    S.timers[x.id] -= dt * speed;
-    while (S.timers[x.id] <= 0) {
-      S.timers[x.id] += spawnGap(x, rnd);
-      // Common flowers leave some soil free so the better ones have room.
-      if (x.rarity === 0 && S.garden.length >= spots * 0.7) continue;
-      if (S.garden.length >= spots) {
-        if (x.rarity < 2) continue;
-        let worst = -1;
-        S.garden.forEach((g, i) => {
-          const r = BY_ID[g.id].rarity;
-          if (r < x.rarity && (worst < 0 || r < BY_ID[S.garden[worst].id].rarity)) worst = i;
-        });
-        if (worst < 0) continue;
-        S.garden.splice(worst, 1);
-      }
+  const spots = spotCount(S.up), born = [], pick = a => a[Math.floor(rnd() * a.length)];
+  for (let r = GROW.length - 1; r >= 0; r--) {
+    const pool = FLOWERS.filter(x => x.rarity === r && growsYet(x, S)); if (!pool.length) continue;
+    S.timers[r] -= dt / 0.85 ** (S.up.growth + (r >= 2 ? S.up.luck : 0));
+    while (S.timers[r] <= 0) {
+      S.timers[r] += growGap(r, rnd);
+      const same = S.garden.filter(g => BY_ID[g.id].rarity === r), left = Math.min(room(r, S) - same.length, spots - S.garden.length); if (left <= 0) continue;
+      // The floor with the fewest flowers outside goes first, then its flower with the fewest, so every open floor is always there.
+      const least = (list, count) => { const n = list.map(count), low = Math.min(...n); return pick(list.filter((_, i) => n[i] === low)); };
+      const floor = least([...new Set(pool.map(x => x.floor))], f => same.filter(g => BY_ID[g.id].floor === f).length), x = least(pool.filter(q => q.floor === floor), q => same.filter(g => g.id === q.id).length);
       const taken = new Set(S.garden.map(g => g.spot)), free = [];
       for (let i = 0; i < spots; i++) if (!taken.has(i)) free.push(i);
-      // Common flowers come up as a patch of 4, uncommon as a pair, the rest alone.
-      const first = SPOTS[free[Math.floor(rnd() * free.length)]];
+      const first = SPOTS[pick(free)];
       free.sort((a, b) => Math.hypot(SPOTS[a].x - first.x, SPOTS[a].z - first.z) - Math.hypot(SPOTS[b].x - first.x, SPOTS[b].z - first.z));
-      for (const spot of free.slice(0, [4, 2, 1, 1, 1][x.rarity])) { const g = { id: x.id, spot }; S.garden.push(g); born.push(g); }
+      for (const spot of free.slice(0, Math.min(left, GROW[r].patch))) { const g = { id: x.id, spot }; S.garden.push(g); born.push(g); }
     }
   }
   return born;
 }
+// Gardens saved before each rarity had its own share could be almost all epic. Takes out what's over, so the mix can grow in.
+function thinOut(S) { const n = GROW.map(() => 0); S.garden = S.garden.filter(g => ++n[BY_ID[g.id].rarity] <= room(BY_ID[g.id].rarity, S)); }
 
 // Bouquets you've made, newest first. While you hold one, it's the first in the list.
 export const MADE_MAX = 12;
@@ -311,9 +309,10 @@ export function cleanSave(raw) {
 export function loadGame(raw) {
   const base = newGame();
   if (!raw || raw.v !== 1) return base;
-  const S = { ...base, ...raw, up: { ...base.up, ...raw.up }, stats: { ...base.stats, ...raw.stats }, set: { ...base.set, ...raw.set }, timers: { ...base.timers, ...raw.timers } };
+  const S = { ...base, ...raw, up: { ...base.up, ...raw.up }, stats: { ...base.stats, ...raw.stats }, set: { ...base.set, ...raw.set }, timers: base.timers };
+  const old = !Array.isArray(raw.timers); if (!old) S.timers = base.timers.map((t, r) => Number.isFinite(raw.timers[r]) ? raw.timers[r] : t);
   const known = x => BY_ID[x.id];
-  S.garden = S.garden.filter(known); S.bench = S.bench.filter(known);
+  S.garden = S.garden.filter(known); if (old) { thinOut(S); growGarden(S, 300); } S.bench = S.bench.filter(known);
   S.hand = S.hand.filter(x => known(x) && x.src !== 'u'); // unpaid flowers go back on the shelf
   S.made = S.made.map(m => ({ ...m, items: m.items.filter(known) })).filter(m => m.items.length);
   if (S.bouquet && !S.made.length) remember(S);
