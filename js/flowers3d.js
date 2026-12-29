@@ -271,18 +271,18 @@ const RECIPES = {
     h.ring(5, { len: .22, wid: .225, tilt: 48, bend: -52, cup: .1, ruf: .07, shape: 'fan', notch: .06, c0: '#3d1285', c1: '#9a3ff0', rim: .1, loose: .3 });
     h.ring(5, { len: .185, wid: .052, tilt: 54, bend: -50, cup: 0, y: .011, shape: 'thin', c0: '#ffffff', c1: '#ffffff', ao: .1, loose: 0 }); h.ball(0, .035, 0, .024, '#ffe27a', 1); h.ball(0, -.01, 0, .03, '#5d9b4e', 1.4); } },
   snapdragon: { spike: 1, stem: .33, make(h) { // little faces up the stem: two petals up, three down and a yellow mouth, then buds
-    // One bloom looks along +y, with +x as its top.
-    const cols = [['#ff5a36', '#ff9a4a'], ['#ff6f2c', '#ffae48'], ['#ff8423', '#ffc04a']].map(([a, c]) => floret(b => {
-      const top = petal({ len: .078, wid: .082, tilt: 34, bend: -62, cup: .15, shape: 'round', ruf: .05, seg: 4, c0: a, c1: c, rim: .22, vein: .1, ao: .25 }), low = petal({ len: .07, wid: .076, tilt: 16, bend: -72, cup: .12, shape: 'round', ruf: .04, seg: 4, c0: a, c1: c, rim: .22, vein: .1, ao: .25 });
-      for (const q of [-.5, .5]) b.put(top, M4(0, 0, 0, 0, q)); for (const q of [0, -.98, .98]) b.put(low, M4(0, 0, 0, 0, Math.PI + q, 0, q ? .94 : 1));
-      b.put(HI ? bead : beadFar, M4(0, -.02, 0, 0, 0, 0, .024, .05, .024), a); for (const z of [-.013, .013]) b.put(HI ? bead : beadFar, M4(-.012, .013, z, 0, 0, 0, .0215, .017, .0175), '#ffe14a'); }));
-    const n = HI ? 22 : 15, Y = new T.Vector3(), X = new T.Vector3(), Z = new T.Vector3(), up = new T.Vector3(0, 1, 0);
+    // One bloom looks along +y, with +x as its top. The petals are dark in the middle with a light edge, so each bloom stands out from the next.
+    const cols = [['#e8431f', '#ff9d5c'], ['#f05a1a', '#ffb163'], ['#f57a1c', '#ffc877']].map(([a, c]) => floret(b => {
+      const o = { shape: 'round', seg: 4, c0: a, c1: c, rim: .34, vein: .05, ao: .3, fine: ULTRA }, top = petal({ len: .088, wid: .092, tilt: 42, bend: -66, cup: .22, ...o }), low = petal({ len: .074, wid: .08, tilt: 12, bend: -62, cup: .2, ...o });
+      for (const q of [-.46, .46]) b.put(top, M4(-.004, 0, 0, 0, q)); for (const q of [-1.02, 1.02, 0]) b.put(low, M4(-.006, q ? 0 : .004, 0, 0, Math.PI + q, 0, q ? .92 : 1.04));
+      b.put(HI ? bead : beadFar, M4(0, -.022, 0, 0, 0, 0, .024, .05, .024), a); b.put(HI ? ballFar : beadFar, M4(-.012, .014, 0, 0, 0, 0, .019, .017, .028), '#ffd93a'); if (ULTRA) for (const z of [-.012, .012]) b.put(ballFar, M4(-.017, .024, z, 0, 0, 0, .012, .009, .0115), '#ffee8a'); }));
+    const n = HI ? 17 : 13, Y = new T.Vector3(), X = new T.Vector3(), Z = new T.Vector3(), up = new T.Vector3(0, 1, 0);
     for (let i = 0; i < n; i++) {
-      const t = i / (n - 1), a = i * GA, k = (HI ? .92 : 1) * (1 - t * .54), q = .012 + .052 * k; Y.set(Math.cos(a), -.12 + t * .75, Math.sin(a)).normalize(); Z.crossVectors(up, Y).normalize(); X.crossVectors(Y, Z);
-      h.put(cols[Math.min(2, Math.floor(t * 3))], new T.Matrix4().makeBasis(X, Y, Z.negate()).scale(new T.Vector3(k, k, k)).setPosition(Math.cos(a) * q, t * .29, Math.sin(a) * q), null, 1 + wob(i) * .05);
+      const t = i / (n - 1), a = i * GA, k = (HI ? .98 : 1.05) * (1 - t * .56), q = .012 + .05 * k; Y.set(Math.cos(a), -.05 + t * .7, Math.sin(a)).normalize(); Z.crossVectors(up, Y).normalize(); X.crossVectors(Y, Z);
+      h.put(cols[Math.min(2, Math.floor(t * 3))], new T.Matrix4().makeBasis(X, Y, Z.negate()).scale(new T.Vector3(k, k, k)).setPosition(Math.cos(a) * q, t ** .92 * .3, Math.sin(a) * q), null, 1 + wob(i) * .04);
     }
-    link(h, [0, -.03, 0], [0, .385, 0], .0085, '#5c9a50');
-    for (let i = 0; i < 9; i++) { const t = i / 8, a = i * GA + 1, r = .017 * (1 - t * .85), q = .017 - t * .007; egg(h, [Math.cos(a) * r, .322 + t * .078, Math.sin(a) * r], [q * .8, q * 1.25, q * .8], t < .3 ? '#ffb457' : t < .55 ? '#d9cf5a' : '#a3c956'); } } },
+    link(h, [0, -.03, 0], [0, .4, 0], .0085, '#5c9a50');
+    for (let i = 0; i < 11; i++) { const t = i / 10, a = i * GA + 1, r = .019 * (1 - t * .9), q = .0165 - t * .0085; egg(h, [Math.cos(a) * r, .33 + t * .09, Math.sin(a) * r], [q * .78, q * 1.35, q * .78], t < .28 ? '#ffb163' : t < .5 ? '#e3d264' : '#9fc654'); } } },
   foxglove: { spike: 1, stem: .32, leaf: 'wide', make(h) {
     const bell = floret(b => { b.ring(5, { len: .115, wid: .062, tilt: 62, bend: 30, cup: .5, seg: HI ? 5 : 2, shape: 'strap', c0: '#c2338f', c1: '#ff8fd0', loose: 0, ao: .1 }); b.ring(5, { len: .034, wid: .055, tilt: 40, bend: -60, r: .02, y: .102, seg: HI ? 3 : 1, c0: '#ff9fd6', c1: '#ffe0f2', loose: 0, ao: 0 }); if (HI) for (let i = 0; i < 5; i++) b.put(bead, M4(.031 + (i % 2) * .008, .117, (i - 2) * .012, 0, 0, 0, .005), '#7a1050'); });
     const n = HI ? 21 : 17; for (let i = 0; i < n; i++) { const t = i / n, a = i * GA, k = 1.08 - t * .64; h.put(bell, M4(Math.cos(a) * .022, .05 + t * .36, Math.sin(a) * .022, 0, -a, -2.05 + t * .55, k), null, 1 + wob(i) * .06); }
@@ -411,6 +411,9 @@ export const GEO = buildAll(true), GEO_FAR = buildAll(false);
 const smooth = {}; // made the first time a flower is looked at in the 360° view
 const smoothFlower = id => { if (!smooth[id]) { ULTRA = true; smooth[id] = buildFlower(id); ULTRA = false; } return smooth[id]; };
 
+// In your hand it's right in front of you, so the smooth one, unless that's a very heavy one.
+const handFlower = id => { const g = smoothFlower(id); return g.userData.cut.i / 3 > 15000 ? GEO[id] : g; };
+
 export const windTime = { value: 0 };
 export const flowerMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
 flowerMat.onBeforeCompile = s => {
@@ -518,7 +521,7 @@ let sprig = null;
 export function bouquetGeo(items, paperId, wrapped = true, fine = false) {
   const far = fine === 'far'; if (far) fine = false;
   const n = items.length;
-  if (!wrapped) { const spread = Math.min(.82, .16 + Math.sqrt(n) * .125); return merge(items.map((x, i) => { const q = Math.sqrt((i + .3) / Math.max(1, n)) * spread, a = i * GA; return { geo: GEO[x.id], m: new T.Matrix4().makeRotationAxis(new T.Vector3(Math.cos(a), 0, Math.sin(a)), q).multiply(M4(0, .02 - q * .05, 0, 0, a * .3)) }; })); }
+  if (!wrapped) { const spread = Math.min(.82, .16 + Math.sqrt(n) * .125); return merge(items.map((x, i) => { const q = Math.sqrt((i + .3) / Math.max(1, n)) * spread, a = i * GA; return { geo: handFlower(x.id), m: new T.Matrix4().makeRotationAxis(new T.Vector3(Math.cos(a), 0, Math.sin(a)), q).multiply(M4(0, .02 - q * .05, 0, 0, a * .3)) }; })); }
   const P = planBouquet(items), front = new Set(P.at.map((a, i) => [i, a.z]).sort((a, b) => b[1] - a[1]).slice(0, 13).map(x => x[0]));
   const g = merge(items.map((x, i) => ({ geo: fine && n <= 15 ? smoothFlower(x.id) : (fine || !far && front.has(i) ? GEO : GEO_FAR)[x.id], m: flowerPose(P, i) }))), rest = bouquetRest(P, paperId, fine);
   shadeInside(g, P.reach); const whole = merge([{ geo: g, m: ID4 }, { geo: rest, m: ID4 }]); g.dispose(); rest.dispose(); return whole;

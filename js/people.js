@@ -35,6 +35,9 @@ export function person({ skin = '#f3c39b', shirt = '#ff6f9d', pants = '#3f5fa8',
     const s = moving ? Math.sin(t * 9) * .7 : 0;
     l.rotation.x = s; r.rotation.x = -s; L.rotation.x = hold ? -1.1 : -s; R.rotation.x = hold ? -1.1 : s + (moving ? 0 : Math.sin(t * 2) * .04);
   };
+  g.userData.arms = { L, R };
+  // Sitting on a chair. up = holding a paddle in the air.
+  g.userData.seat = (up, t) => { l.rotation.x = r.rotation.x = -1.5; L.rotation.x = -.75; R.rotation.x += ((up ? -2.85 : -.75 + Math.sin(t * 1.7) * .03) - R.rotation.x) * .3; };
   // Sitting on a scooter with both hands on the bar. t > 0 waves with one hand.
   g.userData.sit = t => { l.rotation.x = r.rotation.x = -.92; L.rotation.x = -1.02; R.rotation.x = t ? -2.75 : -1.02; R.rotation.z = t ? .5 + Math.sin(t * 7) * .3 : 0; };
   return g;

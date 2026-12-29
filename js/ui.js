@@ -120,6 +120,14 @@ export function makeUI(g) {
         <ul class="inside">${ids.map(id => `<li>${icon(g, id)}<span>${m.items.filter(x => x.id === id).length} × ${D.BY_ID[id].name}</span></li>`).join('')}</ul>
         <div class="acts">${g.S.bouquet ? btn('exhibit:' + i, 'Swap with yours', 'main') : btn('takeDown:' + i, 'Take it back', 'main')}${btn('close', 'Leave it here', 'line')}</div></div></div>`];
     },
+    auction() {
+      const m = g.S.bouquet, b = D.bouquet(m.items), at = k => money(Math.round(b.price * k));
+      return ['Auction', `<div class="bench look bids"><div class="side"><div class="spin">${picture(m.items, m.paper)}</div><p>Drag to turn it around</p></div><div class="lines">
+        <div class="about"><h3>${m.name || D.exhibitName(m.items)}</h3><p>${b.name} bouquet, ${count(b.n, 'flower')}, ${count(b.types, 'kind')}</p></div>
+        <ul class="odds"><li><span>The cashier pays</span><b>${money(b.price)}</b></li><li><span>Most auctions</span><b>${at(1.05)} to ${at(1.6)}</b></li><li class="good"><span>With some luck</span><b>up to ${at(D.AUCTION_HIGH)}</b></li><li class="bad"><span>On a bad day</span><b>${at(D.AUCTION_LOW)} at worst</b></li></ul>
+        <p>You can’t stop it once it starts. One auction every 5 minutes.</p>
+        <div class="acts">${btn('auction', 'Start the auction', 'main')}${btn('close', 'Not now', 'line')}</div></div></div>`];
+    },
     view() {
       const m = seeing.m, b = D.bouquet(m.items);
       return ['360° view', `<div class="round"><div class="stage"></div><p><b>${b.name ? `${b.name} bouquet, ` : ''}${count(m.items.length, 'flower')}</b>${g.touch ? 'Drag to turn, pinch to zoom' : 'Drag to turn, scroll to zoom'}</p></div>`];

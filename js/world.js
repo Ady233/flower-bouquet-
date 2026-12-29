@@ -2,13 +2,14 @@
 import * as T from '../vendor/three.js';
 import { Mesher } from './mesher.js';
 import { GEO_FAR } from './flowers3d.js';
-import { leafBall, treeGeo } from './trees.js';
+import { leafBall, crown, treeGeo } from './trees.js';
 import { PROPS } from './props.js';
 import { FLOWERS, shopPrice, FLOOR_COST, FLOOR_NAMES, FLOORS as NF, YARD, POND, FOUNTAIN, GAZEBO, BLANKET, HIVES, TREES, pathX } from './data.js';
 
 export const FH = 4.5; // floor height
 export const colliders = []; // { x0,x1,y0,y1,z0,z1, on? }
 export const circles = []; // [x, z, radius]
+export const platforms = []; // { x0, x1, z0, z1, h }: low stages you can step onto
 const solid = (x, z, w, d, y0 = 0, y1 = 2.4, extra = {}) => {
   const c = { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y0, y1, ...extra };
   colliders.push(c); return c;
@@ -19,6 +20,7 @@ const inHole = (f, x, z) => z > -4 && z < 5 && (f % 2 ? x < -9 : x > 9);
 // Height of the floor under (x, z) for someone whose feet are at y.
 export function groundAt(x, z, y) {
   let h = 0; const top = y + 0.6;
+  for (const p of platforms) if (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1 && p.h <= top) h = p.h;
   if (Math.abs(x) <= 12 && Math.abs(z) <= 10) {
     for (let f = 1; f < NF; f++) {
       if (!inHole(f, x, z)) { if (f * FH <= top) h = Math.max(h, f * FH); }
@@ -74,7 +76,9 @@ export const PLACES = {
 export function buildWorld(scene) {
   // M is everything with light on it. The parts of the shop go into one mesh for each floor, so far-off floors needn't be drawn.
   const M = new Mesher(), storeys = Array.from({ length: NF + 1 }, () => new Mesher()), G = new Mesher(); // G is unlit: lamps, clouds
-  M.add = (geo, m, ...rest) => { const [x, y, z] = m.elements.slice(12), f = Math.abs(x) < 13 && Math.abs(z) < 11.2 ? Math.max(0, Math.min(NF, Math.floor((y + .35) / FH))) : 0; storeys[f].add(geo, m, ...rest); return M; };
+  // low = plants at street level. They have their own mesh, because you can't see them from the floors above.
+  const low = new Mesher(), plants = new Set([...Object.values(GEO_FAR), ...['green', 'fresh', 'pink'].flatMap(k => [leafBall(k), crown(k)])]);
+  M.add = (geo, m, ...rest) => { const [x, y, z] = m.elements.slice(12); if (y < 4 && plants.has(geo)) { low.add(geo, m, ...rest); return M; } const f = Math.abs(x) < 13 && Math.abs(z) < 11.2 ? Math.max(0, Math.min(NF, Math.floor((y + .35) / FH))) : 0; storeys[f].add(geo, m, ...rest); return M; };
   const ico = new T.IcosahedronGeometry(1, 1), cyl = new T.CylinderGeometry(1, 1, 1, 12), speck = new T.IcosahedronGeometry(1, 0);
   const V = (x, y, z) => new T.Vector3(x, y, z), rnd0 = i => { const q = Math.sin(i * 91.7 + 4) * 43758.5; return q - Math.floor(q); };
   const pole = (x, y, z, r, h, c, r2 = r) => M.at(cyl, x, y + h / 2, z, c, 0, V(r, h, r2));
@@ -94,7 +98,7 @@ export function buildWorld(scene) {
     for (let fy = 1; fy < h - 2; fy += 3.2) for (let k = -1; k <= 1; k++) { M.box(x + k * w * .3, fy + .4, fz, w * .18, 1.6, .14, '#ffffff'); M.box(x + k * w * .3, fy + .52, fz + s * .04, w * .14, 1.36, .14, '#8fc7ea'); }
   };
   [[-30, 9, '#ffd59e', '#e07a5f'], [-19, 12, '#a9d6e5', '#457b9d'], [-8, 8, '#f7b2bd', '#b5506d'], [3, 11, '#d9c7f2', '#7b5ea7'], [14, 9, '#b9e3c6', '#4c956c'], [26, 13, '#ffe08a', '#d98b26']].forEach(([x, h, c, r]) => house(x, 41, 10, h, 9, c, r));
-  house(-25, 4, 11, 8, 11, '#ffc9a8', '#c96f4a'); // the art gallery stands on the other side, see gallery.js
+  // The auction house and the art gallery stand on both sides of the shop, see auction.js and gallery.js
 
   // Trees are collected here and drawn as a few instanced meshes at the end.
   const trees = { green: [], fresh: [], pink: [], greenFar: [], pinkFar: [] };
@@ -135,7 +139,7 @@ export function buildWorld(scene) {
       solid(x, mid, .12, 1.75, 0, 2.8);
       // a round little tree in a pot
       const px = 3.12 * d, pz = z + .98 * s; M.at(new T.CylinderGeometry(.33, .24, .5, 14), px, .27, pz, '#ffffff'); M.at(new T.CylinderGeometry(.36, .36, .09, 14), px, .52, pz, PINK); M.at(cyl, px, .53, pz, '#6b4630', 0, V(.3, .06, .3)); M.at(cyl, px, .92, pz, '#8a5a3b', 0, V(.045, .8, .045));
-      bush(M, px, 1.5, pz, .43, 'green', d + s); bush(M, px, 2.02, pz, .28, 'fresh', d); for (let i = 0; i < 4; i++) M.at(GEO_FAR[['cosmos', 'daisy', 'crocus', 'tulip'][i]], px + Math.cos(i * 1.57 + .6) * .2, .5, pz + Math.sin(i * 1.57 + .6) * .2, null, i, .62); circles.push([px, pz, .36]);
+      M.at(crown('green'), px, 1.5, pz, null, d + s, V(.42, .42, .42)); M.at(crown('fresh'), px, 2.05, pz, null, d, V(.28, .28, .28)); for (let i = 0; i < 4; i++) M.at(GEO_FAR[['cosmos', 'daisy', 'crocus', 'tulip'][i]], px + Math.cos(i * 1.57 + .6) * .2, .5, pz + Math.sin(i * 1.57 + .6) * .2, null, i, .62); circles.push([px, pz, .36]);
     }
     // beam and the row of small windows above
     M.box(0, 3.02, z, 7.7, .16, .44, DEEP); M.box(0, 3.5, z, 7.7, .12, .4, '#ffffff'); for (let i = 0; i <= 10; i++) M.box(-3.8 + i * .76, 3.18, z, .07, .34, .12, '#ffffff'); panes.push([0, 3.18, z, 7.6, .33, .03]);
@@ -303,8 +307,8 @@ export function buildWorld(scene) {
   solid(-7.1, 10, 10.2, .4, 0, top); solid(7.1, 10, 10.2, .4, 0, top); solid(0, 10, 4, .4, FH, top);
   solid(-7.1, -10, 10.2, .4, 0, top); solid(7.1, -10, 10.2, .4, 0, top); solid(0, -10, 4, .4, FH, top);
   solid(-12.1, 0, .4, 20.4, 0, top); solid(12.1, 0, .4, 20.4, 0, top);
-  solid(0, 34.5, 80, 2, 0, 9); solid(-19.5, 21, 2, 28, 0, 9); solid(31.5, 21, 2, 28, 0, 9); circles.push([27, 16, .4], [21, 32, .4]);
-  for (const [x, w] of [[-18.2, 12], [14.5, 4.6]]) { solid(x, 10, w, 1, 0, 9); M.box(x, 0, 10, w, 1.6, 1, '#4c9a4a'); M.box(x, 1.6, 10, w - .2, .2, .8, '#6cc05a'); } // short on one side: the gallery's street door is there
+  solid(0, 34.5, 80, 2, 0, 9); solid(-31.5, 21, 2, 28, 0, 9); circles.push([-26, 16, .4]); solid(31.5, 21, 2, 28, 0, 9); circles.push([27, 16, .4], [21, 32, .4]);
+  for (const [x, w] of [[-14.5, 4.6], [14.5, 4.6]]) { solid(x, 10, w, 1, 0, 9); M.box(x, 0, 10, w, 1.6, 1, '#4c9a4a'); M.box(x, 1.6, 10, w - .2, .2, .8, '#6cc05a'); } // short, so there's room for the street doors on both sides
 
   // --- backyard ---
   const Y = new Mesher(), box = (...a) => Y.box(...a), put = (...a) => Y.at(...a), rnd = i => { const q = Math.sin(i * 91.7) * 43758.5; return q - Math.floor(q); };
@@ -331,7 +335,7 @@ export function buildWorld(scene) {
   for (let x = -YARD.x; x <= YARD.x; x += .75) pick(x, YARD.far, true);
   for (let z = YARD.far; z <= -11.2; z += .75) { pick(-YARD.x, z); pick(YARD.x, z); }
   for (const h of [.35, .85]) { box(0, h, YARD.far + .06, YARD.x * 2, .12, .06, '#f1e6e9'); for (const s of [-1, 1]) box((YARD.x - .06) * s, h, midZ, .06, .12, depth, '#f1e6e9'); }
-  for (const [x, w] of [[-21.3, 18], [16.68, 8.76], [28.2, 4.2]]) { box(x, 0, -10.8, w, 1.7, .8, '#4c9a4a'); box(x, 1.7, -10.8, w - .2, .2, .6, '#6cc05a'); solid(x, -10.8, w, .8, 0, 9); } // with a gap for the gallery
+  for (const [x, w] of [[-28.2, 4.2], [-16.68, 8.76], [16.68, 8.76], [28.2, 4.2]]) { box(x, 0, -10.8, w, 1.7, .8, '#4c9a4a'); box(x, 1.7, -10.8, w - .2, .2, .6, '#6cc05a'); solid(x, -10.8, w, .8, 0, 9); } // with a gap for each building
   for (const s of [-1, 1]) { solid((YARD.x + .2) * s, midZ, .8, depth + 2, 0, 9); }
   solid(0, YARD.far - .2, YARD.x * 2 + 2, .8, 0, 9);
   // trees inside and all around
@@ -362,6 +366,7 @@ export function buildWorld(scene) {
   const yardMesh = new T.Mesh(Y.build(), new T.MeshLambertMaterial({ vertexColors: true })); yardMesh.castShadow = yardMesh.receiveShadow = true; scene.add(yardMesh);
 
   const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, shadowSide: T.BackSide });
+  const lowMesh = new T.Mesh(low.build(), mat); lowMesh.castShadow = lowMesh.receiveShadow = true; scene.add(lowMesh);
   const floors = storeys.map(m => { const o = new T.Mesh(m.build(), mat); o.castShadow = o.receiveShadow = true; scene.add(o); return o; });
   scene.add(new T.Mesh(G.build(), new T.MeshBasicMaterial({ vertexColors: true, fog: false })));
 
@@ -375,5 +380,5 @@ export function buildWorld(scene) {
   mirror.position.set(-11.79, 1.6, -7); mirror.rotation.y = Math.PI / 2; mirror.camera?.layers.enable(1); scene.add(mirror);
   const dull = new T.Mesh(new T.PlaneGeometry(2.2, 2.7), new T.MeshBasicMaterial({ color: '#c7dbe6' })); dull.position.copy(mirror.position); dull.rotation.copy(mirror.rotation); scene.add(dull);
 
-  return { gates, mirror, dull, floors, middles, yard: yardMesh };
+  return { gates, mirror, dull, low: lowMesh, floors, middles, yard: yardMesh };
 }
