@@ -225,7 +225,9 @@ export function orderMissing(lines, items) {
   return missing;
 }
 export const validOrder = o => Array.isArray(o) && o.length > 0 && o.every(l => l && l.n > 0 && (l.id ? !!BY_ID[l.id] : FLOWERS.some(f => f.color === l.color)));
-export const lineText = l => l.id ? `${l.n} ${l.n > 1 ? BY_ID[l.id].many : BY_ID[l.id].name.toLowerCase()}` : `${l.n} ${l.color} flower${l.n > 1 ? 's' : ''}`;
+export const lineText = l => l.id ? `${l.n} ${l.n > 1 ? BY_ID[l.id].many : BY_ID[l.id].name.toLowerCase()}` : `any ${l.n > 1 ? l.n + ' ' : ''}${l.color} flower${l.n > 1 ? 's' : ''}`;
+// Flowers of one colour that you can get right now, cheapest first. The daisy is left out: it's far too valuable for this.
+export const ofColor = (color, floors) => FLOWERS.filter(f => f.color === color && f.floor <= floors && f.id !== 'daisy').sort((a, b) => a.value - b.value);
 // Online orders wait on the iPad until you accept or turn them down. They pay a little more, because you bring them outside.
 export const ONLINE_MAX = 4, ONLINE_NAMES = ['Maya', 'Noam', 'Lior', 'Tal', 'Emma', 'Leo', 'Sofia', 'Adam', 'Yael', 'Omer', 'Mia', 'Daniel', 'Noa', 'Ben', 'Lily', 'Sam'];
 export const newOnline = (floors, rnd = Math.random) => ({ name: ONLINE_NAMES[Math.floor(rnd() * ONLINE_NAMES.length)], order: makeOrder(floors, rnd) });
