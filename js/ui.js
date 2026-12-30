@@ -48,10 +48,10 @@ export function makeUI(g) {
       return ['Cashier', `<div class="till">
         ${b ? box('big', `Your ${b.name} bouquet`, `${b.n} flowers, ${D.PAPERS.find(p => p.id === S.bouquet.paper)?.name.toLowerCase() || 'kraft'}`, picture(S.bouquet.items, S.bouquet.paper), btn('sellBouquet', `Sell for ${money(b.price)}`, 'main')) : box('big', 'Your bouquet', 'You aren’t holding one', '<p>Wrap 3 or more flowers at the workbench, then sell the bouquet here.</p>', '')}
         ${box('', 'Loose flowers', own.length ? 'Worth more in a bouquet' : 'None in your hand', own.length ? flowers(own) : '<p>Pick some in your backyard.</p>', own.length ? btn('sellSingles', `Sell for ${money(singles)}`, 'main') : '')}
-        ${box(due ? 'topay' : '', due ? `To pay: ${money(due)}` : 'To pay', due ? 'From the shop shelves' : 'Nothing to pay', due ? flowers(g.unpaid()) : '<p>Take flowers from the shelves to buy them.</p>', !due ? '' : (S.money < due ? btn('pay', `${money(due - S.money)} short`, 'line', true) : btn('pay:bench', 'Pay &amp; send to workbench', 'main') + btn('pay', 'Pay &amp; carry', 'line')) + btn('putBackAll', 'Put back', 'bare'))}</div>`];
+        ${box(due ? 'topay' : '', due ? `To pay: ${money(due)}` : 'To pay', due ? 'From the shop shelves' : 'Nothing to pay', due ? flowers(g.unpaid()) : '<p>Take flowers from the shelves to buy them.</p>', !due ? '' : (S.money < due ? btn('pay', `${money(due - S.money)} short`, 'line', true) : btn('pay:bench', 'Pay &amp; send to the table', 'main') + btn('pay', 'Pay &amp; carry', 'line')) + btn('putBackAll', 'Put back', 'bare'))}</div>`];
     },
     bench() {
-      const S = g.S, b = D.bouquet(S.bench), ok = b.n >= D.WRAP_MIN, held = S.bouquet, show = held && !b.n, types = [...new Set(S.bench.map(x => x.id))];
+      const S = g.S, b = D.bouquet(S.bench), ok = b.n >= D.WRAP_MIN, held = S.bouquet, show = held && !b.n, types = [...new Set(S.bench.map(x => x.id))], kinds = [...new Set(S.table.map(x => x.id + '-' + x.src))].map(k => { const l = S.table.filter(x => x.id + '-' + x.src === k); return { x: l[0], n: l.length }; });
       const act = held ? (b.n ? btn('wrap', 'Sell your bouquet first', 'main', true) : btn('unwrap', 'Unwrap your bouquet', 'line'))
         : btn('wrap', ok ? `Wrap ${b.name} for ${money(b.price)}` : `Add ${D.WRAP_MIN - b.n} more to wrap`, 'main', !ok);
       const sum = show ? 'You’re already holding this one' : ok ? `${b.garden ? `Garden ${money(b.garden)}, size ×${b.size.toFixed(2)}, mix ×${b.variety.toFixed(2)}` : ''}${b.shop ? `${b.garden ? ', shop ' : 'Shop flowers '}+${money(b.shop * .8)}` : ''}` : '';
@@ -59,8 +59,9 @@ export function makeUI(g) {
       return ['Workbench', `<div class="bench"><div class="side">${show ? picture(held.items, held.paper) : picture(S.bench, S.paper)}<p>${sum}</p>${act}</div><div class="lines">
         ${row('Size', `<div><ol class="sizes">${D.SIZES.map(z => { const on = ok && z.id === b.name; return `<li class="${on ? 'on' : ok && b.n >= z.min ? 'got' : ''}"><b>${z.id}</b><span>${on ? '×' + b.size.toFixed(2) : z.min + '+'}</span></li>`; }).join('')}</ol>
           <p>${count(b.n, 'flower')}. ${!ok ? `Size S needs ${D.WRAP_MIN}.` : b.next ? `Add ${b.next.min - b.n} more for ${b.next.id}.` : 'GIGA is the biggest size.'}</p></div>`)}
-        ${row('In it', `<div class="tray">${types.map(id => `<button class="stem" data-a="toHand:${S.bench.findLastIndex(x => x.id === id)}" aria-label="Take back ${D.BY_ID[id].name}">${icon(g, id)}<b>${S.bench.filter(x => x.id === id).length}</b></button>`).join('') || '<p>Tap flowers in your hand to add them.</p>'}</div>`)}
+        ${row('In it', `<div class="tray">${types.map(id => `<button class="stem" data-a="toHand:${S.bench.findLastIndex(x => x.id === id)}" aria-label="Take back ${D.BY_ID[id].name}">${icon(g, id)}<b>${S.bench.filter(x => x.id === id).length}</b></button>`).join('') || '<p>Tap flowers below to add them.</p>'}</div>`)}
         ${row('In your hand', `<div class="held">${S.hand.map((x, i) => chip(g, x, 'toBench:' + i, 'Add')).join('') || '<p>Empty. Tap a flower above to take it back.</p>'}${S.hand.length ? btn('allToBench', 'Add all', 'line') : ''}</div>`)}
+        ${row('On the table', `<div class="held"><div class="pile">${kinds.map(({ x, n }) => chip(g, x, `fromTable:${x.id}-${x.src}`, 'Add').replace('</button>', n > 1 ? `<i class="many">${n}</i></button>` : '</button>')).join('') || '<p>Empty. Flowers you buy can wait here.</p>'}</div>${S.table.length ? btn('allFromTable', 'Add all', 'line') : ''}</div>`)}
         ${row('Paper', `<div class="papers">${D.PAPERS.map(p => `<button class="paper${S.paper === p.id ? ' on' : ''}" data-a="paper:${p.id}" aria-label="${p.name} paper" aria-pressed="${S.paper === p.id}"><img src="${g.paper[p.id]}" alt=""></button>`).join('')}</div>`)}</div></div>`];
     },
     upgrades() {
@@ -175,8 +176,9 @@ export function makeUI(g) {
   new ResizeObserver(() => { if (open) fit(); }).observe(sheet); // not the resize event: iPhones can send it before the new size is known
 
   function render() {
-    const focus = document.activeElement?.dataset?.a, top = body.scrollTop, side = body.querySelector('.tray')?.scrollLeft; shot = null;
-    const [t, h] = PAGES[open](arg); $('sheet-title').textContent = t; $('sheet-money').textContent = money(g.S.money); body.innerHTML = h; body.scrollTop = top; if (side) body.querySelector('.tray').scrollLeft = side;
+    const focus = document.activeElement?.dataset?.a, top = body.scrollTop, rows = ['.tray', '.pile', '.papers'], side = rows.map(q => body.querySelector(q)?.scrollLeft); shot = null;
+    const [t, h] = PAGES[open](arg); $('sheet-title').textContent = t; $('sheet-money').textContent = money(g.S.money); body.innerHTML = h; body.scrollTop = top; rows.forEach((q, i) => { const e = body.querySelector(q); if (e && side[i] !== undefined) e.scrollLeft = side[i]; });
+    if (side[2] === undefined) { const on = body.querySelector('.papers .on'); if (on) on.parentElement.scrollLeft = on.offsetLeft - on.parentElement.offsetLeft - 120; } // the chosen paper is in view
     const round = ROUND.includes(open), can = open === 'bench' || open === 'exhibit' || open === 'look' && g.S.made.length > 0, b3 = $('sheet-360'), b2 = $('sheet-arrange');
     $('sheet-back').hidden = !round; b3.hidden = !(can || open === 'arrange'); b2.hidden = !(can || open === 'view'); if (!b3.innerHTML) { b3.innerHTML = TURN + '360°'; b3.setAttribute('aria-label', 'See your bouquet in 360 degrees'); b2.innerHTML = MOVE + 'Arrange'; } panel.classList.toggle('viewing', round); panel.classList.toggle('three', round || can);
     viewer?.close(); viewer = round ? makeViewer(body.querySelector('.stage'), seeing.m.items, seeing.m.paper, g.S.set.quality === 'low', open === 'arrange' ? () => { seeing.dirty = true; foot(); } : null) : null;
@@ -254,6 +256,8 @@ export function makeUI(g) {
   $('hud').addEventListener('touchstart', press(true), { passive: false }); $('hud').addEventListener('touchend', press(false), { passive: false });
   body.addEventListener('change', e => { if (e.target.id === 'name') { g.A.nameIt(arg, e.target.value); const m = g.S.gallery.show[arg]; e.target.value = m.name || D.exhibitName(m.items); } });
   body.addEventListener('keydown', e => { if (e.target.id === 'name') { e.stopPropagation(); if (e.key === 'Enter') e.target.blur(); } });
+  // A mouse wheel moves rows that only go sideways.
+  body.addEventListener('wheel', e => { const row = e.target.closest?.('.tray, .pile, .papers, .made'); if (row && row.scrollWidth > row.clientWidth + 1 && !e.deltaX) { row.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
   // Turning a bouquet around by dragging it.
   let dragX = null;
   body.addEventListener('pointerdown', e => { if (e.target.closest('.spin')) dragX = e.clientX; });

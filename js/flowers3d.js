@@ -526,6 +526,10 @@ export function bouquetGeo(items, paperId, wrapped = true, fine = false) {
   const g = merge(items.map((x, i) => ({ geo: fine && n <= 15 ? smoothFlower(x.id) : (fine || !far && front.has(i) ? GEO : GEO_FAR)[x.id], m: flowerPose(P, i) }))), rest = bouquetRest(P, paperId, fine);
   shadeInside(g, P.reach); const whole = merge([{ geo: g, m: ID4 }, { geo: rest, m: ID4 }]); g.dispose(); rest.dispose(); return whole;
 }
+// Loose flowers lying in two rows, for the workbench. Their stems start at z = 0 and the blooms point to +z.
+export function lyingFlowers(items) {
+  return merge(items.map((x, i) => { const col = i % 8, side = col < 4 ? -1 : 1, k = col % 4; return { geo: GEO_FAR[x.id], m: M4(side * (.62 + k * .2) + wob(i) * .02, .07 + Math.floor(i / 8) * .09, wob(i + 3) * .05, Math.PI / 2, 0, wob(i + 7) * .12, .92) }; }));
+}
 function shadeInside(g, reach) { // deep inside the bouquet it gets darker
   const C = g.attributes.color.array, P = g.attributes.position.array;
   for (let i = 0; i < C.length; i += 3) { const t = Math.min(1, Math.max(0, (Math.hypot(P[i], P[i + 1], P[i + 2]) / reach - .62) / .3)), k = .55 + .45 * t; C[i] *= k; C[i + 1] *= k; C[i + 2] *= k; }
