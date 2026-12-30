@@ -210,7 +210,7 @@ export function makeUI(g) {
     goal(t) { if (last.goal !== t) { last.goal = t; $('goal').innerHTML = t.replace(/\$[\d,]+/, '<b>$&</b>'); } },
     prompt(p) {
       const k = p ? p.label + p.title + (p.sub || '') + (p.price || '') : ''; if (k === last.prompt) return; last.prompt = k;
-      const b = $('act'); b.disabled = !p; b.textContent = p ? p.label : 'Pick';
+      const b = $('act'); b.disabled = !p; b.textContent = p ? p.label : 'Pick'; b.classList.toggle('long', b.textContent.length > 7);
       const h = $('hint'); h.hidden = !p; if (p) { h.style.setProperty('--c', p.rarity === undefined ? '#c2255c' : D.RARITY[p.rarity].color); h.innerHTML = (p.id ? icon(g, p.id) : '') + `<div><b>${p.title || p.label}</b>${p.sub || p.rarity !== undefined ? `<span>${p.rarity !== undefined ? `${D.RARITY[p.rarity].name} ${petals(p.rarity)}` : p.sub}</span>` : ''}</div>` + (p.price ? `<strong>${p.price}</strong>` : '') + (g.touch ? '' : '<kbd>E</kbd>'); }
     },
     toast(t, bad) { const e = $('toast'); e.textContent = t; e.className = `on${bad ? ' bad' : ''}${open ? ' low' : ''}`; clearTimeout(timer); timer = setTimeout(() => { e.className = ''; }, 2600); },

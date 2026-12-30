@@ -68,6 +68,8 @@ export const STANDS = FLOWERS.map((x, i) => {
   return s;
 });
 
+// The free parts of the workbench: two rows left of the bouquet, one in front of the paper rolls.
+export const BENCH_TOP = .97, BENCH_ROWS = [{ x0: 6.76, x1: 7.78, z0: -4, z1: -3.33 }, { x0: 8.45, x1: 9.64, z0: -4.1, z1: -3.33 }, { x0: 6.76, x1: 7.78, z0: -4.67, z1: -4.02 }].map(r => ({ ...r, y: BENCH_TOP }));
 export const PLACES = {
   door: [0, 1.5, 9.5], back: [0, 1.5, -10.5], bench: [8.2, 1.3, -4], cashier: [9, 1.5, 5.2],
   board: [11.7, 1.7, .6], ipad: [8.75, 1.4, 6.55], lift: [10, 1.5, -9.4], gates: Object.fromEntries(Array.from({ length: NF - 1 }, (_, i) => [i + 2, [i % 2 ? 10.5 : -10.5, i * FH + 1.2, 5.6]])), waitA: [-5.2, 0, 8.2], waitB: [-7.8, 0, 8.2]
@@ -250,7 +252,7 @@ export function buildWorld(scene) {
   M.box(9, 0, 5.2, 1, 1, 4.4, TRIM); M.box(9, 1, 5.2, 1.2, .1, 4.6, '#ffffff'); for (let i = 0; i < 5; i++) M.box(8.48, .15, 3.6 + i * .8, .06, .7, .5, '#ffd6e2');
   M.box(9.05, 1.1, 4.2, .5, .32, .55, '#3d4457'); M.box(8.98, 1.42, 4.2, .12, .4, .5, '#2b3040'); M.box(8.91, 1.47, 4.2, .02, .3, .42, '#7ff0c0');
   solid(9, 5.2, 1.1, 4.5); solid(10.7, 7.5, 2.6, .2); solid(10.7, 3, 2.6, .2); M.box(10.7, 0, 7.5, 2.4, 1, .12, TRIM); M.box(10.7, 0, 3, 2.4, 1, .12, TRIM);
-  // workbench
+  // workbench. BENCH_ROWS in this file says where loose flowers can lie on it.
   M.box(8.2, .85, -4, 3, .12, 1.4, '#e9b67c'); M.box(8.2, .3, -4, 2.7, .08, 1.1, '#c98d5c');
   for (const a of [-1.35, 1.35]) for (const b of [-.55, .55]) M.box(8.2 + a, 0, -4 + b, .14, .86, .14, '#9c6a41');
   ['#ff8fb5', '#9ed9bf', '#ffe28a', '#9fd0f5'].forEach((c, i) => { const m = new T.Matrix4().makeRotationZ(Math.PI / 2); m.multiply(new T.Matrix4().makeScale(.07, .9, .07)).setPosition(9.1, 1.04 + (i > 1 ? .13 : 0), -4.4 + (i % 2) * .15); M.add(cyl, m, c); });

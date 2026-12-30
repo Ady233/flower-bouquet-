@@ -2,7 +2,7 @@ import * as T from '../vendor/three.js';
 import * as D from './data.js';
 import { GEO, GEO_FAR, flowerMat, windTime, bouquetGeo, lyingFlowers, makeIcons, makePhotographer } from './flowers3d.js';
 import { Mesher } from './mesher.js';
-import { buildWorld, colliders, circles, groundAt, inShop, canvasTex, STANDS, PLACES, FH } from './world.js';
+import { buildWorld, colliders, circles, groundAt, inShop, canvasTex, STANDS, PLACES, BENCH_TOP, BENCH_ROWS, FH } from './world.js';
 import { person, randomLook } from './people.js';
 import { makeLife } from './life.js';
 import { makeDelivery } from './delivery.js';
@@ -167,15 +167,15 @@ async function start(handed) {
     const w = Math.min(1, camera.aspect); rightHold.scale.setScalar(w < 1 ? .58 : .72); leftHold.scale.setScalar((w < 1 ? .46 : .6) / Math.max(1, Math.sqrt(S.bouquet?.items.length || 1) / 3.1)); right.userData.home = [.12 + .2 * w, -.27, -.62]; left.userData.home = [-.12 - .2 * w, -.27, -.62];
   }
   const swap = (mesh, geo, own) => { if (mesh.userData.own) mesh.geometry.dispose(); mesh.userData.own = own; mesh.geometry = geo; };
-  const bench = new T.Mesh(GEO.rose, flowerMat); bench.position.set(8.1, .95, -3.95); scene.add(bench);
-  const loose = new T.Mesh(GEO.rose, flowerMat); loose.position.set(8.1, .95, -4.25); scene.add(loose);
+  const bench = new T.Mesh(GEO.rose, flowerMat); bench.position.set(8.1, BENCH_TOP, -3.95); scene.add(bench);
+  const loose = new T.Mesh(GEO.rose, flowerMat); scene.add(loose);
   function refreshHeld() {
     const showing = [];
     if (rightHold.visible = S.hand.length > 0) swap(rightHold, bouquetGeo(S.hand, null, false), true);
     if (left.visible = !!S.bouquet) { swap(leftHold, bouquetGeo(S.bouquet.items, S.bouquet.paper), true); placeHands(); }
     right.rotation.y = .12; left.rotation.y = -.12;
-    if (loose.visible = S.table.length > 0) swap(loose, lyingFlowers(S.table.slice(-24)), true);
-    if (bench.visible = S.bench.length > 0) swap(bench, bouquetGeo(S.bench, S.paper), true);
+    if (loose.visible = S.table.length > 0) swap(loose, lyingFlowers(S.table, BENCH_ROWS), true);
+    if (bench.visible = S.bench.length > 0) { swap(bench, bouquetGeo(S.bench, S.paper), true); bench.geometry.computeBoundingBox(); bench.position.y = BENCH_TOP - bench.geometry.boundingBox.min.y; } // stands on the table, not in it
     if (S.bouquet) showing.push(leftHold); else if (S.hand.length) showing.push(rightHold);
     if (meHold.visible = showing.length > 0) meHold.geometry = showing[0].geometry;
   }
