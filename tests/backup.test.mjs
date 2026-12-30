@@ -26,3 +26,7 @@ test('where you put each flower is kept in a code, and nonsense places are dropp
   const S = rich(); S.bench = D.place(S.bench, [[.5, -.25], [0, 1]]); const back = await readCode(await makeCode(S)); assert.deepEqual(back.bench.map(x => x.at), [[.5, -.25], [0, 1]]);
   for (const at of [[5, 0], ['a', 0], [1], 'x', [null, 0]]) { S.bench[0].at = at; assert.equal(D.cleanSave(S).bench[0].at, undefined); assert.equal(D.loadGame(JSON.parse(JSON.stringify(S))).bench[0].at, undefined); }
 });
+test('flowers waiting on the table are kept, and an old save without a table still loads', async () => {
+  const S = rich(); S.table = [it('rose', 's'), it('daisy')]; assert.deepEqual((await readCode(await makeCode(S))).table, S.table); assert.deepEqual(D.loadGame(JSON.parse(JSON.stringify(S))).table, S.table);
+  assert.deepEqual(D.loadGame({ v: 1, money: 1, table: [it('nope')], time: Date.now() }).table, []); assert.deepEqual(D.loadGame({ v: 1, money: 1, time: Date.now() }).table, []);
+});

@@ -1,8 +1,8 @@
 import * as T from '../vendor/three.js';
 import * as D from './data.js';
-import { GEO, GEO_FAR, flowerMat, windTime, bouquetGeo, makeIcons, makePhotographer } from './flowers3d.js';
+import { GEO, GEO_FAR, flowerMat, windTime, bouquetGeo, lyingFlowers, makeIcons, makePhotographer } from './flowers3d.js';
 import { Mesher } from './mesher.js';
-import { buildWorld, colliders, circles, groundAt, inShop, canvasTex, STANDS, PLACES, FH } from './world.js';
+import { buildWorld, colliders, circles, groundAt, inShop, canvasTex, STANDS, PLACES, BENCH_TOP, BENCH_ROWS, FH } from './world.js';
 import { person, randomLook } from './people.js';
 import { makeLife } from './life.js';
 import { makeDelivery } from './delivery.js';
@@ -167,13 +167,15 @@ async function start(handed) {
     const w = Math.min(1, camera.aspect); rightHold.scale.setScalar(w < 1 ? .58 : .72); leftHold.scale.setScalar((w < 1 ? .46 : .6) / Math.max(1, Math.sqrt(S.bouquet?.items.length || 1) / 3.1)); right.userData.home = [.12 + .2 * w, -.27, -.62]; left.userData.home = [-.12 - .2 * w, -.27, -.62];
   }
   const swap = (mesh, geo, own) => { if (mesh.userData.own) mesh.geometry.dispose(); mesh.userData.own = own; mesh.geometry = geo; };
-  const bench = new T.Mesh(GEO.rose, flowerMat); bench.position.set(8.1, .95, -3.95); scene.add(bench);
+  const bench = new T.Mesh(GEO.rose, flowerMat); bench.position.set(8.1, BENCH_TOP, -3.95); scene.add(bench);
+  const loose = new T.Mesh(GEO.rose, flowerMat); scene.add(loose);
   function refreshHeld() {
     const showing = [];
     if (rightHold.visible = S.hand.length > 0) swap(rightHold, bouquetGeo(S.hand, null, false), true);
     if (left.visible = !!S.bouquet) { swap(leftHold, bouquetGeo(S.bouquet.items, S.bouquet.paper), true); placeHands(); }
     right.rotation.y = .12; left.rotation.y = -.12;
-    if (bench.visible = S.bench.length > 0) swap(bench, bouquetGeo(S.bench, S.paper), true);
+    if (loose.visible = S.table.length > 0) swap(loose, lyingFlowers(S.table, BENCH_ROWS), true);
+    if (bench.visible = S.bench.length > 0) { swap(bench, bouquetGeo(S.bench, S.paper), true); bench.geometry.computeBoundingBox(); bench.position.y = BENCH_TOP - bench.geometry.boundingBox.min.y; } // stands on the table, not in it
     if (S.bouquet) showing.push(leftHold); else if (S.hand.length) showing.push(rightHold);
     if (meHold.visible = showing.length > 0) meHold.geometry = showing[0].geometry;
   }
@@ -217,13 +219,13 @@ async function start(handed) {
       play('place'); changed();
     },
     putBackAll() { for (let i = S.hand.length - 1; i >= 0; i--) if (S.hand[i].src === 'u') A.putBack(i); },
-    // Pays for everything in your hand. to = 'bench' also sends those flowers straight to the workbench.
+    // Pays for everything in your hand. to = 'bench' also sends those flowers to the table at the workbench.
     pay(to) {
       const n = owed(); if (!n || !spend(n)) return; const bought = unpaid(); for (const x of bought) x.src = 's'; play('cash'); ui.float('−' + money(n), true);
       if (to === 'bench') {
-        const sent = bought.slice(0, D.BENCH_MAX - S.bench.length); S.hand = S.hand.filter(x => !sent.includes(x)); S.bench.push(...sent);
+        const sent = bought.slice(0, D.TABLE_MAX - S.table.length); S.hand = S.hand.filter(x => !sent.includes(x)); S.table.push(...sent);
         const kept = bought.length - sent.length, count = k => `${k} flower${k === 1 ? '' : 's'}`;
-        ui.toast(!sent.length ? 'Paid! The workbench is full, so you’re carrying them' : `Paid! ${count(sent.length)} sent to the workbench${kept ? `, ${kept} didn’t fit` : ''}`);
+        ui.toast(!sent.length ? 'Paid! The table is full, so you’re carrying them' : `Paid! ${count(sent.length)} on the table at the workbench${kept ? `, ${kept} didn’t fit` : ''}`);
       }
       changed();
     },
@@ -237,7 +239,17 @@ async function start(handed) {
       S.bench.push(...S.hand.splice(i, 1)); play('place'); changed();
     },
     allToBench() { const ok = S.hand.filter(x => x.src !== 'u').slice(0, D.BENCH_MAX - S.bench.length); if (!ok.length) return no(unpaid().length ? 'Pay the cashier for these first' : 'Nothing to place'); S.hand = S.hand.filter(x => !ok.includes(x)); S.bench.push(...ok); play('place'); changed(); },
-    toHand(i) { if (!free()) return no('Your hand is full'); const [x] = S.bench.splice(i, 1); S.hand.push({ id: x.id, src: x.src }); play('pick'); changed(); },
+    // Out of the bouquet: into your hand, or onto the table when your hand is full.
+    toHand(i) {
+      const full = !free(); if (full && S.table.length >= D.TABLE_MAX) return no('Your hand and the table are full');
+      const [x] = S.bench.splice(i, 1); (full ? S.table : S.hand).push({ id: x.id, src: x.src }); if (full) ui.toast('Your hand is full, so it’s on the table'); play('pick'); changed();
+    },
+    // From the table into the bouquet: one flower of a kind, or as many as fit.
+    fromTable(kind) {
+      const i = S.table.findIndex(x => x.id + '-' + x.src === kind); if (i < 0) return; if (S.bench.length >= D.BENCH_MAX) return no(`A bouquet holds up to ${D.BENCH_MAX} flowers`);
+      S.bench.push(...S.table.splice(i, 1)); play('place'); changed();
+    },
+    allFromTable() { const n = D.BENCH_MAX - S.bench.length; if (n <= 0) return no(`A bouquet holds up to ${D.BENCH_MAX} flowers`); S.bench.push(...S.table.splice(0, n)); play('place'); changed(); },
     paper(id) { S.paper = id; play('place'); changed(); },
     wrap() {
       if (S.bouquet) return no('Sell the bouquet you’re holding first'); if (S.bench.length < D.WRAP_MIN) return no(`Use at least ${D.WRAP_MIN} flowers`);

@@ -114,7 +114,7 @@ export const FLOWERS = [
 export const BY_ID = Object.fromEntries(FLOWERS.map(x => [x.id, x]));
 
 export const HAND_MAX = 5;
-export const BENCH_MAX = 40;
+export const BENCH_MAX = 40, TABLE_MAX = 60; // flowers in one bouquet, and loose flowers waiting on the table
 export const WRAP_MIN = 3;
 export const FLOOR_COST = [0, 0, 600, 5000, 15000, 40000, 100000, 250000, 500000, 1000000]; // index = floor number
 export const FLOOR_NAMES = ['', 'Everyday flowers', 'Garden favourites', 'Rare flowers', 'Cottage garden', 'Tropical flowers', 'Magic flowers', 'Ocean flowers', 'Sweet flowers', 'Space flowers'];
@@ -308,7 +308,7 @@ export function remember(S) { S.made = [{ items: S.bouquet.items, paper: S.bouqu
 
 export function newGame() {
   const S = {
-    v: 1, money: START_MONEY, floors: 1, hand: [], bench: [], bouquet: null, made: [], orders: [null, null], online: { list: [], riders: [null, null] }, paper: 'kraft',
+    v: 1, money: START_MONEY, floors: 1, hand: [], table: [], bench: [], bouquet: null, made: [], orders: [null, null], online: { list: [], riders: [null, null] }, paper: 'kraft',
     garden: [], timers: newTimers(), up: { growth: 0, plots: 0, luck: 0, shoes: 0 },
     auction: { open: false, next: 0, lot: null }, gallery: { open: false, tips: 0, show: Array(GALLERY_SPOTS).fill(null) }, book: {}, tut: 0, stats: { earned: 0, sold: 0, orders: 0, best: 0 },
     set: { sound: true, look: 1, quality: 'auto' }, time: Date.now()
@@ -332,7 +332,7 @@ export function cleanSave(raw) {
   const order = o => o && validOrder(o.order) ? { order: o.order.slice(0, 5).map(l => ({ ...(l.id ? { id: l.id } : { color: l.color }), n: num(l.n, 1, 9) })), ...(ONLINE_NAMES.includes(o.name) ? { name: o.name } : {}) } : null, named = o => { const q = order(o); return q && { name: ONLINE_NAMES[0], ...q }; };
   const base = newGame(), set = raw.set || {}, stats = raw.stats || {};
   return {
-    v: 1, money: num(raw.money, 0, 1e12), floors: num(raw.floors, 1, FLOORS), hand: items(raw.hand, HAND_MAX), bench: items(raw.bench, BENCH_MAX), bouquet: pack(raw.bouquet), made: arr(raw.made).map(pack).filter(Boolean).slice(0, MADE_MAX), paper: PAPER(raw.paper),
+    v: 1, money: num(raw.money, 0, 1e12), floors: num(raw.floors, 1, FLOORS), hand: items(raw.hand, HAND_MAX), table: items(raw.table, TABLE_MAX), bench: items(raw.bench, BENCH_MAX), bouquet: pack(raw.bouquet), made: arr(raw.made).map(pack).filter(Boolean).slice(0, MADE_MAX), paper: PAPER(raw.paper),
     orders: [0, 1].map(i => order(raw.orders?.[i])), online: { list: arr(raw.online?.list).map(named).filter(Boolean).slice(0, ONLINE_MAX), riders: [0, 1].map(i => named(raw.online?.riders?.[i])) },
     auction: { open: raw.auction?.open === true, next: num(raw.auction?.next, 0, Date.now() + AUCTION_WAIT), lot: lotOf(raw.auction?.lot, pack(raw.auction?.lot)) },
     gallery: { open: raw.gallery?.open === true, tips: num(raw.gallery?.tips, 0, 1e9), show: base.gallery.show.map((_, i) => pack(raw.gallery?.show?.[i])) },
@@ -348,7 +348,7 @@ export function loadGame(raw) {
   const S = { ...base, ...raw, up: { ...base.up, ...raw.up }, stats: { ...base.stats, ...raw.stats }, set: { ...base.set, ...raw.set }, timers: base.timers };
   const old = !Array.isArray(raw.timers); if (!old) S.timers = base.timers.map((t, r) => Number.isFinite(raw.timers[r]) ? raw.timers[r] : t);
   const known = x => BY_ID[x.id];
-  S.garden = S.garden.filter(known); if (old) { thinOut(S); growGarden(S, 300); } S.bench = S.bench.filter(known);
+  S.garden = S.garden.filter(known); if (old) { thinOut(S); growGarden(S, 300); } S.bench = S.bench.filter(known); S.table = S.table.filter(known);
   S.hand = S.hand.filter(x => known(x) && x.src !== 'u'); // unpaid flowers go back on the shelf
   S.made = S.made.map(m => ({ ...m, items: m.items.filter(known) })).filter(m => m.items.length);
   S.auction = { ...base.auction, ...raw.auction }; S.auction.next = Math.min(S.auction.next || 0, Date.now() + AUCTION_WAIT); { const m = S.auction.lot, items = m?.items?.filter(known); S.auction.lot = items?.length ? lotOf(m, { ...m, items }) : null; }

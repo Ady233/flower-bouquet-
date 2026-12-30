@@ -526,6 +526,32 @@ export function bouquetGeo(items, paperId, wrapped = true, fine = false) {
   const g = merge(items.map((x, i) => ({ geo: fine && n <= 15 ? smoothFlower(x.id) : (fine || !far && front.has(i) ? GEO : GEO_FAR)[x.id], m: flowerPose(P, i) }))), rest = bouquetRest(P, paperId, fine);
   shadeInside(g, P.reach); const whole = merge([{ geo: g, m: ID4 }, { geo: rest, m: ID4 }]); g.dispose(); rest.dispose(); return whole;
 }
+// How each flower lies on a flat top at y = 0: rolled to the side where it lies lowest with its face up, then tipped until the end of
+// the stem and the lowest petal both touch. Its stem starts at z = 0 and the bloom points to +z. Worked out once for every flower.
+const lying = {};
+function lie(id) {
+  if (lying[id]) return lying[id];
+  const P = GEO_FAR[id].attributes.position.array, n = GEO_FAR[id].userData.cut.v * 3; let best = null;
+  for (let k = 0; k < 16; k++) {
+    const roll = k / 16 * Math.PI * 2, c = Math.cos(roll), s = Math.sin(roll), th = RECIPES[id].thick ? .0125 * RECIPES[id].thick : .0125; let tip = 0;
+    for (let i = 0; i < n; i += 3) { const down = P[i + 2] * c - P[i] * s - th, along = P[i + 1]; if (along > .02) tip = Math.max(tip, Math.atan2(down, along)); }
+    const score = tip + .12 * (1 + c); if (!best || score < best.score) best = { score, roll, tip, th };
+  }
+  const m = new T.Matrix4().makeRotationX(Math.PI / 2 - best.tip).multiply(new T.Matrix4().makeRotationY(best.roll)), v = new T.Vector3(), lo = new T.Vector3(9, 9, 9), hi = new T.Vector3(-9, -9, -9);
+  for (let i = 0; i < n; i += 3) { v.set(P[i], P[i + 1], P[i + 2]).applyMatrix4(m); lo.min(v); hi.max(v); }
+  return lying[id] = { m, lo, hi };
+}
+// Loose flowers side by side in rows, without touching each other or going through the table. rows = [{ x0, x1, z0, z1, y }].
+// Shows as many as fit, every kind first.
+export function lyingFlowers(items, rows) {
+  const seen = new Set(), first = [], more = []; for (const x of items) (seen.has(x.id) ? more : first).push(x), seen.add(x.id);
+  const parts = [], at = rows.map(r => r.x0);
+  for (const { id } of [...first, ...more]) {
+    const { m, lo, hi } = lie(id), i = rows.findIndex((r, k) => at[k] + (hi.x - lo.x) * Math.min(.95, (r.z1 - r.z0) / (hi.z - lo.z)) <= r.x1); if (i < 0) continue;
+    const r = rows[i], k = Math.min(.95, (r.z1 - r.z0) / (hi.z - lo.z)); parts.push({ geo: GEO_FAR[id], m: new T.Matrix4().makeTranslation(at[i] - lo.x * k, r.y - lo.y * k + .002, r.z1 - hi.z * k).multiply(new T.Matrix4().makeScale(k, k, k)).multiply(m) }); at[i] += (hi.x - lo.x) * k + .015;
+  }
+  return merge(parts);
+}
 function shadeInside(g, reach) { // deep inside the bouquet it gets darker
   const C = g.attributes.color.array, P = g.attributes.position.array;
   for (let i = 0; i < C.length; i += 3) { const t = Math.min(1, Math.max(0, (Math.hypot(P[i], P[i + 1], P[i + 2]) / reach - .62) / .3)), k = .55 + .45 * t; C[i] *= k; C[i + 1] *= k; C[i + 2] *= k; }
