@@ -4,6 +4,7 @@ import * as T from '../vendor/three.js';
 import { Mesher } from './mesher.js';
 import { colliders, circles, sign } from './world.js';
 import { crown, leafBall } from './trees.js';
+import { seasonal } from './sky.js';
 
 export const Z0 = -6, Z1 = 9, H = 4.5; // front (garden), back (street) and ceiling. Both buildings are 13 wide.
 const W = 13, L = Z1 - Z0, CZ = 1.6;
@@ -58,7 +59,7 @@ export function makeHall(scene, { cx: CX, body, roof, ink, title, offer, cost, s
     show(on) { if (parts[0].visible !== on) for (const o of parts) o.visible = on; },
     // Turns everything that was collected into a few meshes.
     build() {
-      const mesh = new T.Mesh(M.build(), new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, shadowSide: T.BackSide })); // both sides, for the leaves
+      const mesh = new T.Mesh(M.build(), seasonal(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, shadowSide: T.BackSide }))); // both sides, for the leaves
       mesh.castShadow = mesh.receiveShadow = true; const plain = new T.Mesh(white.build(), new T.MeshBasicMaterial({ vertexColors: true })); scene.add(mesh, plain); parts.push(mesh, plain, name, name2);
       const lamps = new T.Mesh(glow.build(), new T.MeshBasicMaterial({ vertexColors: true, fog: false })), panes = new T.Mesh(glass.build(), new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .22, depthWrite: false })); scene.add(lamps, panes); parts.push(lamps, panes);
     }

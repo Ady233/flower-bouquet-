@@ -3,6 +3,7 @@ import * as T from '../vendor/three.js';
 import { Mesher } from './mesher.js';
 import { GEO_FAR } from './flowers3d.js';
 import { leafBall, crown, treeGeo } from './trees.js';
+import { seasonal } from './sky.js';
 import { PROPS } from './props.js';
 import { FLOWERS, shopPrice, FLOOR_COST, FLOOR_NAMES, FLOORS as NF, YARD, POND, FOUNTAIN, GAZEBO, BLANKET, HIVES, TREES, pathX } from './data.js';
 
@@ -359,15 +360,15 @@ export function buildWorld(scene) {
   // picnic blanket and beehives
   { const [x, z] = BLANKET; for (let i = 0; i < 6; i++) for (let k = 0; k < 6; k++) box(x - 1.5 + i * .6, .01, z - 1.5 + k * .6, .6, .02, .6, (i + k) % 2 ? '#ffffff' : '#ee5a6f'); box(x + .5, .03, z - .3, .8, .4, .5, '#c98d5c'); box(x + .5, .43, z - .3, .84, .06, .54, '#a86f42'); put(ico, x - .5, .13, z + .4, '#e8323f', 0, .12); put(ico, x - .75, .12, z + .25, '#ffd34d', 0, .11); circles.push([x + .5, z - .3, .5]); }
   { const [x, z] = HIVES; for (const s of [-.8, .8]) { box(x + s, 0, z, .7, .35, .6, '#8a5a3b'); box(x + s, .35, z, .8, .9, .7, s > 0 ? '#ffe08a' : '#a9d6e5'); box(x + s, 1.25, z, .92, .1, .82, '#ffffff'); box(x + s, .5, z + .36, .3, .06, .02, '#4a2140'); } circles.push([x, z, 1.3]); }
-  const leafMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), tm = new T.Matrix4();
+  const leafMat = seasonal(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), true), tm = new T.Matrix4();
   for (const kind in trees) {
     const list = trees[kind], far = kind.endsWith('Far'), m = new T.InstancedMesh(treeGeo(kind.replace('Far', ''), far ? .35 : 1), leafMat, list.length);
     list.forEach(([x, z, s], i) => m.setMatrixAt(i, tm.makeRotationY(i * 2.1).scale(V(s, s * (.94 + (i % 3) * .06), s)).setPosition(x, 0, z)));
     m.castShadow = !far; scene.add(m);
   }
-  const yardMesh = new T.Mesh(Y.build(), new T.MeshLambertMaterial({ vertexColors: true })); yardMesh.castShadow = yardMesh.receiveShadow = true; scene.add(yardMesh);
+  const yardMesh = new T.Mesh(Y.build(), seasonal(new T.MeshLambertMaterial({ vertexColors: true }))); yardMesh.castShadow = yardMesh.receiveShadow = true; scene.add(yardMesh);
 
-  const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, shadowSide: T.BackSide });
+  const mat = seasonal(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, shadowSide: T.BackSide }));
   const lowMesh = new T.Mesh(low.build(), mat); lowMesh.castShadow = lowMesh.receiveShadow = true; scene.add(lowMesh);
   const floors = storeys.map(m => { const o = new T.Mesh(m.build(), mat); o.castShadow = o.receiveShadow = true; scene.add(o); return o; });
   const lamps = new T.Mesh(G.build(), new T.MeshBasicMaterial({ vertexColors: true, fog: false })), clouds = new T.Mesh(fluff.build(), new T.MeshBasicMaterial({ vertexColors: true, fog: false })); scene.add(lamps, clouds);
