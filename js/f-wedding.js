@@ -13,10 +13,11 @@ export const css = `
 .wed-list { list-style: none; margin: 0; padding: 0; text-align: left; font-size: 15px; display: grid; gap: 3px; width: 100%; }
 .wed-list li { display: grid; grid-template-columns: 34px 1fr; gap: 6px; align-items: center; }
 .wed-list img { width: 32px; height: 32px; }
-.wed-list .mix img { width: 16px; height: 16px; }
+.wed-list .mix { position: static; width: 34px; height: 32px; display: flex; flex-wrap: wrap; justify-content: center; align-content: center; } .wed-list .mix img { position: static; width: 16px; height: 16px; margin: 0; transform: none; }
 .wed-list small { display: block; font-size: 12px; opacity: .8; }
-.wed-paper { display: flex; align-items: center; gap: 8px; font-size: 14px; margin: 0; }
-.wed-swatch { width: 26px; height: 26px; border-radius: 7px; border: 2px solid #fff; display: inline-block; }`;
+.wed-plus { width: 32px; height: 32px; border-radius: 10px; border: 2px dashed #e8638f; display: grid; place-items: center; font: 600 14px/1 inherit; font-style: normal; background: #fff; }
+.wed-show { display: grid; grid-template-columns: minmax(90px, 40%) 1fr; gap: 10px; align-items: center; width: 100%; } .wed-show > div { text-align: center; min-width: 0; } .wed-show > div > small { font-size: 12px; opacity: .8; }
+.wed-show .shot { height: 170px; } .wed-show .shot > * { max-width: 100%; max-height: 100%; }`;
 
 // Where things stand on the pavement in front of the window (metres). Checked against the door, the window boxes, the lamp and the bench.
 const PLANNER = [6.2, 12.6], TABLE = [8.2, 13.6], ARCH = [4.5, 13.6], CELEBRATE = 60;
@@ -94,17 +95,23 @@ export function make(ctx) {
 
   const paperName = id => ctx.D.PAPERS.find(p => p.id === id)?.name || id;
   const minutes = n => weddingTime(n) / 60;
-  // The recipe as a short list: picture, text and the floors. Used by both pages.
-  const recipe = (o, h) => `<ul class="wed-list">${o.lines.map(l => `<li>${l.id ? h.icon(l.id) : h.mix(l.color)}<span>${cap(ctx.D.lineText(l))}<small>${ctx.D.lineFloors(l, S().floors)}</small></span></li>`).join('')}</ul>`;
-  const paper = (o) => `<p class="wed-paper"><i class="wed-swatch" style="background:${ctx.D.PAPERS.find(p => p.id === o.paper)?.color}"></i>${paperName(o.paper)} paper, at least ${o.size} flowers each</p>`;
+  // The recipe: a picture of one bouquet that fits, and the same as a list. Flowers they ask for, free ones up to the size, and the paper.
+  const example = o => { const l = o.lines.flatMap(l => Array(l.n).fill(l.id || ctx.D.ofColor(l.color, S().floors)[0]?.id)).filter(Boolean); return Array.from({ length: o.size }, (_, i) => ({ id: l[i % l.length], src: 'g' })); };
+  const recipe = (o, h) => {
+    const free = o.size - o.lines.reduce((n, l) => n + l.n, 0);
+    return `<div class="wed-show"><div>${h.picture(example(o), o.paper)}<small>For example</small></div><ul class="wed-list">
+      ${o.lines.map(l => `<li>${l.id ? h.icon(l.id) : h.mix(l.color)}<span>${cap(ctx.D.lineText(l))}<small>${ctx.D.lineFloors(l, S().floors)}</small></span></li>`).join('')}
+      <li><i class="wed-plus">+${free}</i><span>${free} more, you choose<small>So ${o.size} flowers in all</small></span></li>
+      <li>${h.paper(o.paper)}<span>${paperName(o.paper)} paper<small>Choose it at the workbench</small></span></li></ul></div>`;
+  };
   const cap = t => t[0].toUpperCase() + t.slice(1);
 
   // Offer: the recipe on the left, the time and the reward on the right. Buttons always at the bottom.
   function offerPage(o, h) {
-    return `<div class="till"><section class="box big"><h3>${o.couple}</h3>
-      <p class="wed-small"><b>${o.n} matching bouquets</b></p>${recipe(o, h)}${paper(o)}</section>
+    return `<div class="till"><section class="box big"><h3>${o.couple} want ${o.n} bouquets</h3>
+      <p class="wed-small">In each bouquet:</p>${recipe(o, h)}</section>
       <section class="box"><span class="wed-big">${minutes(o.n)} minutes</span>
-      <p class="wed-small">Each bouquet pays 1.6x its price</p><p class="wed-small">Bonus for all of them: +60%</p>
+      <p class="wed-small">Each bouquet pays 1.6x its price</p><p class="wed-small">Finish all ${o.n} and get 60% extra</p>
       <p class="wed-small">If time runs out, you keep what you earned</p>
       <div class="acts">${h.btn('wedding.accept', 'Accept', 'main')}${h.btn('wedding.later', 'Not now', 'line')}</div></section></div>`;
   }
@@ -113,15 +120,15 @@ export function make(ctx) {
     const s = S(), held = s.bouquet, rings = Array.from({ length: r.n }, (_, i) => `<i class="${i < r.got ? 'on' : ''}"></i>`).join('');
     let status, act;
     if (!held) {
-      status = `<p class="wed-small">Bring a wrapped bouquet with at least ${r.size} flowers, in ${paperName(r.paper)} paper.</p>`;
+      status = `<p class="wed-small">${r.got} of ${r.n} done. Make the next one at the workbench and bring it here.</p>`;
       act = h.btn('wedding.hand', 'Hand it over', 'main', true);
     } else {
       const bad = wedIssues(held.items, held.paper, r, r.size, ctx.D);
       status = bad.length ? `<ul class="wed-bad">${bad.map(x => `<li>${x}</li>`).join('')}</ul>` : '<p class="wed-small">Just right. Hand it over.</p>';
       act = h.btn('wedding.hand', bad.length ? 'Hand it over' : `Hand it over for ${h.money(wedPay(held.items, ctx.D))}`, 'main', bad.length > 0);
     }
-    return `<div class="till"><section class="box big"><h3>${r.couple}</h3>
-      <p class="wed-small"><b>${r.n} matching bouquets</b>, ${r.got} done</p>${recipe(r, h)}${paper(r)}</section>
+    return `<div class="till"><section class="box big"><h3>${r.couple} want ${r.n} bouquets</h3>
+      <p class="wed-small">In each bouquet:</p>${recipe(r, h)}</section>
       <section class="box"><div class="wed-rings" role="img" aria-label="${r.got} of ${r.n} done">${rings}</div>
       <b class="wed-big wed-clock">${clock(Math.ceil(r.left))}</b>
       ${status}<div class="acts">${act}</div></section></div>`;

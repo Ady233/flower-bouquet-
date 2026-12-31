@@ -37,6 +37,8 @@ function shapes() {
     cyl: new T.CylinderGeometry(1, 1, 1, 8),
     frust: new T.CylinderGeometry(.6, 1, 1, 8), // narrow at the top: the pole and the base
     glass: new T.CylinderGeometry(1, .72, 1, 6, 1, true), // six sides, wider at the top
+    hex: new T.CylinderGeometry(1, 1, 1, 6), // rims of the lantern
+    cup: new T.CylinderGeometry(1, .42, 1, 6), // closed bottom of the lantern
     roof: new T.CylinderGeometry(.04, 1, 1, 6), // pointed roof
     box: new T.BoxGeometry(1, 1, 1),
     ball: new T.IcosahedronGeometry(1, 0),
@@ -62,10 +64,14 @@ export function make(ctx) {
   const M = new Mesher(), G = new Mesher();
   const part = (mesh, geo, x, y, z, sx, sy, sz, c) => mesh.add(geo, new T.Matrix4().compose(v(x, y, z), Q0, v(sx, sy, sz)), c);
   function lantern(x, y, z, s) {
-    part(M, U.cyl, x, y + .035 * s, z, .075 * s, .07 * s, .075 * s, IRON); // collar
-    part(G, U.glass, x, y + .32 * s, z, .17 * s, .5 * s, .17 * s, WHITE); // glass, centre at .32
-    for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; part(M, U.box, x + Math.cos(a) * .155 * s, y + .32 * s, z + Math.sin(a) * .155 * s, .024 * s, .5 * s, .024 * s, IRON); } // corner bars
-    part(M, U.cyl, x, y + .59 * s, z, .2 * s, .04 * s, .2 * s, IRON); // ring under the roof
+    part(M, U.cup, x, y + .035 * s, z, .15 * s, .09 * s, .15 * s, IRON); // a cup that closes the bottom and holds the glass
+    part(M, U.hex, x, y + .085 * s, z, .155 * s, .03 * s, .155 * s, IRON); // rim round the bottom of the glass
+    part(G, U.glass, x, y + .33 * s, z, .17 * s, .5 * s, .17 * s, WHITE); // glass, centre at .33
+    for (let k = 0; k < 6; k++) { // corner bars, from the bottom rim to the ring under the roof, leaning out along the corners of the glass
+      const a = k * Math.PI / 3, at = (r, h) => v(x + Math.sin(a) * r * s, y + h * s, z + Math.cos(a) * r * s), b = at(.124, .08), t = at(.172, .58), d = t.clone().sub(b);
+      M.add(U.box, new T.Matrix4().compose(b.add(t).multiplyScalar(.5), new T.Quaternion().setFromUnitVectors(v(0, 1, 0), d.clone().normalize()), v(.024 * s, d.length(), .024 * s)), IRON);
+    }
+    part(M, U.hex, x, y + .59 * s, z, .2 * s, .04 * s, .2 * s, IRON); // ring under the roof
     part(M, U.roof, x, y + .73 * s, z, .23 * s, .24 * s, .23 * s, IRON); // pointed roof
     part(M, U.ball, x, y + .89 * s, z, .045 * s, .045 * s, .045 * s, IRON); // small ball on top
   }
@@ -168,7 +174,12 @@ export function make(ctx) {
     for (let i = 0; i < list.length; i++) { const g = list[i], s = g.s * (n ?? 1); mesh.setMatrixAt(i, turned.compose(v(g.x, g.y, g.z), camera.quaternion, v(s, s, s))); }
     mesh.instanceMatrix.needsUpdate = true;
   };
+  // By day the lights are out of the scene, so they cost nothing. The shaders for the night are made ahead of time, or dusk would stutter.
+  let lit = null, warm = false;
+  const switchLights = on => { if (lit === on) return; lit = on; for (const l of lights) l.visible = on; };
+  const warmUp = () => { warm = true; const was = lit; switchLights(true); ctx.renderer.compile(scene, camera); switchLights(was); };
   const updateLights = dt => {
+    switchLights(sky.night > .01); if (!warm) warmUp(); if (!lit) return;
     const pf = shopFloor(), want = ctx.inShop() ? pf : -1;
     nearest(want);
     needed.length = 0;

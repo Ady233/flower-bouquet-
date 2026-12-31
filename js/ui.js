@@ -42,7 +42,7 @@ export function makeUI(g) {
   let found = null; const saveFacts = s => `${money(s.money)}, ${count(s.floors, 'floor')} and ${count(Object.keys(s.book).length, 'kind')} of flower found`;
   let version = ''; try { version = localStorage.getItem('bouquet-shop-version') || ''; } catch { /* storage blocked */ }
   // What pages in feature files can use to build their HTML.
-  const HELP = { btn, icon: id => icon(g, id), money, count, picture, get esc() { return esc; }, get mix() { return mix; }, get wantList() { return wantList; } };
+  const HELP = { btn, paper: id => `<img src="${g.paper[id]}" alt="">`, icon: id => icon(g, id), money, count, picture, get esc() { return esc; }, get mix() { return mix; }, get wantList() { return wantList; } };
   const PAGES = {
     cashier() {
       const S = g.S, due = g.owed(), own = S.hand.filter(x => x.src !== 'u'), singles = own.reduce((s, x) => s + D.singlePrice(x), 0), b = S.bouquet && D.bouquet(S.bouquet.items);

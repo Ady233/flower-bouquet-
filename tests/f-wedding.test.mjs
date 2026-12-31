@@ -125,8 +125,8 @@ test('wedIssues names what is wrong with a bouquet', () => {
   const lines = { paper: 'kraft', lines: [{ id: D.FLOWERS[0].id, n: 2 }] };
   const three = [{ id: D.FLOWERS[0].id, src: 's' }, { id: D.FLOWERS[0].id, src: 's' }, { id: D.FLOWERS[1].id, src: 's' }];
   const issues = W.wedIssues(three, 'pink', lines, 6, D);
-  assert.ok(issues.some(x => x.startsWith('Too few flowers')));
-  assert.ok(issues.some(x => x.startsWith('Wrong paper')));
+  assert.ok(issues.some(x => x.startsWith('Add ')));
+  assert.ok(issues.some(x => x.startsWith('Wrap it in ')));
   assert.deepEqual(W.wedIssues([{ id: D.FLOWERS[0].id, src: 's' }, { id: D.FLOWERS[0].id, src: 's' }, { id: D.FLOWERS[0].id, src: 's' }, { id: D.FLOWERS[0].id, src: 's' }, { id: D.FLOWERS[0].id, src: 's' }, { id: D.FLOWERS[0].id, src: 's' }], 'kraft', lines, 6, D), []);
   const missing = W.wedIssues(Array.from({ length: 6 }, () => ({ id: D.FLOWERS[1].id, src: 's' })), 'kraft', lines, 6, D);
   assert.ok(missing.some(x => x.startsWith('Missing:')));

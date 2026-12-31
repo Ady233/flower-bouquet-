@@ -28,7 +28,7 @@ export function seasonal(mat, trees = false) {
       #endif
       vPlace = vec4((modelMatrix * place).xyz, normal.y);`);
     s.fragmentShader = 'uniform float uSnow, uAutumn; varying vec4 vPlace;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      { vec3 p = vPlace.xyz, c = diffuseColor.rgb;
+      if (uSnow + uAutumn > 0.001) { vec3 p = vPlace.xyz, c = diffuseColor.rgb;
         // inside the shop and the two halls it's always the same
         bool shop = abs(p.x) < 12.4 && abs(p.z) < 10.3 && p.y < 40.4, hall = abs(abs(p.x) - 23.5) < 6.8 && p.z > -6.3 && p.z < 9.4 && p.y < 8.3;
         if (!shop && !hall) {

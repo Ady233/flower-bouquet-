@@ -26,8 +26,8 @@ export const weddingBonus = paid => Math.round(BONUS * paid);
 // Everything a bouquet still lacks, as short sentences. Empty when it is right.
 export function wedIssues(items, paper, want, size, D = DATA) {
   const out = [];
-  if (items.length < size) out.push(`Too few flowers: ${size} needed, you have ${items.length}`);
-  if (paper !== want.paper) out.push(`Wrong paper: this one needs ${(D.PAPERS.find(p => p.id === want.paper) || {}).name} paper`);
+  if (items.length < size) out.push(`Add ${size - items.length} more ${size - items.length === 1 ? 'flower' : 'flowers'}: it has ${items.length}, it needs ${size}`);
+  if (paper !== want.paper) out.push(`Wrap it in ${(D.PAPERS.find(p => p.id === want.paper) || {}).name} paper`);
   for (const l of D.orderMissing(want.lines, items)) out.push(`Missing: ${D.lineText(l)}`);
   return out;
 }

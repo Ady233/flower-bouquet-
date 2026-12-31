@@ -4,7 +4,7 @@ import { sky } from './sky.js';
 import * as F from './f-daynight-data.js';
 
 export const css = `
-.dn-clock { position: fixed; left: 0; top: 0; width: 40px; height: 40px; pointer-events: none; display: none; z-index: 4; }
+.dn-clock { position: fixed; left: 0; top: 0; width: 40px; height: 40px; pointer-events: none; display: none; z-index: 3; }
 .playing .dn-clock { display: block; }
 .dn-clock svg { width: 100%; height: 100%; display: block; overflow: visible; }
 .dn-clock .dn-moon { display: none; }
