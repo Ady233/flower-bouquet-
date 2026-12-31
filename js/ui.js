@@ -41,6 +41,8 @@ export function makeUI(g) {
   const esc = t => t.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   let found = null; const saveFacts = s => `${money(s.money)}, ${count(s.floors, 'floor')} and ${count(Object.keys(s.book).length, 'kind')} of flower found`;
   let version = ''; try { version = localStorage.getItem('bouquet-shop-version') || ''; } catch { /* storage blocked */ }
+  // What pages in feature files can use to build their HTML.
+  const HELP = { btn, paper: id => `<img src="${g.paper[id]}" alt="">`, icon: id => icon(g, id), money, count, picture, get esc() { return esc; }, get mix() { return mix; }, get wantList() { return wantList; } };
   const PAGES = {
     cashier() {
       const S = g.S, due = g.owed(), own = S.hand.filter(x => x.src !== 'u'), singles = own.reduce((s, x) => s + D.singlePrice(x), 0), b = S.bouquet && D.bouquet(S.bouquet.items);
@@ -177,7 +179,7 @@ export function makeUI(g) {
 
   function render() {
     const focus = document.activeElement?.dataset?.a, top = body.scrollTop, rows = ['.tray', '.pile', '.papers'], side = rows.map(q => body.querySelector(q)?.scrollLeft); shot = null;
-    const [t, h] = PAGES[open](arg); $('sheet-title').textContent = t; $('sheet-money').textContent = money(g.S.money); body.innerHTML = h; body.scrollTop = top; rows.forEach((q, i) => { const e = body.querySelector(q); if (e && side[i] !== undefined) e.scrollLeft = side[i]; });
+    const own = g.features?.page(open), [t, h] = own ? own(arg, HELP) : PAGES[open](arg); $('sheet-title').textContent = t; $('sheet-money').textContent = money(g.S.money); body.innerHTML = h; body.scrollTop = top; rows.forEach((q, i) => { const e = body.querySelector(q); if (e && side[i] !== undefined) e.scrollLeft = side[i]; });
     if (side[2] === undefined) { const on = body.querySelector('.papers .on'); if (on) on.parentElement.scrollLeft = on.offsetLeft - on.parentElement.offsetLeft - 120; } // the chosen paper is in view
     const round = ROUND.includes(open), can = open === 'bench' || open === 'exhibit' || open === 'look' && g.S.made.length > 0, b3 = $('sheet-360'), b2 = $('sheet-arrange');
     $('sheet-back').hidden = !round; b3.hidden = !(can || open === 'arrange'); b2.hidden = !(can || open === 'view'); if (!b3.innerHTML) { b3.innerHTML = TURN + '360°'; b3.setAttribute('aria-label', 'See your bouquet in 360 degrees'); b2.innerHTML = MOVE + 'Arrange'; } panel.classList.toggle('viewing', round); panel.classList.toggle('three', round || can);
@@ -232,6 +234,7 @@ export function makeUI(g) {
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-a]'); if (!b) return; const [a, x, v] = b.dataset.a.split(':');
     if (a === 'close') return api.close();
+    if (a.includes('.')) return g.features.act(a, x, v);
     if (a === 'open') return api.open(x);
     if (a === 'tab') { tab = +x; body.scrollTop = 0; return render(); }
     if (a === 'look') return api.look(x);

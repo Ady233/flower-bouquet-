@@ -6,6 +6,7 @@ import { bouquetGeo, flowerMat } from './flowers3d.js';
 import { circles, platforms, sign, canvasTex } from './world.js';
 import { makeHall, within, addBeam, beamMat, Z0, Z1, H } from './hall.js';
 import { person, randomLook } from './people.js';
+import { isNight } from './sky.js';
 
 const CX = -23.5, X0 = -30, X1 = -17, UP = .3; // the middle, the walls, how high the stage is
 export const inAuction = within(CX);
@@ -105,12 +106,12 @@ export function makeAuction(scene, P, getS, say, done) {
     get live() { return !!live && live.phase !== 'leave'; }, get phase() { return live?.phase; }, get text() { return live?.text || ''; },
     spot: [TABLE[0], top + 1, TABLE[1]],
     update(dt, t) {
-      const A = getS().auction, close = near(); boss.visible = A.open && close; light.visible = close && A.open; screen.visible = close; lotMesh.visible = close && !!A.lot;
+      const A = getS().auction, close = near(); boss.visible = A.open && close && (!isNight() || !!live); light.visible = close && A.open; screen.visible = close; lotMesh.visible = close && !!A.lot;
       if (live) {
         if (close && !live.near) { clear(); if (live.phase !== 'leave') crowd(live.n, true); } else if (!close && live.near) clear(); live.near = close; run(dt);
         for (const b of bidders) { if ((b.late -= dt) > 0 && b.path.length) { b.p.userData.pose(t, false); continue; } if (b.path.length) walk(b, dt, t); else if (b.sat) { b.up = Math.max(0, b.up - dt); b.p.userData.seat(b.up > 0, t + b.no); } else b.p.visible = false; }
         if (live && bubble.visible && (!live.last || live.last.up <= 0)) { bubble.visible = false; paddle.removeFromParent(); }
-      } else if (close) { const wait = A.next - Date.now(); if (wait > 0) write('Next auction in', clock(wait), 'Make a bouquet they’ll fight over'); else write('Welcome to the', 'Auction House', 'Put a bouquet on the table'); }
+      } else if (close) { const wait = A.next - Date.now(); if (isNight()) write('The auction house is', 'Closed', 'Auctions start again in the morning', '#1d2150'); else if (wait > 0) write('Next auction in', clock(wait), 'Make a bouquet they’ll fight over'); else write('Welcome to the', 'Auction House', 'Put a bouquet on the table'); }
       if (boss.visible) { const { R, L } = boss.userData.arms; boss.userData.pose(t, false); const p = live?.phase; if (p === 'bid') { R.rotation.x = -1.35 + Math.sin(t * 5) * .25; } else if (p === 'once' || p === 'twice') { R.rotation.x = -2.6; } else if (p === 'sold') { R.rotation.x = L.rotation.x = -2.8 + Math.sin(t * 9) * .2; } }
       if (lotMesh.visible) lotMesh.rotation.y = Math.PI / 2 + Math.sin(t * .5) * .5;
     }

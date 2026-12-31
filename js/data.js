@@ -1,5 +1,6 @@
 // Every number that balances the game lives in this file. No 3D code here.
 
+import { freshExtra, cleanExtra } from './features-data.js';
 export const RARITY = [
   { name: 'Common', color: '#6fbf4a' },
   { name: 'Uncommon', color: '#2f9bea' },
@@ -250,17 +251,19 @@ export const newTimers = (rnd = Math.random) => GROW.map((_, r) => growGap(r, rn
 export const growsYet = (x, S) => x.floor <= Math.max(3, S.floors || 1);
 
 // Advances the garden by dt seconds. Returns the flowers that appeared.
+// What features may change about the garden. grow = how fast (1 = normal), hide = ids that don't come up now, love = ids that come up more often.
+export const nature = { grow: 1, hide: new Set(), love: new Set() };
 export function growGarden(S, dt, rnd = Math.random) {
   const spots = spotCount(S.up), born = [], pick = a => a[Math.floor(rnd() * a.length)];
   for (let r = GROW.length - 1; r >= 0; r--) {
-    const pool = FLOWERS.filter(x => x.rarity === r && growsYet(x, S)); if (!pool.length) continue;
-    S.timers[r] -= dt / 0.85 ** (S.up.growth + (r >= 2 ? S.up.luck : 0));
+    const pool = FLOWERS.filter(x => x.rarity === r && growsYet(x, S) && !nature.hide.has(x.id)); if (!pool.length) continue;
+    S.timers[r] -= dt * nature.grow / 0.85 ** (S.up.growth + (r >= 2 ? S.up.luck : 0));
     while (S.timers[r] <= 0) {
       S.timers[r] += growGap(r, rnd);
       const same = S.garden.filter(g => BY_ID[g.id].rarity === r), left = Math.min(room(r, S) - same.length, spots - S.garden.length); if (left <= 0) continue;
       // The floor with the fewest flowers outside goes first, then its flower with the fewest, so every open floor is always there.
       const least = (list, count) => { const n = list.map(count), low = Math.min(...n); return pick(list.filter((_, i) => n[i] === low)); };
-      const floor = least([...new Set(pool.map(x => x.floor))], f => same.filter(g => BY_ID[g.id].floor === f).length), x = least(pool.filter(q => q.floor === floor), q => same.filter(g => g.id === q.id).length);
+      const loved = pool.filter(q => nature.love.has(q.id)), floor = least([...new Set((loved.length && rnd() < 0.5 ? loved : pool).map(x => x.floor))], f => same.filter(g => BY_ID[g.id].floor === f).length), x = least(pool.filter(q => q.floor === floor), q => same.filter(g => g.id === q.id).length);
       const taken = new Set(S.garden.map(g => g.spot)), free = [];
       for (let i = 0; i < spots; i++) if (!taken.has(i)) free.push(i);
       const first = SPOTS[pick(free)];
@@ -310,7 +313,7 @@ export function newGame() {
   const S = {
     v: 1, money: START_MONEY, floors: 1, hand: [], table: [], bench: [], bouquet: null, made: [], orders: [null, null], online: { list: [], riders: [null, null] }, paper: 'kraft',
     garden: [], timers: newTimers(), up: { growth: 0, plots: 0, luck: 0, shoes: 0 },
-    auction: { open: false, next: 0, lot: null }, gallery: { open: false, tips: 0, show: Array(GALLERY_SPOTS).fill(null) }, book: {}, tut: 0, stats: { earned: 0, sold: 0, orders: 0, best: 0 },
+    extra: freshExtra(), auction: { open: false, next: 0, lot: null }, gallery: { open: false, tips: 0, show: Array(GALLERY_SPOTS).fill(null) }, book: {}, tut: 0, stats: { earned: 0, sold: 0, orders: 0, best: 0 },
     set: { sound: true, look: 1, quality: 'auto' }, time: Date.now()
   };
   growGarden(S, 150);
@@ -334,7 +337,7 @@ export function cleanSave(raw) {
   return {
     v: 1, money: num(raw.money, 0, 1e12), floors: num(raw.floors, 1, FLOORS), hand: items(raw.hand, HAND_MAX), table: items(raw.table, TABLE_MAX), bench: items(raw.bench, BENCH_MAX), bouquet: pack(raw.bouquet), made: arr(raw.made).map(pack).filter(Boolean).slice(0, MADE_MAX), paper: PAPER(raw.paper),
     orders: [0, 1].map(i => order(raw.orders?.[i])), online: { list: arr(raw.online?.list).map(named).filter(Boolean).slice(0, ONLINE_MAX), riders: [0, 1].map(i => named(raw.online?.riders?.[i])) },
-    auction: { open: raw.auction?.open === true, next: num(raw.auction?.next, 0, Date.now() + AUCTION_WAIT), lot: lotOf(raw.auction?.lot, pack(raw.auction?.lot)) },
+    extra: cleanExtra(raw.extra), auction: { open: raw.auction?.open === true, next: num(raw.auction?.next, 0, Date.now() + AUCTION_WAIT), lot: lotOf(raw.auction?.lot, pack(raw.auction?.lot)) },
     gallery: { open: raw.gallery?.open === true, tips: num(raw.gallery?.tips, 0, 1e9), show: base.gallery.show.map((_, i) => pack(raw.gallery?.show?.[i])) },
     garden: base.garden, timers: base.timers, up: Object.fromEntries(Object.entries(UPGRADES).map(([k, u]) => [k, num(raw.up?.[k], 0, u.costs.length)])),
     book: Object.fromEntries(FLOWERS.map(f => [f.id, num(raw.book?.[f.id], 0, 1e9)]).filter(x => x[1])), tut: num(raw.tut, 0, 99), metAdy: !!raw.metAdy,
@@ -351,6 +354,7 @@ export function loadGame(raw) {
   S.garden = S.garden.filter(known); if (old) { thinOut(S); growGarden(S, 300); } S.bench = S.bench.filter(known); S.table = S.table.filter(known);
   S.hand = S.hand.filter(x => known(x) && x.src !== 'u'); // unpaid flowers go back on the shelf
   S.made = S.made.map(m => ({ ...m, items: m.items.filter(known) })).filter(m => m.items.length);
+  S.extra = cleanExtra(raw.extra);
   S.auction = { ...base.auction, ...raw.auction }; S.auction.next = Math.min(S.auction.next || 0, Date.now() + AUCTION_WAIT); { const m = S.auction.lot, items = m?.items?.filter(known); S.auction.lot = items?.length ? lotOf(m, { ...m, items }) : null; }
   S.gallery = { ...base.gallery, ...raw.gallery }; S.gallery.show = base.gallery.show.map((_, i) => { const m = S.gallery.show?.[i], items = m?.items?.filter(known); return items?.length ? { ...m, items } : null; });
   for (const l of [S.hand, S.bench, S.bouquet?.items || [], ...S.made.map(m => m.items), ...S.gallery.show.map(m => m?.items || [])]) for (const x of l) if (x.at && !goodSpot(x.at)) delete x.at;

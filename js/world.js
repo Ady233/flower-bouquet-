@@ -3,6 +3,7 @@ import * as T from '../vendor/three.js';
 import { Mesher } from './mesher.js';
 import { GEO_FAR } from './flowers3d.js';
 import { leafBall, crown, treeGeo } from './trees.js';
+import { seasonal } from './sky.js';
 import { PROPS } from './props.js';
 import { FLOWERS, shopPrice, FLOOR_COST, FLOOR_NAMES, FLOORS as NF, YARD, POND, FOUNTAIN, GAZEBO, BLANKET, HIVES, TREES, pathX } from './data.js';
 
@@ -77,7 +78,7 @@ export const PLACES = {
 
 export function buildWorld(scene) {
   // M is everything with light on it. The parts of the shop go into one mesh for each floor, so far-off floors needn't be drawn.
-  const M = new Mesher(), storeys = Array.from({ length: NF + 1 }, () => new Mesher()), G = new Mesher(); // G is unlit: lamps, clouds
+  const M = new Mesher(), storeys = Array.from({ length: NF + 1 }, () => new Mesher()), fluff = new Mesher(), G = new Mesher(); // G is unlit: lamps, clouds
   // low = plants at street level. They have their own mesh, because you can't see them from the floors above.
   const low = new Mesher(), plants = new Set([...Object.values(GEO_FAR), ...['green', 'fresh', 'pink'].flatMap(k => [leafBall(k), crown(k)])]);
   M.add = (geo, m, ...rest) => { const [x, y, z] = m.elements.slice(12); if (y < 4 && plants.has(geo)) { low.add(geo, m, ...rest); return M; } const f = Math.abs(x) < 13 && Math.abs(z) < 11.2 ? Math.max(0, Math.min(NF, Math.floor((y + .35) / FH))) : 0; storeys[f].add(geo, m, ...rest); return M; };
@@ -112,7 +113,7 @@ export function buildWorld(scene) {
     pole(x, 0, 17.2, .07, 3.4, '#3d4457'); G.at(ico, x, 3.6, 17.2, '#fff3c4', 0, .26);
     M.box(x, .42, 15.4, 2, .1, .5, '#b9773f'); M.box(x, .1, 15.4, 1.6, .34, .3, '#3d4457');
   }
-  for (let i = 0; i < 9; i++) for (let k = 0; k < 4; k++) G.at(ico, -70 + i * 18 + k * 2.6, 34 + (i * 5) % 9 + (k % 2), -60 + (i * 37) % 120, '#ffffff', k, V(3.2 - Math.abs(k - 1.5), 1.3, 2));
+  for (let i = 0; i < 9; i++) for (let k = 0; k < 4; k++) fluff.at(ico, -70 + i * 18 + k * 2.6, 34 + (i * 5) % 9 + (k % 2), -60 + (i * 37) % 120, '#ffffff', k, V(3.2 - Math.abs(k - 1.5), 1.3, 2));
 
   // parked cars, hot dog stand and traffic lights
   const prop = (to, k, x, z, ry = 0) => to.at(PROPS[k], x, 0, z, null, ry);
@@ -359,18 +360,18 @@ export function buildWorld(scene) {
   // picnic blanket and beehives
   { const [x, z] = BLANKET; for (let i = 0; i < 6; i++) for (let k = 0; k < 6; k++) box(x - 1.5 + i * .6, .01, z - 1.5 + k * .6, .6, .02, .6, (i + k) % 2 ? '#ffffff' : '#ee5a6f'); box(x + .5, .03, z - .3, .8, .4, .5, '#c98d5c'); box(x + .5, .43, z - .3, .84, .06, .54, '#a86f42'); put(ico, x - .5, .13, z + .4, '#e8323f', 0, .12); put(ico, x - .75, .12, z + .25, '#ffd34d', 0, .11); circles.push([x + .5, z - .3, .5]); }
   { const [x, z] = HIVES; for (const s of [-.8, .8]) { box(x + s, 0, z, .7, .35, .6, '#8a5a3b'); box(x + s, .35, z, .8, .9, .7, s > 0 ? '#ffe08a' : '#a9d6e5'); box(x + s, 1.25, z, .92, .1, .82, '#ffffff'); box(x + s, .5, z + .36, .3, .06, .02, '#4a2140'); } circles.push([x, z, 1.3]); }
-  const leafMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), tm = new T.Matrix4();
+  const leafMat = seasonal(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), true), tm = new T.Matrix4();
   for (const kind in trees) {
     const list = trees[kind], far = kind.endsWith('Far'), m = new T.InstancedMesh(treeGeo(kind.replace('Far', ''), far ? .35 : 1), leafMat, list.length);
     list.forEach(([x, z, s], i) => m.setMatrixAt(i, tm.makeRotationY(i * 2.1).scale(V(s, s * (.94 + (i % 3) * .06), s)).setPosition(x, 0, z)));
     m.castShadow = !far; scene.add(m);
   }
-  const yardMesh = new T.Mesh(Y.build(), new T.MeshLambertMaterial({ vertexColors: true })); yardMesh.castShadow = yardMesh.receiveShadow = true; scene.add(yardMesh);
+  const yardMesh = new T.Mesh(Y.build(), seasonal(new T.MeshLambertMaterial({ vertexColors: true }))); yardMesh.castShadow = yardMesh.receiveShadow = true; scene.add(yardMesh);
 
-  const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, shadowSide: T.BackSide });
+  const mat = seasonal(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, shadowSide: T.BackSide }));
   const lowMesh = new T.Mesh(low.build(), mat); lowMesh.castShadow = lowMesh.receiveShadow = true; scene.add(lowMesh);
   const floors = storeys.map(m => { const o = new T.Mesh(m.build(), mat); o.castShadow = o.receiveShadow = true; scene.add(o); return o; });
-  scene.add(new T.Mesh(G.build(), new T.MeshBasicMaterial({ vertexColors: true, fog: false })));
+  const lamps = new T.Mesh(G.build(), new T.MeshBasicMaterial({ vertexColors: true, fog: false })), clouds = new T.Mesh(fluff.build(), new T.MeshBasicMaterial({ vertexColors: true, fog: false })); scene.add(lamps, clouds);
 
   const glass = new Mesher(); for (const q of panes) glass.box(...q, '#cdeeff');
   for (let f = 0; f < NF; f++) for (const s of [-1, 1]) for (let k = 0; k < 6; k++) { if ((f === 0 && (k === 2 || k === 3)) || (s < 0 && k === 5)) continue; glass.box(-10 + k * 4, f * FH + .85, 10 * s, 3.7, 2.8, .03, '#cdeeff'); }
@@ -382,5 +383,5 @@ export function buildWorld(scene) {
   mirror.position.set(-11.79, 1.6, -7); mirror.rotation.y = Math.PI / 2; mirror.camera?.layers.enable(1); scene.add(mirror);
   const dull = new T.Mesh(new T.PlaneGeometry(2.2, 2.7), new T.MeshBasicMaterial({ color: '#c7dbe6' })); dull.position.copy(mirror.position); dull.rotation.copy(mirror.rotation); scene.add(dull);
 
-  return { gates, mirror, dull, low: lowMesh, floors, middles, yard: yardMesh };
+  return { lamps, clouds, gates, mirror, dull, low: lowMesh, floors, middles, yard: yardMesh };
 }
