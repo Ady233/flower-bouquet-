@@ -24,33 +24,31 @@ export const wedPay = (items, D = DATA) => Math.round(PAY_MULT * D.bouquet(items
 export const weddingBonus = paid => Math.round(BONUS * paid);
 
 // Everything a bouquet still lacks, as short sentences. Empty when it is right.
-export function wedIssues(items, paper, lines, size, D = DATA) {
+export function wedIssues(items, paper, want, size, D = DATA) {
   const out = [];
   if (items.length < size) out.push(`Too few flowers: ${size} needed, you have ${items.length}`);
-  if (paper !== lines.paper) out.push(`Wrong paper: this one needs ${(D.PAPERS.find(p => p.id === lines.paper) || {}).name} paper`);
-  for (const l of D.orderMissing(lines.lines, items)) out.push(`Missing: ${D.lineText(l)}`);
+  if (paper !== want.paper) out.push(`Wrong paper: this one needs ${(D.PAPERS.find(p => p.id === want.paper) || {}).name} paper`);
+  for (const l of D.orderMissing(want.lines, items)) out.push(`Missing: ${D.lineText(l)}`);
   return out;
 }
 
-// One wedding offer. Each bouquet needs 2 or 3 kinds of flower (like a normal order), in one paper and one size.
-// The lines always fit inside the size, and every flower used is in the shop by these floors, so it can always be made.
+// One wedding offer: one recipe (lines) that every bouquet must match, in one paper and one size.
+// The lines always fit inside the size minus 2, and every flower used is in the shop by these floors, so it can always be made.
 export function makeWedding(floors, rnd = Math.random, D = DATA) {
   const pick = a => a[Math.floor(rnd() * a.length)];
   const pool = D.FLOWERS.filter(x => x.floor <= floors && x.id !== 'daisy' && x.rarity <= floors);
   const colors = [...new Set(pool.map(p => p.color))];
-  const n = weddingCount(floors), size = weddingSize(floors), paper = pick(D.PAPERS).id;
-  const bouquets = Array.from({ length: n }, () => {
-    const kinds = 2 + Math.floor(rnd() * 2), lines = [], used = new Set();
-    for (let i = 0; i < kinds; i++) {
-      const x = pick(pool.filter(p => !used.has(p.id)));
-      used.add(x.id);
-      lines.push({ id: x.id, n: 1 + Math.floor(rnd() * 2) });
-    }
-    // With 2 kinds there is room for a colour line too: 2 + 2 + 2 flowers is still at most the size.
-    if (kinds === 2 && rnd() < .5) lines.push({ color: pick(colors), n: 1 + Math.floor(rnd() * 2) });
-    return { lines };
-  });
-  return { couple: pick(COUPLES), n, size, paper, bouquets };
+  const n = weddingCount(floors), size = weddingSize(floors), paper = pick(D.PAPERS).id, budget = size - 2;
+  const kinds = 2 + Math.floor(rnd() * 2), lines = [], used = new Set();
+  for (let i = 0; i < kinds; i++) {
+    const x = pick(pool.filter(p => !used.has(p.id)));
+    used.add(x.id);
+    lines.push({ id: x.id, n: 1 });
+  }
+  // Spare room: some kinds ask for a second flower, and sometimes a colour line is added, as long as the total stays in budget.
+  for (const l of lines) if (rnd() < .5 && lines.reduce((s, q) => s + q.n, 0) < budget) l.n = 2;
+  if (rnd() < .5 && lines.length < 3 && lines.reduce((s, q) => s + q.n, 0) < budget) lines.push({ color: pick(colors), n: 1 });
+  return { couple: pick(COUPLES), n, size, paper, lines };
 }
 
 // Checks an offer or a running wedding that came from a save. Gives back a clean copy or null.
@@ -58,13 +56,11 @@ const LINE_OK = l => l && typeof l === 'object' && Number.isInteger(l.n) && l.n 
 const LINE = l => LINE_OK(l) ? (l.id !== undefined ? { id: l.id, n: l.n } : { color: l.color, n: l.n }) : null;
 function cleanOffer(o) {
   if (!o || typeof o !== 'object' || !COUPLES.includes(o.couple) || !DATA.PAPERS.some(p => p.id === o.paper)) return null;
-  if (!Number.isInteger(o.n) || o.n < 3 || o.n > 5 || !Number.isInteger(o.size) || o.size < 6 || o.size > 12 || !Array.isArray(o.bouquets) || o.bouquets.length !== o.n) return null;
-  const bouquets = o.bouquets.map(b => {
-    const lines = Array.isArray(b?.lines) ? b.lines.map(LINE) : [];
-    return lines.length >= 1 && lines.length <= 4 && lines.every(Boolean) && lines.reduce((s, l) => s + l.n, 0) <= o.size ? { lines } : null;
-  });
-  if (bouquets.some(b => !b)) return null;
-  return { couple: o.couple, n: o.n, size: o.size, paper: o.paper, bouquets };
+  if (!Number.isInteger(o.n) || o.n < 3 || o.n > 5 || !Number.isInteger(o.size) || o.size < 6 || o.size > 12) return null;
+  const lines = Array.isArray(o.lines) ? o.lines.map(LINE) : [];
+  if (lines.length < 1 || lines.length > 3 || lines.some(l => !l)) return null;
+  if (lines.reduce((s, l) => s + l.n, 0) > o.size - 2) return null;
+  return { couple: o.couple, n: o.n, size: o.size, paper: o.paper, lines };
 }
 export const clean = raw => {
   try {

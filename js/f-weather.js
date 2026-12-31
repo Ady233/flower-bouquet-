@@ -2,7 +2,7 @@
 // The rules are in f-weather-data.js. This file only draws them: rain, snow, lightning, falling petals and leaves, and the season label.
 import * as T from '../vendor/three.js';
 import { Mesher } from './mesher.js';
-import { sky, season as look } from './sky.js';
+import { sky, isNight, season as look } from './sky.js';
 import { YARD, POND, FOUNTAIN, GAZEBO, BLANKET, HIVES, TREES, pathX } from './data.js';
 import * as R from './f-weather-data.js';
 
@@ -22,6 +22,7 @@ const SEASON_SUB = [
 ];
 const WEATHER_NAME = { sun: 'Sunny', clouds: 'Cloudy', rain: 'Rain', storm: 'Storm', snow: 'Snow' };
 const ICON = {
+  moon: '<path d="M19 14.5A8 8 0 1 1 9.5 5a6.500 6.500 0 0 0 9.500 9.500z" fill="#8fa4ff"/>',
   sun: '<circle cx="12" cy="12" r="5" fill="#ffc928"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 16.9l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" stroke="#ffb020" stroke-width="2" stroke-linecap="round"/>',
   clouds: '<path d="M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.5 3.5 0 0 0 7 18z" fill="#b9c9d6"/>',
   rain: '<path d="M7 14h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.5 3.5 0 0 0 7 14z" fill="#8fa8bd"/><path d="M8 17l-1 4M12 17l-1 4M16 17l-1 4" stroke="#3d8fd6" stroke-width="2" stroke-linecap="round"/>',
@@ -198,8 +199,8 @@ export function make(ctx) {
   let labelKey = '';
   function showLabel() {
     const w = st(); if (!w) return;
-    const key = w.season + w.weather; if (key === labelKey) return; labelKey = key;
-    label.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[w.weather]}</svg><span>${SEASON_NAME[w.season]} · ${WEATHER_NAME[w.weather]}</span>`;
+    const clear = w.weather === 'sun' && isNight(), key = w.season + w.weather + clear; if (key === labelKey) return; labelKey = key;
+    label.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${clear ? ICON.moon : ICON[w.weather]}</svg><span>${SEASON_NAME[w.season]} · ${clear ? 'Clear' : WEATHER_NAME[w.weather]}</span>`;
   }
 
   // ---------- the rest: the clock, the banner, the sky ----------

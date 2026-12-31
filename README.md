@@ -26,6 +26,8 @@ The shop price is always 35% of the garden value.
 - `js/trees.js`: trees and bushes
 - `js/life.js`: how Ady the cat, the shop dog, deer, bees, traffic, petals
 - `js/cat.js`: the model of Ady the cat
+- `FEATURES.md`: how features plug in. Each one is `js/f-NAME.js`: day and night, weather, weddings, lamps
+- `js/sky.js`: light, sky colour, snow and autumn colours
 - `js/hall.js`: the building that the gallery and the auction house share
 - `js/gallery.js`: the art gallery, its visitors and tips
 - `js/auction.js`: the auction house, its bidders and the bidding

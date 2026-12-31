@@ -15,21 +15,22 @@ test('makeWedding is always possible with the open floors, over 2000 draws', () 
     assert.equal(o.size, W.weddingSize(floors));
     assert.ok(D.PAPERS.some(p => p.id === o.paper));
     assert.ok(W.COUPLES.includes(o.couple));
-    assert.equal(o.bouquets.length, o.n);
+    assert.ok(o.lines.length >= 1 && o.lines.length <= 3, 'one recipe of 1 to 3 lines');
+    const total = o.lines.reduce((s, l) => s + l.n, 0);
+    assert.ok(total <= o.size - 2, 'the lines are at most size minus 2');
     const pool = D.FLOWERS.filter(x => x.floor <= floors && x.id !== 'daisy' && x.rarity <= floors);
-    for (const b of o.bouquets) {
-      assert.ok(b.lines.length >= 2 && b.lines.length <= 3, 'two or three lines');
-      assert.ok(b.lines.reduce((s, l) => s + l.n, 0) <= o.size, 'the lines fit inside the size');
-      // Build a bouquet that exactly meets the lines, then fill it: the bouquet must pass.
-      const items = [];
-      for (const l of b.lines) {
-        const id = l.id || D.ofColor(l.color, floors)[0].id;
-        assert.ok(D.BY_ID[id].floor <= floors, 'the flower is in a shop floor that is open');
-        for (let k = 0; k < l.n; k++) items.push({ id, src: 's' });
-      }
-      while (items.length < o.size) items.push({ id: pool[Math.floor(rnd() * pool.length)].id, src: 's' });
-      assert.deepEqual(W.wedIssues(items, o.paper, { paper: o.paper, lines: b.lines }, o.size, D), []);
+    for (const l of o.lines) {
+      const id = l.id || D.ofColor(l.color, floors)[0].id;
+      assert.ok(D.BY_ID[id].floor <= floors, 'the flower is in a shop floor that is open');
     }
+    // Build a bouquet that exactly meets the recipe, then fill it: the bouquet must pass.
+    const items = [];
+    for (const l of o.lines) {
+      const id = l.id || D.ofColor(l.color, floors)[0].id;
+      for (let k = 0; k < l.n; k++) items.push({ id, src: 's' });
+    }
+    while (items.length < o.size) items.push({ id: pool[Math.floor(rnd() * pool.length)].id, src: 's' });
+    assert.deepEqual(W.wedIssues(items, o.paper, o, o.size, D), []);
   }
 });
 
@@ -139,9 +140,14 @@ test('clean survives rubbish and drops what it does not know', () => {
     assert.ok(c.offer === null || typeof c.offer === 'object');
     assert.ok(c.run === null || typeof c.run === 'object');
   }
-  const bad = { offer: { couple: 'Maya & Omer', n: 3, size: 6, paper: 'kraft', bouquets: [{ lines: [{ id: 'not-a-flower', n: 2 }] }, { lines: [] }, { lines: [] }] } };
+  const bad = { offer: { couple: 'Maya & Omer', n: 3, size: 6, paper: 'kraft', lines: [{ id: 'not-a-flower', n: 2 }] } };
   assert.equal(W.clean(bad).offer, null, 'unknown flowers are dropped with their offer');
+  const old = { offer: { couple: 'Maya & Omer', n: 3, size: 6, paper: 'kraft', bouquets: [{ lines: [{ id: D.FLOWERS[0].id, n: 1 }] }] } };
+  assert.equal(W.clean(old).offer, null, 'an old offer with bouquet lists is dropped');
+  const tooMany = { offer: { couple: 'Maya & Omer', n: 3, size: 6, paper: 'kraft', lines: [{ id: D.FLOWERS[0].id, n: 3 }, { id: D.FLOWERS[1].id, n: 2 }] } };
+  assert.equal(W.clean(tooMany).offer, null, 'lines above size minus 2 are dropped');
   const good = W.makeWedding(5, () => .4, D);
+  assert.ok(good.lines.reduce((s, l) => s + l.n, 0) <= good.size - 2);
   assert.deepEqual(W.clean({ offer: JSON.parse(JSON.stringify(good)) }).offer, good, 'a good offer survives a save');
 });
 
