@@ -77,7 +77,7 @@ export const PLACES = {
 
 export function buildWorld(scene) {
   // M is everything with light on it. The parts of the shop go into one mesh for each floor, so far-off floors needn't be drawn.
-  const M = new Mesher(), storeys = Array.from({ length: NF + 1 }, () => new Mesher()), G = new Mesher(); // G is unlit: lamps, clouds
+  const M = new Mesher(), storeys = Array.from({ length: NF + 1 }, () => new Mesher()), fluff = new Mesher(), G = new Mesher(); // G is unlit: lamps, clouds
   // low = plants at street level. They have their own mesh, because you can't see them from the floors above.
   const low = new Mesher(), plants = new Set([...Object.values(GEO_FAR), ...['green', 'fresh', 'pink'].flatMap(k => [leafBall(k), crown(k)])]);
   M.add = (geo, m, ...rest) => { const [x, y, z] = m.elements.slice(12); if (y < 4 && plants.has(geo)) { low.add(geo, m, ...rest); return M; } const f = Math.abs(x) < 13 && Math.abs(z) < 11.2 ? Math.max(0, Math.min(NF, Math.floor((y + .35) / FH))) : 0; storeys[f].add(geo, m, ...rest); return M; };
@@ -112,7 +112,7 @@ export function buildWorld(scene) {
     pole(x, 0, 17.2, .07, 3.4, '#3d4457'); G.at(ico, x, 3.6, 17.2, '#fff3c4', 0, .26);
     M.box(x, .42, 15.4, 2, .1, .5, '#b9773f'); M.box(x, .1, 15.4, 1.6, .34, .3, '#3d4457');
   }
-  for (let i = 0; i < 9; i++) for (let k = 0; k < 4; k++) G.at(ico, -70 + i * 18 + k * 2.6, 34 + (i * 5) % 9 + (k % 2), -60 + (i * 37) % 120, '#ffffff', k, V(3.2 - Math.abs(k - 1.5), 1.3, 2));
+  for (let i = 0; i < 9; i++) for (let k = 0; k < 4; k++) fluff.at(ico, -70 + i * 18 + k * 2.6, 34 + (i * 5) % 9 + (k % 2), -60 + (i * 37) % 120, '#ffffff', k, V(3.2 - Math.abs(k - 1.5), 1.3, 2));
 
   // parked cars, hot dog stand and traffic lights
   const prop = (to, k, x, z, ry = 0) => to.at(PROPS[k], x, 0, z, null, ry);
@@ -370,7 +370,7 @@ export function buildWorld(scene) {
   const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, shadowSide: T.BackSide });
   const lowMesh = new T.Mesh(low.build(), mat); lowMesh.castShadow = lowMesh.receiveShadow = true; scene.add(lowMesh);
   const floors = storeys.map(m => { const o = new T.Mesh(m.build(), mat); o.castShadow = o.receiveShadow = true; scene.add(o); return o; });
-  scene.add(new T.Mesh(G.build(), new T.MeshBasicMaterial({ vertexColors: true, fog: false })));
+  const lamps = new T.Mesh(G.build(), new T.MeshBasicMaterial({ vertexColors: true, fog: false })), clouds = new T.Mesh(fluff.build(), new T.MeshBasicMaterial({ vertexColors: true, fog: false })); scene.add(lamps, clouds);
 
   const glass = new Mesher(); for (const q of panes) glass.box(...q, '#cdeeff');
   for (let f = 0; f < NF; f++) for (const s of [-1, 1]) for (let k = 0; k < 6; k++) { if ((f === 0 && (k === 2 || k === 3)) || (s < 0 && k === 5)) continue; glass.box(-10 + k * 4, f * FH + .85, 10 * s, 3.7, 2.8, .03, '#cdeeff'); }
@@ -382,5 +382,5 @@ export function buildWorld(scene) {
   mirror.position.set(-11.79, 1.6, -7); mirror.rotation.y = Math.PI / 2; mirror.camera?.layers.enable(1); scene.add(mirror);
   const dull = new T.Mesh(new T.PlaneGeometry(2.2, 2.7), new T.MeshBasicMaterial({ color: '#c7dbe6' })); dull.position.copy(mirror.position); dull.rotation.copy(mirror.rotation); scene.add(dull);
 
-  return { gates, mirror, dull, low: lowMesh, floors, middles, yard: yardMesh };
+  return { lamps, clouds, gates, mirror, dull, low: lowMesh, floors, middles, yard: yardMesh };
 }

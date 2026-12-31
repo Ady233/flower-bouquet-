@@ -2,12 +2,13 @@ import * as T from '../vendor/three.js';
 import * as D from './data.js';
 import { GEO, GEO_FAR, flowerMat, windTime, bouquetGeo, lyingFlowers, makeIcons, makePhotographer } from './flowers3d.js';
 import { Mesher } from './mesher.js';
-import { buildWorld, colliders, circles, groundAt, inShop, canvasTex, STANDS, PLACES, BENCH_TOP, BENCH_ROWS, FH } from './world.js';
+import { buildWorld, colliders, circles, groundAt, inShop, canvasTex, sign, STANDS, PLACES, BENCH_TOP, BENCH_ROWS, FH } from './world.js';
 import { person, randomLook } from './people.js';
 import { makeLife } from './life.js';
 import { makeDelivery } from './delivery.js';
 import { makeGallery, inGallery } from './gallery.js';
 import { makeAuction, inAuction } from './auction.js';
+import { makeFeatures } from './features.js';
 import { audio, unlock as unlockAudio, pauseAudio, play } from './audio.js';
 import { makeUI, money } from './ui.js';
 
@@ -43,7 +44,7 @@ async function start(handed) {
   const mirrorCam = world.mirror.getReflectionCamera(camera); mirrorCam.layers.set(0); mirrorCam.layers.enable(1);
   camera.layers.enable(2); scene.add(camera);
 
-  scene.add(new T.HemisphereLight('#ffffff', '#f1dfe2', 2.6));
+  const hemi = new T.HemisphereLight('#ffffff', '#f1dfe2', 2.6); scene.add(hemi);
   const sun = new T.DirectionalLight('#fff0d6', 1.9); sun.position.set(18, 74, 16); sun.target.position.set(0, 0, -14); scene.add(sun, sun.target);
   sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 38, bottom: -38, near: 1, far: 150 });
   sun.shadow.bias = -.0006; sun.shadow.normalBias = .04;
@@ -191,9 +192,11 @@ async function start(handed) {
     { text: 'Sell your bouquet to the cashier', at: () => PLACES.cashier, done: () => S.stats.sold > 0 }
   ];
   const arrow = new T.Mesh(new T.ConeGeometry(.22, .5, 4).rotateX(Math.PI), new T.MeshBasicMaterial({ color: '#ffb400', depthTest: false, transparent: true, fog: false })); arrow.renderOrder = 9; scene.add(arrow);
+  let features = null;
   function goal() {
     const t = TUT[S.tut]; if (t) return typeof t.text === 'function' ? t.text() : t.text;
     if (auction.live && auction.text) return auction.text;
+    { const g = S.tut >= TUT.length && features?.goal(); if (g) return g; }
     const todo = [...customers.filter(c => c?.accepted && c.state === 'wait'), ...S.online.riders.filter(Boolean)], need = c => S.bouquet ? D.orderMissing(c.order, S.bouquet.items) : c.order;
     if (todo.length) { const c = todo.find(c => !need(c).length) || todo[0], ready = !need(c).length; return ready ? (c.name ? 'Your bouquet is right for the rider. Bring it to the road' : 'Your bouquet is right for a customer. Bring it to them') : `${c.name ? 'Online order' : 'Order'}: ${c.order.map(D.lineText).join(', ')}${todo.length > 1 ? ' (+1 more)' : ''}`; }
     if (S.floors < D.FLOORS) { const c = D.FLOOR_COST[S.floors + 1]; return S.money >= c ? `You can unlock floor ${S.floors + 1}! Go to the stairs or Upgrades` : `Save ${money(c)} to unlock floor ${S.floors + 1}`; }
@@ -204,7 +207,7 @@ async function start(handed) {
   const free = () => S.hand.length < D.HAND_MAX;
   const unpaid = () => S.hand.filter(x => x.src === 'u');
   const owed = () => unpaid().reduce((s, x) => s + D.shopPrice(x.id), 0);
-  const changed = () => { gallery.refresh(); auction.refresh(); ships.screen(S.online.list.length, S.online.riders.filter(Boolean).length); refreshHeld(); ui.hud(); ui.refresh(); save(); };
+  const changed = () => { features?.refresh(); gallery.refresh(); auction.refresh(); ships.screen(S.online.list.length, S.online.riders.filter(Boolean).length); refreshHeld(); ui.hud(); ui.refresh(); save(); };
   const cheer = (colors, n) => life.burst(P.x - Math.sin(P.yaw) * 1.1, P.eye + 1.45, P.z - Math.cos(P.yaw) * 1.1, colors, n, .8);
   const earn = (n, what) => { cheer(['#ffd34d', '#fff2c2', '#ff8dbb'], 30); S.money += n; S.stats.earned += n; play('cash'); ui.float('+' + money(n)); if (what) ui.toast(what); };
   const no = msg => { play('no'); ui.toast(msg, true); };
@@ -349,6 +352,7 @@ async function start(handed) {
     if (P.x < -14 && P.z > -14 && !inside) { if (!S.auction.open) for (const q of GATES2) take(aim(...q.at, q.r, .6), q); else if (inAuction(P.x, P.z) && !auction.live) take(aim(...STAGE.at, STAGE.r, .6), STAGE); }
     if (P.x > 14 && P.z > -14 && !inside) { if (!S.gallery.open) for (const q of GATES) take(aim(...q.at, q.r, .6), q); else if (inGallery(P.x, P.z)) { SHOW.forEach(o => take(aim(...o.at, o.r, .5), o)); take(aim(...TIPBOX.at, TIPBOX.r, .45), TIPBOX); } }
     if (!inside) for (const g of S.garden) { const k = SPOTS[g.spot]; take(aim(k.x, .85, k.z, 3, .55), { g }); }
+    if (features) for (const f of features.targets()) take(aim(...f.at, f.r || 3, f.cone || .5), f);
     return best;
   }
   const same = (a, b) => a === b || (a && b && a.s === b.s && a.i === b.i && a.g === b.g && a.at === b.at);
@@ -369,7 +373,14 @@ async function start(handed) {
   }
 
   let resting = 0;
-  const ui = makeUI({ get S() { return S; }, A, icons, papers, photo: makePhotographer(), customers, ships, owed, unpaid, goal, act, touch, jump: () => { jump = true; } });
+  const ui = makeUI({ get S() { return S; }, get features() { return features; }, A, icons, papers, photo: makePhotographer(), customers, ships, owed, unpaid, goal, act, touch, jump: () => { jump = true; } });
+
+  // Everything a feature may use. See FEATURES.md.
+  features = makeFeatures({
+    T, scene, camera, renderer, world, D, P, A, ui, life, gallery, auction, ships, customers, person, randomLook, colliders, circles, play, money, icons, touch, lights: { hemi, sun }, canvasTex, sign, flowerMat, bouquetGeo,
+    get S() { return S; }, get playing() { return playing; }, get ready() { return S.tut >= TUT.length; }, inShop: () => inShop(P.x, P.z), inHall, inside: () => inShop(P.x, P.z) || inHall(),
+    earn, spend, no, changed, cheer, bubble, leave, redrawGarden: () => { gardenDirty = true; }
+  });
 
   // ---------- controls ----------
   const keys = {}, joy = { id: null, x: 0, y: 0 }, look = { id: null }; let jump = false, playing = false;
@@ -479,7 +490,7 @@ async function start(handed) {
       if (s.dirty) { s.dirty = false; s.slots.forEach((k, i) => setInst(s.mesh, i, k.x, k.y, k.z, (s.face || 0) + ((i * 1.7) % 1 - .5) * .8, Math.max(.001, s.grow[i] * 1.12))); s.mesh.instanceMatrix.needsUpdate = true; }
       s.mesh.visible = inside ? Math.abs(P.eye - s.y) < 3 : s.f === 1 && P.z > -26 && !inHall();
     }
-    gallery.update(dt, t, playing); auction.update(dt, t); ships.update(dt, t); if (playing) updateOnline(dt); updateCustomers(dt, t); cashier.userData.pose(t, false);
+    features.update(dt, t, playing); gallery.update(dt, t, playing); auction.update(dt, t); ships.update(dt, t); if (playing) updateOnline(dt); updateCustomers(dt, t); cashier.userData.pose(t, false);
 
     camera.position.set(P.x, P.eye + 1.65 + Math.sin(walk * 2.6) * .025, P.z); camera.rotation.set(P.pitch, P.yaw, 0);
     pump = Math.max(0, pump - dt * 4);
@@ -529,7 +540,7 @@ async function start(handed) {
     if (touch) ui.goFull(true); else lock(); if (S.auction.lot && !auction.live) A.auctionSold(true);
   });
   requestAnimationFrame(n => { last = n; frame(n); });
-  window.game = { ui, gallery, auction, life, ships, order: () => { nextOnline = 0; updateOnline(0); }, get S() { return S; }, P, A, act, customers, addCustomer, changed, get target() { return target; }, get level() { return level; }, info: renderer.info, redraw: () => { gardenDirty = true; gates(); } }; // handy for testing in the console
+  window.game = { ui, features, gallery, auction, life, ships, order: () => { nextOnline = 0; updateOnline(0); }, get S() { return S; }, P, A, act, customers, addCustomer, changed, get target() { return target; }, get level() { return level; }, info: renderer.info, redraw: () => { gardenDirty = true; gates(); } }; // handy for testing in the console
 }
 
 if (hot?.ready) hot.ready(start); else start(hot?.data);
