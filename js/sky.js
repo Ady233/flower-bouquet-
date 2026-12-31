@@ -4,6 +4,7 @@ import * as T from '../vendor/three.js';
 // night, dusk, cloud, snow: 0 to 1. flash: 0 to 1, for lightning.
 export const sky = { night: 0, dusk: 0, cloud: 0, snow: 0, flash: 0 };
 const C = c => new T.Color(c), DAY = C('#a9dcf7'), DUSK = C('#ffb59a'), NIGHT = C('#2a2f66'), GREY = C('#b9c4cf'), FOG = C('#c4e6f5'), SUN = C('#fff0d6'), LOW = C('#ffb27a'), MOON = C('#9fb4ff'), UP = C('#ffffff'), UPN = C('#a9b4f5'), DOWN = C('#f1dfe2'), DOWNN = C('#5c5a8f'), WHITE = C('#ffffff');
+export const isNight = () => sky.night > 0.5; // the auction house and the gallery are closed then
 let was = '';
 export function applySky({ scene, lights: { hemi, sun }, P, inside }) {
   const home = inside(), key = [sky.night, sky.dusk, sky.cloud, sky.snow, sky.flash].map(v => v.toFixed(3)).join() + home; if (key === was) return; was = key;

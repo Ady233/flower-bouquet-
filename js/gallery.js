@@ -6,6 +6,7 @@ import { bouquetGeo, flowerMat } from './flowers3d.js';
 import { circles, sign, canvasTex } from './world.js';
 import { makeHall, within, addBeam, beamMat, Z0, Z1, H } from './hall.js';
 import { person, randomLook } from './people.js';
+import { isNight } from './sky.js';
 
 const X0 = 17, X1 = 30, CX = 23.5, CZ = 1.6, TOP = .95; // the walls, the middle, how high a pedestal is
 export const inGallery = within(CX);
@@ -76,6 +77,9 @@ export function makeGallery(scene, P, getS, say) {
     if (drawn) tex.needsUpdate = true;
   }
 
+  // Signs at both doors at night.
+  const closed = new T.Group(); for (const [z, ry] of [[Z0 - .5, Math.PI], [Z1 + .5, 0]]) { const s = sign('Closed', 1.5, .62, INK, '#ffd34d', 'Visitors come back in the morning'); s.position.set(CX + 2.05 * (ry ? 1 : -1), 1.9, z); s.rotation.y = ry; closed.add(s); } scene.add(closed); closed.visible = false;
+
   // --- visitors ---
   const heart = (() => { const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.beginPath(); g.arc(48, 42, 40, 0, 7); g.fill(); g.beginPath(); g.moveTo(36, 76); g.lineTo(60, 76); g.lineTo(48, 95); g.fill(); g.fillStyle = '#f0386b'; g.beginPath(); g.moveTo(48, 66); g.bezierCurveTo(8, 40, 26, 12, 48, 30); g.bezierCurveTo(70, 12, 88, 40, 48, 66); g.fill(); return new T.SpriteMaterial({ map: canvasTex(c) }); })();
   const guests = []; let next = 6;
@@ -114,9 +118,11 @@ export function makeGallery(scene, P, getS, say) {
       let best = -1, low = 4; show.forEach((e, i) => { e.o.visible = near && !!e.m; const d = Math.hypot(P.x - SPOTS[i].x, P.z - SPOTS[i].z); if (e.m && d < low) { low = d; best = i; } });
       if (inside) show.forEach((e, i) => { if (!e.m) return; if (i === best && !e.near) e.near = bouquetGeo(e.m.items, e.m.paper); const g = i === best ? e.near : e.far; if (e.o.geometry !== g) e.o.geometry = g; });
       if (show[8].o.visible) show[8].o.rotation.y = t * .35;
-      if (!G.open || !playing) return; if (!full().length) { [...guests].forEach(g => { if (g.state === 'in' && !g.path.length) { g.stops = []; g.wait = 0; } }); }
-      if (near && !guests.length && inside && full().length) { come(true); if (full().length > 2) come(true); }
-      if ((next -= dt) <= 0) { next = 28 + Math.random() * 24; if (full().length) { if (near) come(false); else pay(); } }
+      const shutNow = isNight(); closed.visible = G.open && near && shutNow; // no visitors at night, but you can still come in and change things
+      if (!G.open || !playing) return; if (shutNow) for (const g of guests) if (g.state === 'in') g.stops = [];
+      if (!full().length) { [...guests].forEach(g => { if (g.state === 'in' && !g.path.length) { g.stops = []; g.wait = 0; } }); }
+      if (!shutNow && near && !guests.length && inside && full().length) { come(true); if (full().length > 2) come(true); }
+      if ((next -= dt) <= 0) { next = 28 + Math.random() * 24; if (!shutNow && full().length) { if (near) come(false); else pay(); } }
       if (!near) while (guests.length) { if (guests[0].state !== 'gone') pay(); drop(guests[0]); }
       for (const g of [...guests]) walk(g, dt, t);
     }

@@ -9,6 +9,7 @@ import { makeDelivery } from './delivery.js';
 import { makeGallery, inGallery } from './gallery.js';
 import { makeAuction, inAuction } from './auction.js';
 import { makeFeatures } from './features.js';
+import { isNight } from './sky.js';
 import { audio, unlock as unlockAudio, pauseAudio, play } from './audio.js';
 import { makeUI, money } from './ui.js';
 
@@ -273,7 +274,7 @@ async function start(handed) {
     // The auction house. The price is settled at the start and kept in the save, so closing the game halfway loses nothing.
     openAuction() { if (S.auction.open || !spend(D.AUCTION_COST)) return; S.auction.open = true; play('up'); cheer(['#ffd34d', '#ffffff', '#ff8f6b'], 40); ui.banner('Your auction house is open!', 'Put a bouquet on the table and the bidders will come'); changed(); },
     auction() {
-      const G = S.auction; if (!S.bouquet || auction.live || G.lot || G.next > Date.now()) return; const { items, paper, name } = S.bouquet;
+      const G = S.auction; if (!S.bouquet || auction.live || G.lot || G.next > Date.now()) return; if (isNight()) { ui.close(); return no('The auction house is closed at night'); } const { items, paper, name } = S.bouquet;
       G.lot = { items, paper, ...(name ? { name } : {}), worth: D.bouquet(items).price, final: D.auctionPrice(items) }; G.next = Date.now() + D.AUCTION_WAIT; S.bouquet = null; ui.close(); auction.refresh(); auction.start(); ui.toast('The auction is starting. Watch the big screen!'); changed();
     },
     auctionSold(away) {
@@ -324,7 +325,7 @@ async function start(handed) {
   S.online.riders.forEach((o, r) => { if (o) ships.come(r, o.look || randomLook(), bubble(o.order, true), true); });
   const SHOW = gallery.SPOTS.map((_, i) => ({ at: gallery.at(i), r: 3.2, act: () => S.gallery.show[i] ? ui.open('exhibit', i) : A.exhibit(i), get label() { return S.gallery.show[i] ? 'Look' : S.bouquet ? 'Place' : 'Empty'; }, get title() { const m = S.gallery.show[i]; return m ? m.name || D.exhibitName(m.items) : i === 8 ? 'Your best bouquet' : 'Empty pedestal'; }, get sub() { const m = S.gallery.show[i]; return m ? `${D.bouquet(m.items).name} bouquet` : S.bouquet ? 'Put your bouquet here' : 'Bring a bouquet to show it off'; }, get price() { const m = S.gallery.show[i]; return m ? money(D.bouquet(m.items).price) : ''; } }));
   const TIPBOX = { at: gallery.TIPS, r: 2.6, act: () => A.tips(), title: 'Tip box', get label() { return S.gallery.tips ? 'Collect' : 'Tips'; }, get sub() { return S.gallery.tips ? 'From your visitors' : 'Visitors leave tips here'; }, get price() { return S.gallery.tips ? money(S.gallery.tips) : ''; } };
-  const waitFor = () => { const s = Math.ceil((S.auction.next - Date.now()) / 1000); return s > 0 ? `Next auction in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : ''; };
+  const waitFor = () => { if (isNight()) return 'Closed at night. Come back in the morning'; const s = Math.ceil((S.auction.next - Date.now()) / 1000); return s > 0 ? `Next auction in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : ''; };
   const STAGE = { at: auction.TABLE, r: 5, label: 'Auction', title: 'Auction table', get sub() { return waitFor() || (S.bouquet ? 'Sell your bouquet to the highest bidder' : 'Bring a wrapped bouquet'); }, act: () => waitFor() ? no(waitFor()) : S.bouquet ? ui.open('auction') : no('Bring a wrapped bouquet to auction') };
   const GATES2 = auction.DOORS.map(at => ({ at, r: 4.2, label: 'Open', title: 'Auction house', sub: 'Sell to the highest bidder', price: money(D.AUCTION_COST), act: () => A.openAuction() }));
   const GATES = gallery.DOORS.map(at => ({ at, r: 4.2, label: 'Open', title: 'Art gallery', sub: 'Show off your bouquets', price: money(D.GALLERY_COST), act: () => A.openGallery() }));
