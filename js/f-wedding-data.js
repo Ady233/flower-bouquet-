@@ -7,7 +7,7 @@ export const COOL = 8 * 60;              // seconds of playing between offers, a
 export const WARN = 5 * 60;              // one toast when this much time is left
 export const LAST = 2 * 60;              // the goal line shows the clock in the last two minutes
 export const BONUS = .6;                 // share of everything paid, when every bouquet is done
-export const PAY_MULT = 1.6;             // each bouquet pays this times its normal price
+export const PAY_MULT = 2.5;             // each bouquet pays this times its normal price
 export const COUPLES = ['Maya & Omer', 'Noa & Ben', 'Lior & Tal', 'Emma & Leo', 'Sofia & Adam', 'Yael & Daniel', 'Mia & Sam', 'Lily & Noam'];
 
 // Minutes of playing: 25 for 3 bouquets, plus 7 for each extra one. Returned in seconds.
