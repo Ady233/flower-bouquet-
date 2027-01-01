@@ -49,9 +49,9 @@ test('time: 25 minutes for 3 bouquets, plus 7 for each extra one', () => {
   assert.equal(W.weddingTime(5), 39 * 60);
 });
 
-test('pay: 1.6 times the bouquet price, and a bonus of 60% of everything paid', () => {
+test('pay: 2.5 times the bouquet price, and a bonus of 60% of everything paid', () => {
   const items = [{ id: D.FLOWERS[0].id, src: 'g' }, { id: D.FLOWERS[0].id, src: 'g' }, { id: D.FLOWERS[0].id, src: 'g' }];
-  assert.equal(W.wedPay(items, D), Math.round(1.6 * D.bouquet(items).price));
+  assert.equal(W.wedPay(items, D), Math.round(2.5 * D.bouquet(items).price));
   assert.equal(W.weddingBonus(1000), 600);
   assert.equal(W.weddingBonus(333), Math.round(199.8));
 });

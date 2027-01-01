@@ -2,7 +2,7 @@
 import { Mesher } from './mesher.js';
 import { person } from './people.js';
 import { hudRow } from './hudrow.js';
-import { MIN_FLOORS, LAST, step, accept, decline, handOver, wedIssues, wedPay, clock, weddingTime } from './f-wedding-data.js';
+import { MIN_FLOORS, LAST, PAY_MULT, BONUS, step, accept, decline, handOver, wedIssues, wedPay, clock, weddingTime } from './f-wedding-data.js';
 
 export const css = `
 .wed-note { position: relative; display: none; } .playing .wed-note.on { display: block; }
@@ -117,7 +117,7 @@ export function make(ctx) {
     return `<div class="till"><section class="box big"><h3>${o.couple} want ${o.n} bouquets</h3>
       <p class="wed-small">In each bouquet:</p>${recipe(o, h)}</section>
       <section class="box"><span class="wed-big">${minutes(o.n)} minutes</span>
-      <p class="wed-small">Each bouquet pays 1.6x its price</p><p class="wed-small">Finish all ${o.n} and get 60% extra</p>
+      <p class="wed-small">Each bouquet pays ${PAY_MULT}× its price</p><p class="wed-small">Finish all ${o.n} and get ${Math.round(BONUS * 100)}% extra</p>
       <p class="wed-small">If time runs out, you keep what you earned</p>
       <div class="acts">${h.btn('wedding.accept', 'Accept', 'main')}${h.btn('wedding.later', 'Not now', 'line')}</div></section></div>`;
   }
@@ -209,6 +209,7 @@ export function make(ctx) {
     targets() { return [talk]; },
     goal() {
       const w = W(); if (!w.run) return null;
+      if (S().extra.helper?.florist?.job?.kind === 'wedding') return null; // the florist is on it
       // Normal orders come first, unless the wedding is nearly over.
       const busy = S().orders.some(Boolean) || S().online.riders.some(Boolean);
       if (busy && w.run.left > LAST) return null;

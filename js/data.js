@@ -123,7 +123,7 @@ const MIXED = Object.create(null);
 function mixed(id) {
   const m = mixParts(id); if (!m) return undefined;
   const [a, b] = m.map(x => PURE[x]), short = n => n.replace(/ flower$/, ''), own = `${short(b.name)} ${short(a.name).toLowerCase()}`; // like 'Bluebell sunflower'
-  return { id, mix: m, get name() { return mixNames[id] || own; }, get many() { return this.name; }, rarity: Math.max(a.rarity, b.rarity), value: Math.round((a.value + b.value) * .75), floor: Math.max(a.floor, b.floor), color: b.color };
+  return { id, mix: m, get name() { return mixNames[id] || own; }, get many() { return this.name; }, rarity: Math.max(a.rarity, b.rarity), value: a.value + b.value, floor: Math.max(a.floor, b.floor), color: b.color };
 }
 export const BY_ID = new Proxy(PURE, { get: (o, id) => Object.hasOwn(o, id) ? o[id] : typeof id === 'string' && id.includes('_') ? MIXED[id] ||= mixed(id) : undefined });
 
@@ -181,7 +181,8 @@ export const walkSpeed = up => 6.5 * (1 + 0.1 * up.shoes);
 export const YARD = { x: 30, near: -16.5, far: -70 };
 // Things flowers must not grow in: [x, z, radius]. The 3D world draws and blocks the same circles.
 export const POND = [-17, -32, 6.4], FOUNTAIN = [0, -30, 1.3], GAZEBO = [0, -60, 4.2], BLANKET = [13, -45, 2.4], HIVES = [-24, -58, 1.9];
-export const GREENHOUSE = [-15, -15, 3]; // where flowers are mixed: middle and the room it takes. No SPOTS are here
+// The greenhouse where flowers are mixed: a big building behind the fence on the left of the garden. Its door is in the fence, from door[0] to door[1] along z.
+export const GREENHOUSE = { x0: -44.4, x1: -30.4, z0: -34, z1: -18, door: [-28, -24] };
 export const TREES = [[17, -28, 1.7], [-25, -19, 1.1], [26, -18, 1.2], [-26, -45, 1.3], [25, -52, 1.2], [18, -65, 1.25], [-14, -66, 1.15], [-9, -47, .95], [8, -20, .85]];
 const maxSpots = 210;
 export const spotCount = up => Math.min(maxSpots, 90 + 30 * up.plots);

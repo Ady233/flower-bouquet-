@@ -105,7 +105,7 @@ export function make(ctx) {
   for (const [x, z] of MODERN) outLamp(x, 3.6, z, [[x, 3.6, z, 1.5]]); // the modern ones keep their model, only the light is new
 
   // Lanterns on a chain, in the same style: in the garden house and in the greenhouse. y is the lantern's bottom, top is the ceiling.
-  for (const [[x, z], y, s, top, floor, power, wide] of [[D.GAZEBO, 1.98, .82, 2.9, GAZEBO_FLOOR, 3.5, .7], [D.GREENHOUSE, 2.3, .5, 3.15, .07, 3, .5]]) {
+  for (const [[x, z], y, s, top, floor, power, wide] of [[D.GAZEBO, 1.98, .82, 2.9, GAZEBO_FLOOR, 3.5, .7], ...[-30, -22].map(z => [[(D.GREENHOUSE.x0 + D.GREENHOUSE.x1) / 2, z], 3.3, .8, 5.7, .07, 6, 1])]) {
     lantern(x, y, z, s); part(M, U.ball, x, y - .03 * s, z, .05 * s, .05 * s, .05 * s, IRON); // a knob under it
     for (let h = y + .98 * s, k = 0; h < top; h += .075, k++) part(M, U.box, x, h, z, k % 2 ? .05 : .018, .085, k % 2 ? .018 : .05, IRON);
     const L = { x, y: y + .33 * s, z, f: -1, floor, power, wide }; OUT.push(L); POOLS.push(L); GLOWS.push({ x, y: L.y, z, s: 1.4 * s });

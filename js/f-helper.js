@@ -14,11 +14,28 @@ export const css = `
 .hp-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0; } .hp-pick .btn { padding-left: 6px; padding-right: 6px; }
 .hp-stand { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0; text-align: center; font-size: 14px; }
 .hp-stand > div { background: #fff; border-radius: 12px; padding: 6px 4px; } .hp-stand .hp-row { justify-content: center; margin: 0 6px 0 0; height: 26px; overflow: hidden; } .hp-stand .btn { width: 100%; padding-left: 2px; padding-right: 2px; font-size: 14px; }
+.hp-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+.hp-tabs button { min-height: 44px; padding: 6px 4px; font-size: 15px; }
+.hp-one { display: block; }
+.hp-bar { height: 14px; border-radius: 7px; background: #ece3e7; overflow: hidden; margin: 8px 0 4px; }
+.hp-bar i { display: block; height: 100%; background: #b9a2ee; border-radius: 7px; transition: width .3s; }
+.hp-short { color: #c2255c; }
+.hp-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; max-height: 56vh; overflow-y: auto; padding: 2px; }
+.hp-card { display: grid; gap: 4px; justify-items: start; align-content: start; padding: 10px; }
+.hp-card h3 { margin: 0; font-size: 18px; }
+.hp-tag { font-weight: 700; color: #6a3ba0; background: #efe6ff; border-radius: 8px; padding: 1px 8px; font-size: 13px; }
+.hp-want { display: inline-flex; align-items: center; gap: 3px; margin: 2px 8px 2px 0; }
+.hp-want > :not(b) { width: 28px; height: 28px; flex: none; object-fit: contain; }
+.hp-want b { font-size: 16px; }
+.hp-card .btn { min-height: 44px; }
 `;
 
 // Round faces for the page, drawn as SVG.
 const FACE_G = `<svg class="hp-face" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="#dff3d6"/><path d="M8 62c3-14 13-19 24-19s21 5 24 19z" fill="#4fae5a"/><circle cx="32" cy="27" r="13" fill="#f3c39b"/><ellipse cx="32" cy="18" rx="21" ry="4.5" fill="#f2d27a"/><rect x="21" y="7" width="22" height="12" rx="6" fill="#e8b95c"/><circle cx="27" cy="27" r="1.8" fill="#2b2230"/><circle cx="37" cy="27" r="1.8" fill="#2b2230"/><path d="M27 33q5 4 10 0" stroke="#2b2230" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>`;
 const FACE_S = `<svg class="hp-face" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="#ffe0ec"/><path d="M8 62c3-14 13-19 24-19s21 5 24 19z" fill="#ff8fb8"/><rect x="20" y="44" width="24" height="16" rx="3" fill="#ffffff"/><circle cx="32" cy="26" r="13" fill="#f3c39b"/><path d="M19 24c0-9 6-13 13-13s13 4 13 13c-4-4-9-5-13-5s-9 1-13 5z" fill="#7a3b2e"/><circle cx="27" cy="27" r="1.8" fill="#2b2230"/><circle cx="37" cy="27" r="1.8" fill="#2b2230"/><path d="M27 33q5 4 10 0" stroke="#2b2230" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>`;
+
+// The florist: a bun at the back, glasses and a lavender apron.
+const FACE_F = `<svg class="hp-face" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="#ece3ff"/><path d="M8 62c3-14 13-19 24-19s21 5 24 19z" fill="#b9a2ee"/><rect x="21" y="44" width="22" height="16" rx="3" fill="#e8dcff"/><circle cx="32" cy="10" r="7" fill="#7a3b2e"/><circle cx="32" cy="27" r="13" fill="#f3c39b"/><path d="M19 25c0-9 6-13 13-13s13 4 13 13c-4-4-9-5-13-5s-9 1-13 5z" fill="#7a3b2e"/><g fill="none" stroke="#4a3d5c" stroke-width="1.6"><circle cx="27" cy="27" r="4.6"/><circle cx="37" cy="27" r="4.6"/><path d="M31.6 27h.8"/></g><circle cx="27" cy="27" r="1.6" fill="#2b2230"/><circle cx="37" cy="27" r="1.6" fill="#2b2230"/><path d="M27 34q5 4 10 0" stroke="#2b2230" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>`;
 
 // Where things stand, in metres (see FEATURES.md for the map).
 const DOOR = [0, -11.6];                  // outside the garden door
@@ -355,6 +372,165 @@ export function make(ctx) {
     const n = h.cash; h.cash = 0; ctx.earn(n, 'Your seller gave you the cash box');
   };
 
+  // --- the florist: makes the bouquet for one order the player chooses, then takes it to the customer, rider or planner ---
+  // Its state is in the save (S.extra.helper.florist). The figure's mode is not: after a reload it starts at its bench again.
+  const fl = figure({ shirt: '#b9a2ee', pants: '#4b4458', hairC: '#7a3b2e', apron: '#e8dcff' });
+  {
+    const bun = new Mesher(), glasses = new Mesher(), G = '#4a3d5c';
+    bun.at(new T.SphereGeometry(.15, 10, 8), 0, 1.98, -.12, '#7a3b2e'); // a bun at the back
+    addMesh(fl.p, bun);
+    for (const x of [-.09, .09]) glasses.box(x, 1.68, .262, .13, .016, .016, G).box(x, 1.58, .262, .13, .016, .016, G).box(x - .065, 1.63, .262, .016, .1, .016, G).box(x + .065, 1.63, .262, .016, .1, .016, G);
+    glasses.box(0, 1.65, .262, .05, .016, .016, G);
+    addMesh(fl.p, glasses);
+  }
+  fl.root.visible = false; scene.add(fl.root);
+  const FL_HOME = [8.2, -5.2];                 // behind the workbench, facing the player
+  fl.x = FL_HOME[0]; fl.z = FL_HOME[1]; fl.mode = 'idle'; fl.then = ''; fl.due = 0; fl.short = 0;
+  let bunch = null, bunchKey = '';
+  // The bunch in the florist's right hand: loose flowers once there are 3, and the wrapped bouquet while carrying it.
+  // Only rebuilt when the flowers change.
+  const showBunch = (items, paper) => {
+    const key = items.length < 3 ? '' : (paper || 'hand') + ':' + items.map(x => x.id).join();
+    if (key === bunchKey) return;
+    bunchKey = key;
+    if (bunch) { bunch.geometry.dispose(); bunch.removeFromParent(); bunch = null; }
+    if (!key) return;
+    bunch = new T.Mesh(bouquetGeo(items, paper, !!paper), flowerMat);
+    bunch.scale.setScalar(.45); bunch.position.set(0, -.86, .1);
+    fl.p.userData.arms.R.add(bunch);
+  };
+  const FL_KIND = { customer: 'Shop', online: 'Online', list: 'Online', wedding: 'Wedding' };
+  const FL_WHO = { customer: 'the customer', online: 'the rider', wedding: 'the planner' };
+  let tabOn = 'gardener';                      // the helpers' page tab, kept while playing
+  let grace = 5, vanishT = 1, dumpT = 1;       // seconds: after a load the orders need a moment to come back; then the order check; the leftover flowers
+  const flSaved = () => H().florist;
+  const flGo = (x, z, then) => { fl.path = F.florRoute(fl.x, fl.z, x, z); fl.then = then; fl.mode = 'walk'; };
+  const flHome = then => flGo(FL_HOME[0], FL_HOME[1], then);
+  // The florist is drawn only when the player can see the shop floor, or the pavement in front of it.
+  const flSeen = () => ctx.inShop() ? P.y < 1 : !ctx.inside() && Math.hypot(P.x, P.z - 10) < 30;
+  // Puts the flowers that are not in use on the table, and then in the hand. Gives back true when some went.
+  const flDump = () => {
+    const Fl = flSaved(), S = ctx.S, r = F.florStop(Fl.items, S.table, S.hand, D);
+    if (r.left.length === Fl.items.length) return false;
+    S.table = r.table; S.hand = r.hand; Fl.items = r.left; return true;
+  };
+  // The player picks an order on the page. The game takes it first (customers and online orders), then the florist starts.
+  const flChoose = key => {
+    const Fl = flSaved();
+    if (!Fl.hired || Fl.job) return;
+    flDump(); if (Fl.items.length) return ctx.no('Your table is full. Make room first');
+    const [kind, i] = String(key).split('-');
+    const pick = ctx.jobs.list().find(j => j.kind === kind && String(j.i) === i);
+    if (!pick) return ctx.no('That order has gone');
+    const got = ctx.jobs.take(pick);
+    if (!got) return; // the game has said why
+    const paper = got.paper || D.PAPERS[Math.floor(Math.random() * D.PAPERS.length)].id;
+    Fl.job = { kind: got.kind, i: got.i, title: got.title, lines: got.lines.map(l => l.id !== undefined ? { id: l.id, n: l.n } : { color: l.color, n: l.n }), size: got.size, paper, total: got.more || 1, done: 0 };
+    Fl.items = []; Fl.paid = 0;
+    ctx.changed();
+  };
+  // The player stops it: the flowers go on the table (or in the hand), and the florist walks home.
+  const flStop = () => { const Fl = flSaved(); if (!Fl.job) return; flDump(); Fl.job = null; flHome('idle'); ctx.changed(); };
+  // The order has gone (the player did it, the wedding ran out, or the save was loaded). Same as Stop, with a toast.
+  const flGone = () => { const Fl = flSaved(); Fl.job = null; flDump(); flHome('idle'); ctx.ui.toast('That order is done. The flowers are on the table.'); ctx.changed(); };
+  // One flower for the order, if the money is there. When all is collected, the florist walks to the customer.
+  const flCollect = () => {
+    const Fl = flSaved(), S = ctx.S, mode0 = fl.mode, short0 = fl.short, before = Fl.items.length;
+    const r = F.florTake(Fl.job, { items: Fl.items, table: S.table, money: S.money }, S.floors, D);
+    if (r.done) {
+      const j = F.florFind(ctx.jobs.list(), Fl.job);
+      if (!j) return flGone();
+      flGo(j.at[0], j.at[1], 'deliver'); ctx.changed(); return;
+    }
+    Fl.items = r.items; S.table = r.table; S.money = r.money; Fl.paid += r.paid;
+    if (r.short) {
+      if (mode0 !== 'short') ctx.ui.toast(`Needs ${ctx.money(r.short)} to go on`, true); // one toast; the page shows it
+      fl.mode = 'short'; fl.short = r.short; fl.due = 1;
+    } else { fl.mode = 'work'; fl.short = 0; fl.due = F.everyFor(F.FLORIST_EVERY, Fl.level); }
+    if (Fl.items.length !== before || fl.mode !== mode0 || fl.short !== short0) ctx.changed(); // the page shows the change
+  };
+  // At the customer, rider or planner: hand it over once it's ready. If nobody takes it, wait and try again in 2 seconds.
+  const flHandIn = () => {
+    const Fl = flSaved(), job = Fl.job, j = F.florFind(ctx.jobs.list(), job);
+    if (!j) return flGone();
+    if (!j.ready) { fl.due = 1; return; }
+    const res = ctx.jobs.finish(job, { items: Fl.items.map(x => ({ id: x.id, src: x.src })), paper: job.paper });
+    if (res === undefined) { fl.due = 2; return; }
+    Fl.items = []; job.done++;
+    const next = F.florFind(ctx.jobs.list(), job);
+    if (next && next.more > 0) flHome('work'); // a wedding: the next bouquet, by itself
+    else { Fl.job = null; flHome('idle'); ctx.ui.toast(`Done! The florist paid ${ctx.money(Fl.paid)} for the flowers`); }
+    ctx.changed();
+  };
+  // Arrived somewhere: at home it starts or goes idle, at the customer it waits.
+  const flArrive = () => {
+    fl.moving = false;
+    if (fl.then === 'deliver') { fl.mode = 'deliver'; fl.due = 0; }
+    else if (fl.then === 'work') { fl.mode = 'work'; fl.due = .6; fl.heading = 0; }
+    else { fl.mode = 'idle'; fl.heading = 0; }
+  };
+  function updateFlorist(dt, t, playing) {
+    const Fl = flSaved();
+    if (!Fl.hired) { fl.root.visible = false; return; }
+    if (playing) {
+      if (grace > 0) grace -= dt;
+      if (!Fl.job && Fl.items.length) { dumpT -= dt; if (dumpT <= 0) { dumpT = 1; if (flDump()) ctx.changed(); } }
+      if (Fl.job && grace <= 0) { vanishT -= dt; if (vanishT <= 0) { vanishT = 1; if (!F.florFind(ctx.jobs.list(), Fl.job)) return flGone(); } }
+      if (!Fl.job && fl.mode !== 'walk' && fl.mode !== 'idle') fl.mode = 'idle';
+      if (fl.mode === 'idle' && Fl.job) { fl.mode = 'work'; fl.due = .6; }
+      if (fl.mode === 'walk') { if (move(fl, dt, WALK)) flArrive(); }
+      else if (fl.mode === 'work' || fl.mode === 'short') { fl.due -= dt; if (fl.due <= 0) flCollect(); }
+      else if (fl.mode === 'deliver') { fl.due -= dt; if (fl.due <= 0) flHandIn(); }
+    }
+    fl.root.visible = flSeen();
+    const carry = fl.mode === 'deliver' || (fl.mode === 'walk' && fl.then === 'deliver');
+    showBunch(Fl.items, carry && Fl.job ? Fl.job.paper : null);
+    fl.hold = fl.mode === 'work' || fl.mode === 'short' || fl.mode === 'deliver' || carry;
+    if (fl.root.visible) {
+      show(fl, t);
+      if (fl.mode === 'work' || fl.mode === 'short') fl.p.userData.arms.R.rotation.x = -1.2 + Math.sin(t * 6) * .2; // the hands move while working
+    }
+  }
+  // The target by the workbench. A small cone, so it doesn't take the workbench's own aim.
+  const FLOR_T = {
+    at: [8.2, 1.3, -5.2], r: 2.6, cone: .3, label: 'Orders',
+    get title() { return 'Florist'; },
+    get sub() { const Fl = flSaved(); return !Fl.hired ? 'Hire a florist to make bouquets' : Fl.job ? `Making: ${Fl.job.title}` : 'Choose an order for them'; },
+    act() { tabOn = 'florist'; ctx.ui.open('helpers'); }
+  };
+  const ALL_F = [...ALL, FLOR_T], ALL_CASH_F = [...ALL_CASH, FLOR_T];
+  const TABS = [['gardener', 'Gardener'], ['seller', 'Seller'], ['florist', 'Florist']];
+  const tabsHtml = h => `<div class="hp-tabs">${TABS.map(([k, n]) => h.btn('helper.tab:' + k, n, tabOn === k ? 'main' : 'line')).join('')}</div>`;
+  // The florist's box. Hired and free: the orders to choose from. Working: the progress.
+  const floristBox = h => {
+    const Fl = flSaved(), next = F.upCost(F.FLORIST_UP, Fl.level);
+    const head = `<div class="hp-head">${FACE_F}<div><h3>Florist</h3></div></div>`;
+    if (!Fl.hired) return `<section class="box">${head}<p>Makes the bouquet for an order you choose, and brings it. Takes flowers from your table first and buys the rest.</p><div class="acts">${h.btn('helper.hire:florist', `Hire · ${bigPrice(F.FLORIST_COST)}`, 'main')}</div></section>`;
+    const bars = [1, 2, 3].map(i => `<i class="${i <= Fl.level ? 'on' : ''}"></i>`).join('');
+    const foot = `<p class="hp-bars">${bars} <span>Upgrades ${Fl.level} of ${F.TOP}</span></p><div class="acts">${next === null ? '<span>Top level</span>' : h.btn('helper.up:florist', `Upgrade · ${bigPrice(next)}`, 'main')}</div>`;
+    const job = Fl.job;
+    if (!job) {
+      const cards = ctx.jobs.list().map(o => `<section class="box hp-card"><span class="hp-tag">${FL_KIND[o.kind]}</span><h3>${h.esc(o.title)}</h3><div class="hp-row">${o.lines.map(l => `<span class="hp-want">${l.id !== undefined ? h.icon(l.id) : h.mix(l.color)}<b>${l.n}</b></span>`).join('')}</div>${h.btn(`helper.choose:${o.kind}-${o.i}`, 'Do this one', 'main')}</section>`).join('');
+      return `<section class="box">${head}<p>Which order should they do?</p><div class="hp-list">${cards || '<p>No orders right now.</p>'}</div>${foot}</section>`;
+    }
+    const need = F.florNeed(job), n = Math.min(need, Fl.items.length), missing = D.orderMissing(job.lines, Fl.items);
+    const left = missing.length ? `Still missing: ${missing.map(l => D.lineText(l)).join(', ')}` : 'Every flower asked for is in. Filling it up with cheap ones.';
+    const status = fl.mode === 'short' ? `<b class="hp-short">Needs ${bigPrice(fl.short)} to go on</b>`
+      : fl.mode === 'deliver' ? `Waiting to hand it to ${FL_WHO[job.kind]}`
+      : fl.mode === 'walk' && fl.then === 'deliver' ? `Taking it to ${FL_WHO[job.kind]}`
+      : fl.mode === 'walk' ? 'Walking back to the workbench' : 'Picking flowers';
+    return `<section class="box">${head}
+      <p><b>Making: ${h.esc(job.title)}</b>${job.kind === 'wedding' ? ` · Bouquet ${job.done + 1} of ${job.total}` : ''}</p>
+      <div class="hp-bar" role="progressbar" aria-label="Flowers done" aria-valuemin="0" aria-valuemax="${need}" aria-valuenow="${n}"><i style="width:${Math.round(n / need * 100)}%"></i></div>
+      <p>${n} of ${need} flowers · Spent so far: ${bigPrice(Fl.paid)}</p>
+      <p>${left}</p>
+      <div class="hp-row">${Fl.items.slice(0, 12).map(x => h.icon(x.id)).join('')}</div>
+      <p>${status}</p>
+      <div class="acts">${h.btn('helper.stop', 'Stop', 'line')}</div>
+      ${foot}
+    </section>`;
+  };
+
   return {
     update(dt, t, playing) {
       if (!g.root || !s.root) return;
@@ -362,22 +538,25 @@ export function make(ctx) {
       showStand(); signOpen.visible = H().seller.hired; signHire.visible = !H().seller.hired; // cheap: only rebuilt when the stand changed
       updateGardener(dt, t, playing);
       if (playing) updateSeller(dt, t, playing);
+      updateFlorist(dt, t, playing);
       if (walker) updateWalker(dt, t);
     },
     refresh() { showStand(); signOpen.visible = H().seller.hired; signHire.visible = !H().seller.hired; },
-    targets() { return H().cash > 0 ? ALL_CASH : ALL; },
-    pages: { helpers(arg, h) { return ['Helpers', `<div class="ups">${gardenerBox(h)}${sellerBox(h)}</div>`]; } },
+    targets() { return H().cash > 0 ? ALL_CASH_F : ALL_F; },
+    // One helper's box at a time, full width, under three tabs.
+    pages: { helpers(arg, h) { const box = tabOn === 'florist' ? floristBox(h) : tabOn === 'seller' ? sellerBox(h) : gardenerBox(h); return ['Helpers', `${tabsHtml(h)}<div class="hp-one">${box}</div>`]; } },
     actions: {
       hire(who) {
         const h = H();
         if (who === 'gardener') { if (h.gardener.hired) return; if (!ctx.spend(F.GARDENER_COST)) return; h.gardener.hired = true; h.gardener.level = 0; g.mode = night() ? 'off' : 'idle'; g.due = 2; g.x = DOOR[0]; g.z = DOOR[1]; g.root.visible = !night(); ctx.ui.toast('Your gardener has started work'); }
         else if (who === 'seller') { if (h.seller.hired) return; if (!ctx.spend(F.SELLER_COST)) return; h.seller.hired = true; h.seller.level = 0; sellDue = F.SELLER_EVERY[0]; s.mode = night() ? 'out' : 'stand'; s.x = SELLER_AT[0]; s.z = SELLER_AT[1]; s.root.visible = !night(); s.heading = 0; ctx.ui.toast('Your seller is ready at the stand'); }
+        else if (who === 'florist') { if (h.florist.hired) return; if (!ctx.spend(F.FLORIST_COST)) return; h.florist.hired = true; h.florist.level = 0; fl.mode = 'idle'; fl.x = FL_HOME[0]; fl.z = FL_HOME[1]; ctx.ui.toast('Your florist is ready behind the workbench'); }
         else return;
         ctx.changed();
       },
       up(who) {
-        const h = H(), part = who === 'gardener' ? h.gardener : h.seller, list = who === 'gardener' ? F.GARDENER_UP : F.SELLER_UP;
-        if (!part.hired) return;
+        const h = H(), part = h[who], list = { gardener: F.GARDENER_UP, seller: F.SELLER_UP, florist: F.FLORIST_UP }[who];
+        if (!part || !list || !part.hired) return;
         const price = F.upCost(list, part.level);
         if (price === null || !ctx.spend(price)) return;
         part.level++; ctx.changed();
@@ -389,7 +568,11 @@ export function make(ctx) {
         if (S.bouquet) return ctx.no('Your hands are full. Put the bouquet down first');
         h.stand.splice(Number(i), 1); S.bouquet = { items: m.items.map(x => ({ id: x.id, src: x.src })), paper: m.paper }; ctx.play('pick'); ctx.ui.close(); ctx.changed();
       },
-      collect() { collect(); ctx.changed(); }
+      collect() { collect(); ctx.changed(); },
+      // The florist: choose an order, stop, and the page's tabs.
+      choose(key) { flChoose(key); },
+      stop() { flStop(); },
+      tab(k) { if (!TABS.some(([n]) => n === k)) return; tabOn = k; ctx.ui.open('helpers'); }
     }
   };
 }

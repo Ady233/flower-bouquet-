@@ -1,9 +1,8 @@
-// Mixing flowers: the pots, the growing and the names the player gives. Pure code, no drawing, so the tests can check it.
+// Mixing flowers: the beds in the greenhouse, the growing and the names the player gives. Pure code, no drawing, so the tests can check it.
 // The shape and colours of a mixed flower are in data.js (mixId, mixParts, BY_ID). See FEATURES.md.
 import * as D from './data.js';
 
-export const POT_COST = [0, 0, 2500, 10000]; // index = pot number. Pot 1 is free.
-export const POTS = 3;
+export const BEDS = 6;                        // the beds in the greenhouse. All are free to use: nothing there costs money.
 export const FLOWERS_PER_PLANT = 4;           // one plant gives this many flowers, one after another
 export const MAX_FOUND = 300;                 // most picks counted for one kind, and most kinds kept
 export const NAME_MAX = 32; // the longest name the game suggests
@@ -11,7 +10,10 @@ export const NAME_MAX = 32; // the longest name the game suggests
 // Seconds for one flower. Common parents 90, then 120, 150 and 180 for higher rarity.
 export const growSeconds = id => 90 + 30 * Math.min(3, D.BY_ID[id]?.rarity ?? 0);
 
-export const fresh = () => ({ pots: 1, plants: [null, null, null], found: {}, names: {} });
+export const fresh = () => ({ plants: Array(BEDS).fill(null), found: {}, names: {} });
+
+// The first empty bed, or -1 when every bed is full.
+export const firstFree = plants => { for (let i = 0; i < BEDS; i++) if (!plants[i]) return i; return -1; };
 
 // Only normal flowers can be mixed: not the daisy, and not a mixed one.
 export const mixable = id => typeof id === 'string' && id !== 'daisy' && D.FLOWERS.some(f => f.id === id);
@@ -99,10 +101,10 @@ function cleanPlant(p) {
 }
 
 // Turns an untrusted save into a valid one. Unknown ids, bad numbers and bad names are dropped.
+// Old saves had pots. Their plants keep their beds, the rest of the beds are empty, and the old pot count is ignored.
 export function clean(raw) {
   if (!raw || typeof raw !== 'object') return fresh();
-  const pots = whole(raw.pots, 1, POTS) ?? 1;
-  const plants = [0, 1, 2].map(i => i < pots ? cleanPlant(raw.plants?.[i]) : null);
+  const plants = Array.from({ length: BEDS }, (_, i) => cleanPlant(raw.plants?.[i]));
   const found = {}, names = {};
   let n = 0;
   if (raw.found && typeof raw.found === 'object') for (const id of Object.keys(raw.found)) {
@@ -116,5 +118,5 @@ export function clean(raw) {
     if (!name || !D.mixParts(id) || n >= MAX_FOUND) continue;
     names[id] = name; n++;
   }
-  return { pots, plants, found, names };
+  return { plants, found, names };
 }

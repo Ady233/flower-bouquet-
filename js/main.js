@@ -198,7 +198,8 @@ async function start(handed) {
     const t = TUT[S.tut]; if (t) return typeof t.text === 'function' ? t.text() : t.text;
     if (auction.live && auction.text) return auction.text;
     { const g = S.tut >= TUT.length && features?.goal(); if (g) return g; }
-    const todo = [...customers.filter(c => c?.accepted && c.state === 'wait'), ...S.online.riders.filter(Boolean)], need = c => S.bouquet ? D.orderMissing(c.order, S.bouquet.items) : c.order;
+    const hers = S.extra.helper?.florist?.job, mine = kind => (_, i) => !(hers && hers.kind === kind && hers.i === i); // not the one the florist is doing
+    const todo = [...customers.filter(mine('customer')).filter(c => c?.accepted && c.state === 'wait'), ...S.online.riders.filter(mine('online')).filter(Boolean)], need = c => S.bouquet ? D.orderMissing(c.order, S.bouquet.items) : c.order;
     if (todo.length) { const c = todo.find(c => !need(c).length) || todo[0], ready = !need(c).length; return ready ? (c.name ? 'Your bouquet is right for the rider. Bring it to the road' : 'Your bouquet is right for a customer. Bring it to them') : `${c.name ? 'Online order' : 'Order'}: ${c.order.map(D.lineText).join(', ')}${todo.length > 1 ? ' (+1 more)' : ''}`; }
     if (S.floors < D.FLOORS) { const c = D.FLOOR_COST[S.floors + 1]; return S.money >= c ? `You can unlock floor ${S.floors + 1}! Go to the stairs or Upgrades` : `Save ${money(c)} to unlock floor ${S.floors + 1}`; }
     const n = Object.keys(S.book).length; return n < D.FLOWERS.length ? `Fill your flower book (${n}/${D.FLOWERS.length})` : 'Your flower book is full. Make the best bouquet you can!';
@@ -300,7 +301,7 @@ async function start(handed) {
     upgrade(k) { const c = D.UPGRADES[k].costs[S.up[k]]; if (c === undefined || !spend(c)) return; S.up[k]++; play('up'); changed(); },
     unlock(f) { f = +f; if (f !== S.floors + 1 || !spend(D.FLOOR_COST[f])) return; S.floors = f; gates(); play('up'); ui.close(); ui.banner(`Floor ${f} is open!`, f > 3 ? 'Its flowers now grow in your backyard too' : D.FLOOR_NAMES[f]); changed(); },
     lift(f) { f = +f; if (f > S.floors) return no(`Unlock floor ${f} at the stairs first`); ui.close(); ui.fade(() => { P.y = P.eye = (f - 1) * FH; P.x = 10; P.z = -8.4; P.yaw = Math.PI; P.pitch = -.1; }); },
-    accept(i) { const c = customers[i]; if (!c || c.accepted || c.state !== 'wait') return; c.accepted = true; S.orders[i] = { order: c.order, look: c.look }; showOrder(c); play('bell'); if (!S.bouquet || D.orderMissing(c.order, S.bouquet.items).length) ui.close(); ui.toast('Order accepted! They’ll wait here until you bring it'); changed(); },
+    accept(i, stay) { const c = customers[i]; if (!c || c.accepted || c.state !== 'wait') return; c.accepted = true; S.orders[i] = { order: c.order, look: c.look }; showOrder(c); play('bell'); if (!stay && (!S.bouquet || D.orderMissing(c.order, S.bouquet.items).length)) ui.close(); ui.toast(stay ? 'Order accepted! Your florist is on it' : 'Order accepted! They’ll wait here until you bring it'); changed(); },
     // theirs = a bouquet a helper made. Without it, it's the one in your hand. The same for ship.
     deliver(i, theirs) {
       const c = customers[i], m = theirs || S.bouquet; if (!c || !c.accepted || c.state !== 'wait' || !m) return; if (D.orderMissing(c.order, m.items).length) return no('Some flowers are missing');
@@ -338,7 +339,7 @@ async function start(handed) {
     },
     // Accepts an open order and gives the job back as it is then, or null when that's not possible.
     take(job) {
-      const key = JSON.stringify(job.lines); if (job.kind === 'customer' && job.open) A.accept(job.i); if (job.kind === 'list') A.take(job.i);
+      const key = JSON.stringify(job.lines); if (job.kind === 'customer' && job.open) A.accept(job.i, true); if (job.kind === 'list') A.take(job.i);
       return jobs.list().find(j => !j.open && JSON.stringify(j.lines) === key && (j.kind === job.kind && j.i === job.i || job.kind === 'list' && j.kind === 'online')) || null;
     },
     // Hands over a finished bouquet { items, paper }. Gives back what it paid, or undefined when nobody took it.
