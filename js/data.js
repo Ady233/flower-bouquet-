@@ -10,7 +10,7 @@ export const RARITY = [
 ];
 
 // value = what a garden flower sells for on its own.
-// floor = where the shop sells it. The shop price is worked out from value (see shopPrice).
+// floor = where the shop sells it. value is its price, in the garden and in the shop.
 const f = (id, name, many, rarity, value, floor, color) => ({ id, name, many, rarity, value, floor, color });
 export const FLOWERS = [
   f('tulip', 'Tulip', 'tulips', 0, 11, 1, 'red'),
@@ -210,7 +210,8 @@ export const SPOTS = (() => {
 })();
 export function pathX(z) { return Math.sin((z + 14) * .13) * 3.2 * Math.min(1, (-14 - z) / 8) + (Math.abs(z + 30) < 7 ? 3 * Math.cos((z + 30) / 7 * Math.PI / 2) : 0); }
 
-export const shopPrice = id => Math.max(3, Math.round(BY_ID[id].value * 0.35));
+// A flower costs the same everywhere: what it's worth from the garden is what it costs in the shop.
+export const shopPrice = id => BY_ID[id].value;
 
 // A flower is { id, src } where src is 'g' (garden), 's' (bought) or 'u' (unpaid).
 // Shop flowers never sell for more than they cost, so buying and reselling can't make money.
@@ -222,7 +223,7 @@ export function bouquet(items) {
   for (const x of items) x.src === 'g' ? garden += BY_ID[x.id].value : shop += shopPrice(x.id);
   const si = sizeIndex(n), size = SIZES[si].mult * (1 + 0.02 * Math.max(0, n - 1)), variety = 1 + 0.05 * Math.max(0, types - 1);
   const treats = items.filter(x => TREATS[x.id]).length, bundle = treats >= BUNDLE.treats && n - treats >= BUNDLE.flowers;
-  const price = Math.round((garden * size * variety + shop * 0.8) * (bundle ? BUNDLE.bonus : 1));
+  const price = Math.round(garden * size * variety * (bundle ? BUNDLE.bonus : 1) + shop * 0.8); // the bonus isn't for bought flowers, or buying and selling would make money
   const best = items.reduce((m, x) => Math.max(m, BY_ID[x.id].rarity), 0);
   const points = n * 0.12 + types * 0.18 + best * 0.45;
   return { n, types, name: SIZES[si].id, next: SIZES[si + 1], garden, shop, size, variety, treats, bundle, price, stars: n ? Math.max(1, Math.min(5, Math.round(points + 0.5))) : 0 };
@@ -262,8 +263,8 @@ export const ofColor = (color, floors) => FLOWERS.filter(f => f.color === color 
 // Online orders wait on the iPad until you accept or turn them down. They pay a little more, because you bring them outside.
 export const ONLINE_MAX = 4, ONLINE_NAMES = ['Maya', 'Noam', 'Lior', 'Tal', 'Emma', 'Leo', 'Sofia', 'Adam', 'Yael', 'Omer', 'Mia', 'Daniel', 'Noa', 'Ben', 'Lily', 'Sam'];
 export const newOnline = (floors, rnd = Math.random) => ({ name: ONLINE_NAMES[Math.floor(rnd() * ONLINE_NAMES.length)], order: makeOrder(floors, rnd) });
-export const shipPay = items => { const b = bouquet(items); return Math.round(b.price * 1.75 + b.shop * 0.9 + 25); };
-export const orderPay = items => { const b = bouquet(items); return Math.round(b.price * 1.5 + b.shop * 0.9 + 10); };
+export const shipPay = items => { const b = bouquet(items); return Math.round(b.price * 1.75 + b.shop * 0.2 + 25); };
+export const orderPay = items => { const b = bouquet(items); return Math.round(b.price * 1.5 + b.shop * 0.25 + 10); };
 
 // How each rarity grows in the backyard. every = seconds between new ones, patch = how many come up together,
 // share = the most of the yard it may fill. They add up to 1, so there is always a free spot waiting for the rare ones.
