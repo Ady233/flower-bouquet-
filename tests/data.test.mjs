@@ -8,7 +8,7 @@ test('90 flowers, 10 on each floor, unique ids and prices make sense', () => {
   assert.equal(new Set(D.FLOWERS.map(x => x.id)).size, 90);
   assert.equal(D.FLOORS, 9); assert.equal(D.FLOOR_COST.length, 10); for (let n = 3; n <= 9; n++) assert.ok(D.FLOOR_COST[n] > D.FLOOR_COST[n - 1]);
   for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) assert.equal(D.FLOWERS.filter(x => x.floor === n).length, 10);
-  for (const x of D.FLOWERS) assert.ok(D.shopPrice(x.id) < x.value / 2, x.id);
+  for (const x of D.FLOWERS) assert.equal(D.shopPrice(x.id), x.value, x.id); // the same in the shop and in the garden
 });
 test('daisy is the most expensive and the rarest', () => {
   for (const x of D.FLOWERS) if (x.id !== 'daisy') { assert.ok(x.value < D.BY_ID.daisy.value); assert.ok(x.rarity < D.BY_ID.daisy.rarity); }
@@ -18,6 +18,12 @@ test('buying shop flowers and reselling them always loses money', () => {
   for (const x of D.FLOWERS) assert.ok(D.singlePrice(it(x.id, 's')) < D.shopPrice(x.id));
   const all = D.FLOWERS.slice(0, 20).map(x => it(x.id, 's'));
   assert.ok(D.bouquet(all).price < all.reduce((s, x) => s + D.shopPrice(x.id), 0));
+});
+test('an order earns something with bought flowers, and more with the same flowers from the garden', () => {
+  for (const n of [3, 5, 8]) { const l = src => D.FLOWERS.slice(20, 20 + n).map(x => it(x.id, src)), cost = l('s').reduce((s, x) => s + D.shopPrice(x.id), 0);
+    for (const pay of [D.orderPay, D.shipPay]) { assert.ok(pay(l('s')) > cost * 1.2 && pay(l('s')) < cost * 2); assert.ok(pay(l('g')) > pay(l('s'))); } }
+  const sweets = ['choco.dark.bar', 'choco.dark.bar', 'choco.milk.bar'].map(id => it(id)), many = Array(37).fill(it('blackhole', 's'));
+  assert.ok(D.bouquet([...many, ...sweets]).price - D.bouquet(sweets).price * 4 < 37 * D.shopPrice('blackhole'), 'a bundle of bought flowers is no money machine');
 });
 test('adding any flower raises the bouquet price', () => {
   const items = [it('daisy')]; let last = D.bouquet(items).price;
