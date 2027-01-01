@@ -247,6 +247,33 @@ export function make(ctx) {
   // The doorway: a round stone top and a short jamb each side.
   put(outM, new T.TorusGeometry(1.55, .18, 8, 18, Math.PI), cx, 1.25, cz + R + .03, STONE_DARK);
   for (const s of [-1, 1]) outM.box(cx + s * 1.6, 0, cz + R + .03, .36, 1.25, .36, STONE_DARK);
+  // The yard in front of the door: a stone path, flower pots, a cocoa sack and a barrel.
+  for (let i = 0; i < 6; i++) outM.box(cx + (i % 2 ? .22 : -.22), 0, -70.9 - i * .9, 1.2, .05, .7, i % 2 ? '#eadfca' : '#f5eee1');
+  const pot = (x, z) => {
+    cyl(outM, .38, .34, .42, 12, x, 0, z, '#c8643c');
+    cyl(outM, .34, .34, .03, 12, x, .41, z, '#4a3326');
+    for (let k = 0; k < 3; k++) outM.at(new T.IcosahedronGeometry(.3, 0), x + Math.cos(k * 2.1) * .16, .62 + k * .04, z + Math.sin(k * 2.1) * .16, k % 2 ? '#57ad4a' : '#3f9a45', 0, .9);
+    outM.at(new T.IcosahedronGeometry(.13, 0), x - .08, .96, z + .06, '#ff8dbb');
+    outM.at(new T.IcosahedronGeometry(.13, 0), x + .1, .92, z - .05, '#ffd34d');
+    ctx.circles.push([x, z, .45]);
+  };
+  pot(cx - 5.2, -72.1); pot(cx + 5.4, -72.4);
+  const sackGeo = new T.IcosahedronGeometry(.5, 1);
+  put(outM, sackGeo, cx + 3.9, .4, -74.3, '#8a6a4a', [0, 0, 0], [1, .8, .9]);
+  put(outM, sackGeo, cx + 4.5, .36, -73.7, '#9b7a55', [0, .6, 0], [.9, .75, .85]);
+  ctx.circles.push([cx + 4.2, -74, .5]);
+  cyl(outM, .42, .36, .9, 12, cx - 4.2, 0, -74.6, '#a87445');
+  for (const y of [.18, .7]) cyl(outM, .43, .43, .06, 12, cx - 4.2, y, -74.6, '#5b4a3a');
+  ctx.circles.push([cx - 4.2, -74.6, .45]);
+  // The hedges on both sides of the yard close it in, from the fence to the mill. Bumps make them leafy.
+  for (const x of [cx - 7.9, cx + 7.9]) {
+    outM.box(x, 0, -76.9, .9, .9, 13.4, '#4f9a45');
+    for (let i = 0; i < 13; i++) put(outM, new T.IcosahedronGeometry(.55, 0), x, .9, -71 - i * 1.0, i % 2 ? '#5fae4c' : '#4a8f3f', [0, 0, 0], [1, .85, 1]);
+    ctx.colliders.push({ x0: x - .45, x1: x + .45, z0: -83.6, z1: -70.2, y0: 0, y1: 2 });
+  }
+  // The round wall of the mill: a ring of round colliders just outside the base, with the doorway free.
+  // The first ones next to the doorway are smaller, so the doorway stays 3 m wide and no gap is left in the wall.
+  for (let th = DOOR + .05; th < TAU - DOOR - .05; th += .1) ctx.circles.push([cx + R * Math.sin(th), cz + R * Math.cos(th), th < DOOR + .15 || th > TAU - DOOR - .15 ? .3 : .45]);
   // The tower tapers from radius 5 at the bottom to 3.7 at the top (y 15.6), with bands of wood.
   const TOP = 15.6, rAt = y => 5 - (y - BASE_TOP) * (1.3 / (TOP - BASE_TOP));
   put(outM, new T.CylinderGeometry(3.7, 5, TOP - BASE_TOP, 18, 1, true), cx, (TOP + BASE_TOP) / 2, cz, WOOD);
