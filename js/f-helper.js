@@ -1,5 +1,395 @@
-// Hired helpers. See FEATURES.md for what a feature can do.
-export const css = '';
+// Hired helpers: a gardener who picks flowers for you, and a seller with a flower stand on the pavement.
+// See FEATURES.md for what a feature can do. The rules are in f-helper-data.js.
+import { Mesher, merge } from './mesher.js';
+import { sky } from './sky.js';
+import * as F from './f-helper-data.js';
+
+export const css = `
+.hp-head { display: flex; gap: 12px; align-items: center; margin-bottom: 6px; }
+.hp-face { width: 56px; height: 56px; flex: none; display: block; }
+.hp-bars i { display: inline-block; width: 22px; height: 8px; border-radius: 4px; background: #ece3e7; margin-right: 4px; }
+.hp-bars i.on { background: #ff8dbb; }
+.hp-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+.hp-row img { width: 24px; height: 24px; margin-right: -6px; }
+.hp-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0; } .hp-pick .btn { padding-left: 6px; padding-right: 6px; }
+.hp-stand { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0; text-align: center; font-size: 14px; }
+.hp-stand > div { background: #fff; border-radius: 12px; padding: 6px 4px; } .hp-stand .hp-row { justify-content: center; margin: 0 6px 0 0; height: 26px; overflow: hidden; } .hp-stand .btn { width: 100%; padding-left: 2px; padding-right: 2px; font-size: 14px; }
+`;
+
+// Round faces for the page, drawn as SVG.
+const FACE_G = `<svg class="hp-face" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="#dff3d6"/><path d="M8 62c3-14 13-19 24-19s21 5 24 19z" fill="#4fae5a"/><circle cx="32" cy="27" r="13" fill="#f3c39b"/><ellipse cx="32" cy="18" rx="21" ry="4.5" fill="#f2d27a"/><rect x="21" y="7" width="22" height="12" rx="6" fill="#e8b95c"/><circle cx="27" cy="27" r="1.8" fill="#2b2230"/><circle cx="37" cy="27" r="1.8" fill="#2b2230"/><path d="M27 33q5 4 10 0" stroke="#2b2230" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>`;
+const FACE_S = `<svg class="hp-face" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="#ffe0ec"/><path d="M8 62c3-14 13-19 24-19s21 5 24 19z" fill="#ff8fb8"/><rect x="20" y="44" width="24" height="16" rx="3" fill="#ffffff"/><circle cx="32" cy="26" r="13" fill="#f3c39b"/><path d="M19 24c0-9 6-13 13-13s13 4 13 13c-4-4-9-5-13-5s-9 1-13 5z" fill="#7a3b2e"/><circle cx="27" cy="27" r="1.8" fill="#2b2230"/><circle cx="37" cy="27" r="1.8" fill="#2b2230"/><path d="M27 33q5 4 10 0" stroke="#2b2230" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>`;
+
+// Where things stand, in metres (see FEATURES.md for the map).
+const DOOR = [0, -11.6];                  // outside the garden door
+const STAND = [-6.4, 12.8], SELLER_AT = [-6.4, 11.9], PASS_Z = 14.2; // the flower stand on the pavement
+const EXIT = [-16, 13.2];                 // the seller walks off this way at night
+const BOARD = [4.25, 1.2, -9.2];          // the notice board inside the shop
+const NEAR_SHOP = 30;                     // passers-by are only drawn when the player is this close to the stand
+const WALK = 3, WALK_STREET = 1.5;        // metres a second, in the garden and on the pavement
+const GO_IN = .35;                        // seconds it takes the gardener to fade into the shop
+
 export function make(ctx) {
-  return {};
+  const { T, scene, D, P, colliders, person, randomLook, bouquetGeo, flowerMat, sign, life } = ctx;
+  const H = () => ctx.S.extra.helper;
+  const BASKET = () => H().gardener.basket; // flower ids the gardener carries; saved, so closing the game keeps them
+  const mat = new T.MeshLambertMaterial({ vertexColors: true });
+  const night = () => sky.night > .5;
+  const obstacles = [...D.TREES, D.POND, D.FOUNTAIN, D.GAZEBO, D.BLANKET, D.HIVES, D.GREENHOUSE]; // [x, z, radius]
+
+  // A person with a mesh added to the root, so it stays with the body.
+  const figure = opts => {
+    const root = new T.Group(), body = new T.Group(), p = person(opts);
+    root.add(body); body.add(p);
+    return { root, body, p, x: 0, z: 0, heading: 0, lean: 0, hold: false, moving: false, path: [], timer: 0, mode: 'off' };
+  };
+  const addMesh = (parent, m) => { const o = new T.Mesh(m.build(), mat); parent.add(o); return o; };
+
+  // --- the gardener: a green shirt, a straw hat and a basket on the arm ---
+  const gardener = figure({ shirt: '#4fae5a', pants: '#5a4a3a', hairC: '#6b3f22' });
+  {
+    const hat = new Mesher();
+    hat.at(new T.CylinderGeometry(.36, .36, .03, 20), 0, 2.01, 0, '#f2d27a').at(new T.CylinderGeometry(.2, .22, .22, 16), 0, 2.12, 0, '#e8b95c');
+    addMesh(gardener.p, hat);
+    const L = gardener.p.userData.arms.L, R = gardener.p.userData.arms.R;
+    const basket = new Mesher();
+    basket.box(0, -.84, .02, .34, .2, .3, '#c48b52').box(0, -.66, .02, .38, .04, .34, '#9c6b3a');
+    addMesh(L, basket);
+    // Watering can for the times there is nothing to pick.
+    const can = new Mesher();
+    can.box(0, -.84, .12, .2, .18, .14, '#5fb3e6').box(0, -.7, .3, .05, .05, .2, '#5fb3e6');
+    addMesh(R, can);
+    gardener.basketMesh = null; gardener.shown = '';
+  }
+  gardener.root.visible = false; scene.add(gardener.root);
+
+  // Shows the flowers in the basket as small coloured cubes.
+  const showBasket = () => {
+    const key = BASKET().join();
+    if (key === gardener.shown) return;
+    gardener.shown = key;
+    if (gardener.basketMesh) { gardener.basketMesh.geometry.dispose(); gardener.basketMesh.removeFromParent(); gardener.basketMesh = null; }
+    if (!BASKET().length) return;
+    const m = new Mesher();
+    BASKET().forEach((id, i) => m.box(-.12 + (i % 3) * .12, -.74 + Math.floor(i / 3) * .05, .02 + (i % 2) * .05, .09, .09, .09, D.RARITY[D.BY_ID[id].rarity].color));
+    gardener.basketMesh = addMesh(gardener.p.userData.arms.L, m);
+  };
+
+  // --- the seller: a pink shirt and a white apron behind the stand ---
+  const seller = figure({ shirt: '#ff8fb8', apron: '#ffffff', hairC: '#7a3b2e', long: true });
+  seller.x = SELLER_AT[0]; seller.z = SELLER_AT[1]; seller.root.visible = false; scene.add(seller.root);
+
+  // --- the stand: a counter with a striped roof. Three bouquets go on the counter. ---
+  const [sx, sz] = STAND, standM = new Mesher();
+  standM.box(sx, 0, sz, 2.2, .9, .8, '#c98d5c').box(sx, .9, sz, 2.3, .06, .9, '#e2b07a').box(sx, .1, sz + .41, 2.2, .8, .02, '#f7a8c4');
+  for (const dx of [-1.1, 1.1]) for (const dz of [-.42, .42]) standM.box(sx + dx, 0, sz + dz, .08, 1.9, .08, '#ffffff');
+  for (let i = 0; i < 6; i++) standM.box(sx - 1.25 + i * .5, 1.9, sz - .1, .5, .1, 1.2, i % 2 ? '#ffffff' : '#ff7fac');
+  const stand = new T.Mesh(standM.build(), mat); scene.add(stand);
+  colliders.push({ x0: sx - 1.1, x1: sx + 1.1, z0: sz - .4, z1: sz + .4, y0: 0, y1: 2 });
+  const signOpen = sign('Bouquets', 1.8, .42, '#fff4f7', '#c2255c'), signHire = sign('Hire a seller', 1.8, .42, '#ffd34d', '#4a2140');
+  for (const s of [signOpen, signHire]) { s.position.set(sx, .5, sz + .43); scene.add(s); }
+  let bouquetMesh = null, shownStand = null;
+
+  // Bouquets on the counter, merged into one mesh. Only rebuilt when the stand changes.
+  const showStand = () => {
+    const stand = H().stand, key = stand.map(m => m.paper + m.items.map(x => x.id + x.src).join()).join('|');
+    if (key === shownStand) return;
+    shownStand = key;
+    if (bouquetMesh) { bouquetMesh.geometry.dispose(); bouquetMesh.removeFromParent(); bouquetMesh = null; }
+    if (!stand.length) return;
+    const parts = stand.map((m, i) => {
+      const geo = bouquetGeo(m.items, m.paper, true, 'far');
+      geo.computeBoundingBox();
+      const { min, max } = geo.boundingBox, k = Math.min(1, .62 / Math.max(.01, max.y - min.y));
+      return { geo, m: new T.Matrix4().makeTranslation(sx - .72 + i * .72, .96 - min.y * k, sz).multiply(new T.Matrix4().makeScale(k, k, k)) };
+    });
+    bouquetMesh = new T.Mesh(merge(parts), flowerMat); scene.add(bouquetMesh);
+    parts.forEach(p => p.geo.dispose());
+  };
+
+  // --- the notice board inside the shop, on the back wall next to the garden door ---
+  const boardM = new Mesher();
+  boardM.box(BOARD[0], .6, -9.58, 1.9, 1.5, .08, '#c9a46a');
+  const board = new T.Mesh(boardM.build(), mat); scene.add(board);
+  const boardSign = sign('Helpers', 1.8, .46, '#ffd34d', '#4a2140'); boardSign.position.set(BOARD[0], 1.9, -9.52); scene.add(boardSign);
+  { // two posters with the helpers' faces, pinned on
+    const c = document.createElement('canvas'); c.width = 512; c.height = 288; const q = c.getContext('2d'), dot = (x, y, rx, ry, col) => { q.fillStyle = col; q.beginPath(); q.ellipse(x, y, rx, ry, 0, 0, 7); q.fill(); };
+    q.fillStyle = '#c9a46a'; q.fillRect(0, 0, 512, 288);
+    [['Gardener', '#dff3d6', '#4fae5a', '#f2d27a'], ['Seller', '#ffe0ec', '#ff8fb8', '#7a3b2e']].forEach(([name, paper, shirt, top], i) => {
+      q.save(); q.translate(134 + i * 244, 146); q.rotate(i ? .04 : -.04);
+      q.fillStyle = 'rgba(90,50,20,.3)'; q.fillRect(-98, -114, 206, 240); q.fillStyle = '#fffdf8'; q.fillRect(-104, -120, 206, 240); q.fillStyle = paper; q.fillRect(-90, -106, 178, 168);
+      q.save(); q.beginPath(); q.rect(-90, -106, 178, 168); q.clip(); dot(0, 78, 66, 48, shirt); q.restore();
+      if (i) dot(0, -28, 44, 44, top); dot(0, -14, 38, 38, '#f3c39b'); if (i) { q.fillStyle = '#ffffff'; q.fillRect(-26, 40, 52, 22); } else { dot(0, -40, 62, 12, top); dot(0, -54, 34, 22, '#e8b95c'); }
+      for (const e of [-13, 13]) { dot(e, -12, 4.5, 5.5, '#2b2230'); dot(e * 1.8, 0, 7, 4.500, '#f7a58f'); } q.strokeStyle = '#2b2230'; q.lineWidth = 4; q.lineCap = 'round'; q.beginPath(); q.arc(0, -4, 13, .5, 2.64); q.stroke();
+      q.fillStyle = '#4a2140'; q.font = '600 34px Fredoka, sans-serif'; q.textAlign = 'center'; q.fillText(name, 0, 102); dot(0, -112, 8, 8, '#e2475f'); q.restore();
+    });
+    const posters = new T.Mesh(new T.PlaneGeometry(1.8, 1.01), new T.MeshLambertMaterial({ map: ctx.canvasTex(c) })); posters.position.set(BOARD[0], 1.15, -9.52); scene.add(posters);
+  }
+
+  // --- walking round the garden's circles (see f-helper-data.js) ---
+  const routeTo = (o, x, z) => F.route(o.x, o.z, x, z, obstacles);
+  // Moves o along its path. Returns true when the path is done.
+  const move = (o, dt, speed) => {
+    const q = o.path[0];
+    if (!q) { o.moving = false; return true; }
+    const dx = q[0] - o.x, dz = q[1] - o.z, d = Math.hypot(dx, dz), s = speed * dt;
+    o.moving = true;
+    if (d > 1e-6) o.heading = Math.atan2(dx, dz); // a person faces +z when the heading is 0
+    if (d <= s) { o.x = q[0]; o.z = q[1]; o.path.shift(); if (!o.path.length) { o.moving = false; return true; } return false; }
+    o.x += dx / d * s; o.z += dz / d * s; return false;
+  };
+  // Puts the figure where it is, facing where it walks, and animates its legs and arms.
+  const show = (o, t) => {
+    o.root.position.set(o.x, 0, o.z); o.root.rotation.y = o.heading; o.body.rotation.x = o.lean;
+    o.p.userData.pose(t, o.moving, o.hold);
+  };
+
+  // --- the gardener's job ---
+  const g = gardener;
+  g.mode = 'off'; g.due = 0; g.x = DOOR[0]; g.z = DOOR[1]; g.then = ''; g.after = 'off'; g.target = null; g.bend = 0;
+  const spotOf = f => D.SPOTS[f.spot];
+  const far = f => { const s = spotOf(f); return Math.hypot(s.x - P.x, s.z - P.z) < F.NEAR; };
+  // Walks to a place, then does the job named by then: pick, drop (put the flowers on the table) or home.
+  const goTo = (o, x, z, then) => { o.path = routeTo(o, x, z); o.then = then; o.mode = 'walk'; };
+  const arrive = () => {
+    if (g.then === 'pick') { g.mode = 'bend'; g.timer = .9; const s = spotOf(g.target); g.heading = Math.atan2(s.x - g.x, s.z - g.z); }
+    else { g.mode = 'enter'; g.timer = GO_IN; g.after = g.then === 'home' ? 'off' : 'in'; g.heading = 0; }
+  };
+  // Pick the flower the gardener walked to. It may be gone by now, so check first.
+  const pickIt = () => {
+    const S = ctx.S, f = g.target; g.target = null;
+    const i = f ? S.garden.indexOf(f) : -1;
+    if (i < 0 || far(f)) return; // gone, or the player has come close to it since: leave it for them
+    const s = spotOf(f);
+    life.burst(s.x, .95, s.z, life.petals(f.id));
+    S.garden.splice(i, 1); BASKET().push(f.id);
+    S.book[f.id] = (S.book[f.id] || 0) + 1; // the same count as the game keeps when you pick one yourself
+    ctx.redrawGarden();
+  };
+  // Puts as many flowers as fit on the table. Returns how many went.
+  const dropOff = () => {
+    const S = ctx.S, n = Math.min(F.tableRoom(S.table.length), BASKET().length);
+    for (let i = 0; i < n; i++) S.table.push({ id: BASKET()[i], src: 'g' });
+    BASKET().splice(0, n);
+    if (n) ctx.changed();
+    return n;
+  };
+  const hide = () => { g.root.visible = false; g.root.scale.setScalar(1); };
+
+  // --- the seller's job ---
+  const s = seller;
+  s.mode = 'out';
+  let sellDue = 0, walker = null;
+  const SALE_STEP = 2;
+
+  // Records a bouquet as sold: the money goes in the cash box, and the bouquet in the book of what was made.
+  const doSale = m => {
+    const h = H(), i = h.stand.indexOf(m);
+    if (i < 0) return false;
+    h.stand.splice(i, 1);
+    const price = F.sellPrice(m.items);
+    h.cash = Math.min(1e12, h.cash + price);
+    const S = ctx.S, ids = l => l.map(x => x.id).join(), k = S.made.find(x => !x.sold && !x.shown && ids(x.items) === ids(m.items));
+    if (k) k.sold = price;
+    S.stats.sold++; S.stats.best = Math.max(S.stats.best, price);
+    return true;
+  };
+  const removeWalker = () => {
+    const w = walker; walker = null;
+    scene.remove(w.root);
+    w.root.traverse(o => { if (o.isMesh && o.material !== flowerMat) o.geometry.dispose(); });
+  };
+  // A passer-by walks along the pavement, stops at the stand, pays and walks on.
+  const spawnWalker = m => {
+    const side = Math.random() < .5 ? -1 : 1, w = figure(randomLook());
+    w.x = sx + side * 18; w.z = PASS_Z; w.side = side; w.stage = 'in'; w.m = m;
+    w.path = [[sx, PASS_Z]]; scene.add(w.root); walker = w;
+  };
+  const updateWalker = (dt, t) => {
+    const w = walker;
+    if (w.stage === 'in') { if (move(w, dt, WALK_STREET)) { w.stage = 'buy'; w.timer = 2; } }
+    else if (w.stage === 'buy') {
+      w.heading = Math.PI; w.timer -= dt;
+      if (w.timer <= 0) { const price = F.sellPrice(w.m.items); if (doSale(w.m) && near()) ctx.ui.toast(`A passer-by bought a bouquet for ${ctx.money(price)}`); w.stage = 'out'; w.path = [[sx - w.side * 18, PASS_Z]]; }
+    }
+    else if (w.stage === 'out' && move(w, dt, WALK_STREET)) { removeWalker(); return; }
+    show(w, t);
+  };
+  const near = () => Math.hypot(P.x - sx, P.z - sz) < NEAR_SHOP;
+
+  // A sale: a passer-by comes when the player is near. When they are far, the sale happens with nobody drawn.
+  const sell = () => {
+    const h = H(), m = h.stand[0];
+    if (!m) return;
+    if (!near()) { doSale(m); return; }
+    if (walker) { sellDue = SALE_STEP; return; } // one passer-by at a time: the next one comes a moment later
+    spawnWalker(m);
+  };
+
+  // --- the day ---
+  // The helpers go home at night and come back in the morning.
+  const dayCheck = () => {
+    const h = H(), nightNow = night();
+    if (!h.gardener.hired) { g.root.visible = false; g.mode = 'off'; }
+    else if (nightNow) {
+      if (g.mode !== 'off' && g.mode !== 'in' && g.mode !== 'enter' && !(g.mode === 'walk' && g.then === 'home')) goTo(g, DOOR[0], DOOR[1], 'home');
+      else if (g.mode === 'enter' && g.after !== 'off') g.after = 'off';
+    }
+    else if (g.mode === 'off') { g.x = DOOR[0]; g.z = DOOR[1]; g.mode = 'idle'; g.due = 2; g.root.visible = true; }
+    if (!h.seller.hired) { s.root.visible = false; s.mode = 'out'; }
+    else if (nightNow) { if (s.mode === 'stand') { s.path = [EXIT.slice()]; s.mode = 'leave'; } }
+    else if (s.mode === 'out') { s.x = EXIT[0]; s.z = EXIT[1]; s.path = [[SELLER_AT[0], SELLER_AT[1]]]; s.mode = 'come'; s.root.visible = true; }
+  };
+
+  function updateGardener(dt, t, playing) {
+    const h = H(), G = h.gardener;
+    if (!G.hired) return;
+    const lvl = G.level;
+    if (g.mode === 'in') { // inside the shop: the flowers are on the table, the gardener comes out again after a few seconds
+      g.timer -= dt;
+      if (g.timer <= 0) { if (night()) g.mode = 'off'; else { g.mode = 'idle'; g.x = DOOR[0]; g.z = DOOR[1]; g.due = 0; g.root.visible = true; } }
+    }
+    if (!playing) { if (g.root.visible) show(g, t); return; }
+    if (g.mode === 'walk') { if (move(g, dt, WALK)) arrive(); }
+    else if (g.mode === 'bend') { g.timer -= dt; g.lean = Math.sin(Math.max(0, g.timer) / .9 * Math.PI) * .7; g.hold = true; if (g.timer <= 0) { g.lean = 0; g.hold = false; pickIt(); g.mode = 'idle'; } }
+    else if (g.mode === 'enter') {
+      g.timer -= dt; g.root.scale.setScalar(Math.max(.01, g.timer / GO_IN));
+      if (g.timer <= 0) {
+        const n = dropOff();
+        if (g.after === 'off') { hide(); g.mode = 'off'; } // flowers still in the basket wait for the morning
+        else if (n || !BASKET().length) { g.mode = 'in'; g.timer = F.SHIFT_SECS; hide(); }
+        else { g.mode = 'wait'; g.timer = 1; g.root.scale.setScalar(1); } // the table is full: wait by the door
+      }
+    }
+    else if (g.mode === 'wait') { g.timer -= dt; if (g.timer <= 0) { if (F.tableRoom(ctx.S.table.length) > 0) { g.mode = 'enter'; g.timer = GO_IN; g.after = 'in'; } else g.timer = 1; } }
+    else if (g.mode === 'water') { g.due -= dt; g.lean = 0; if (g.due <= 0) { g.mode = 'idle'; g.due = 0; } }
+    if (g.mode === 'idle' && !night()) {
+      g.due -= dt;
+      if (BASKET().length >= F.BASKET) goTo(g, DOOR[0], DOOR[1], 'drop');
+      else if (g.due <= 0) {
+        const i = F.chooseFlower(ctx.S.garden, G.pick, far, Math.random, f => { const s = spotOf(f); return Math.hypot(s.x - g.x, s.z - g.z); });
+        if (i >= 0) { g.target = ctx.S.garden[i]; const s0 = spotOf(g.target); g.due = F.everyFor(F.GARDENER_EVERY, lvl); goTo(g, s0.x, s0.z, 'pick'); }
+        else if (BASKET().length) goTo(g, DOOR[0], DOOR[1], 'drop');
+        else { g.mode = 'water'; g.due = F.everyFor(F.GARDENER_EVERY, lvl); }
+      }
+    }
+    if (g.root.visible) {
+      if (g.mode === 'water') { g.p.userData.pose(t, false, false); g.p.userData.arms.R.rotation.x = -1.3 + Math.sin(t * 5) * .25; }
+      show(g, t);
+    }
+    showBasket();
+  }
+
+  function updateSeller(dt, t, playing) {
+    if (!H().seller.hired) return;
+    if (s.mode === 'leave' || s.mode === 'come') {
+      if (move(s, dt, WALK_STREET)) { if (s.mode === 'leave') { s.mode = 'out'; s.root.visible = false; } else { s.mode = 'stand'; s.heading = 0; } }
+    }
+    if (s.root.visible) show(s, t);
+    if (playing && s.mode === 'stand' && !night()) {
+      sellDue = Math.min(sellDue, F.everyFor(F.SELLER_EVERY, H().seller.level)); // an upgrade shortens the wait straight away
+      sellDue -= dt;
+      if (sellDue <= 0) { sellDue = F.everyFor(F.SELLER_EVERY, H().seller.level); sell(); }
+    }
+  }
+
+  // Passers-by are only drawn when the player is near. Their sale still happens when they are far.
+  // The seller's timer counts only while the shop is open, so a long night does not pile up sales.
+
+  // --- the page ---
+  const bigPrice = n => ctx.money(n);
+  const gardenerBox = (h) => {
+    const G = H().gardener, nightNow = night(), next = F.upCost(F.GARDENER_UP, G.level);
+    const head = `<div class="hp-head">${FACE_G}<div><h3>Gardener</h3><p>Picks garden flowers and puts them on your workbench table.</p></div></div>`;
+    if (!G.hired) return `<section class="box">${head}<div class="acts">${h.btn('helper.hire:gardener', `Hire · ${bigPrice(F.GARDENER_COST)}`, 'main')}</div></section>`;
+    const bars = [1, 2, 3].map(i => `<i class="${i <= G.level ? 'on' : ''}"></i>`).join('');
+    const picks = F.PICK.map(c => h.btn(`helper.pick:${c}`, c, c === G.pick ? 'main' : 'line')).join('');
+    return `<section class="box">${head}
+      <p>${nightNow ? 'Back in the morning.' : `Picks a flower every ${F.everyFor(F.GARDENER_EVERY, G.level)} seconds.`}</p>
+      <p class="hp-bars">${bars} <span>Upgrades ${G.level} of ${F.TOP}</span></p>
+      <div class="hp-pick">${picks}</div>
+      <p>Epic and legendary stay for you.</p>
+      <div class="acts">${next === null ? '<span>Top level</span>' : h.btn('helper.up:gardener', `Upgrade · ${bigPrice(next)}`, 'main')}</div>
+    </section>`;
+  };
+  const sellerBox = (h) => {
+    const Hs = H(), S = Hs.seller, nightNow = night(), next = F.upCost(F.SELLER_UP, S.level);
+    const head = `<div class="hp-head">${FACE_S}<div><h3>Seller</h3><p>Sells the bouquets you put on the stand outside.</p></div></div>`;
+    if (!S.hired) return `<section class="box">${head}<div class="acts">${h.btn('helper.hire:seller', `Hire · ${bigPrice(F.SELLER_COST)}`, 'main')}</div></section>`;
+    const bars = [1, 2, 3].map(i => `<i class="${i <= S.level ? 'on' : ''}"></i>`).join('');
+    const rows = Hs.stand.map((m, i) => `<div><div class="hp-row">${m.items.slice(0, 4).map(x => h.icon(x.id)).join('')}</div><b>${bigPrice(F.sellPrice(m.items))}</b>${h.btn(`helper.back:${i}`, 'Take back', 'line')}</div>`).join('');
+    return `<section class="box">${head}
+      <p>${nightNow ? 'Back in the morning.' : `Sells one bouquet every ${F.everyFor(F.SELLER_EVERY, S.level)} seconds.`}</p>
+      <p class="hp-bars">${bars} <span>Upgrades ${S.level} of ${F.TOP}</span></p>
+      ${rows ? `<div class="hp-stand">${rows}</div>` : '<p>The stand is empty. Bring a wrapped bouquet there and press Place.</p>'}
+      <div class="acts">${h.btn('helper.collect', `Collect ${bigPrice(Hs.cash)}`, 'main', Hs.cash <= 0)}${next === null ? '<span>Top level</span>' : h.btn('helper.up:seller', `Upgrade · ${bigPrice(next)}`, 'main')}</div>
+    </section>`;
+  };
+
+  // --- the things to press ---
+  const place = () => {
+    const S = ctx.S, h = H();
+    if (!S.bouquet) return ctx.no('Wrap a bouquet first, then bring it here');
+    if (!h.seller.hired) return ctx.no('Hire a seller first');
+    if (h.stand.length >= F.STAND_MAX) return ctx.no('The stand is full (3 bouquets)');
+    h.stand.push({ items: S.bouquet.items.map(x => ({ id: x.id, src: x.src })), paper: S.bouquet.paper || 'kraft' });
+    S.bouquet = null; ctx.play('place'); ctx.ui.close(); ctx.changed();
+  };
+  const STAND_T = {
+    at: [sx - .6, 1.1, sz], r: 2.6,
+    get label() { return ctx.S.bouquet && H().seller.hired && H().stand.length < F.STAND_MAX ? 'Place' : 'Helpers'; },
+    get title() { return H().seller.hired ? 'Flower stand' : 'Flower stand: no seller yet'; },
+    get sub() { return H().seller.hired ? `${H().stand.length} of ${F.STAND_MAX} bouquets on the stand` : 'Hire a seller to sell your bouquets here'; },
+    act() { if (ctx.S.bouquet && H().seller.hired && H().stand.length < F.STAND_MAX) place(); else ctx.ui.open('helpers'); }
+  };
+  const COLLECT_T = {
+    at: [sx + 1.4, 1.1, sz], r: 2.6, label: 'Collect', title: 'Cash box', get sub() { return ctx.money(H().cash) + ' from your seller'; },
+    act() { collect(); }
+  };
+  const BOARD_T = { at: BOARD, r: 3.2, label: 'Helpers', title: 'Helpers', sub: 'Hire and look after your helpers', act() { ctx.ui.open('helpers'); } };
+  const ALL = [BOARD_T, STAND_T], ALL_CASH = [BOARD_T, STAND_T, COLLECT_T];
+
+  const collect = () => {
+    const h = H();
+    if (h.cash <= 0) return;
+    const n = h.cash; h.cash = 0; ctx.earn(n, 'Your seller gave you the cash box');
+  };
+
+  return {
+    update(dt, t, playing) {
+      if (!g.root || !s.root) return;
+      dayCheck();
+      showStand(); signOpen.visible = H().seller.hired; signHire.visible = !H().seller.hired; // cheap: only rebuilt when the stand changed
+      updateGardener(dt, t, playing);
+      if (playing) updateSeller(dt, t, playing);
+      if (walker) updateWalker(dt, t);
+    },
+    refresh() { showStand(); signOpen.visible = H().seller.hired; signHire.visible = !H().seller.hired; },
+    targets() { return H().cash > 0 ? ALL_CASH : ALL; },
+    pages: { helpers(arg, h) { return ['Helpers', `<div class="ups">${gardenerBox(h)}${sellerBox(h)}</div>`]; } },
+    actions: {
+      hire(who) {
+        const h = H();
+        if (who === 'gardener') { if (h.gardener.hired) return; if (!ctx.spend(F.GARDENER_COST)) return; h.gardener.hired = true; h.gardener.level = 0; g.mode = night() ? 'off' : 'idle'; g.due = 2; g.x = DOOR[0]; g.z = DOOR[1]; g.root.visible = !night(); ctx.ui.toast('Your gardener has started work'); }
+        else if (who === 'seller') { if (h.seller.hired) return; if (!ctx.spend(F.SELLER_COST)) return; h.seller.hired = true; h.seller.level = 0; sellDue = F.SELLER_EVERY[0]; s.mode = night() ? 'out' : 'stand'; s.x = SELLER_AT[0]; s.z = SELLER_AT[1]; s.root.visible = !night(); s.heading = 0; ctx.ui.toast('Your seller is ready at the stand'); }
+        else return;
+        ctx.changed();
+      },
+      up(who) {
+        const h = H(), part = who === 'gardener' ? h.gardener : h.seller, list = who === 'gardener' ? F.GARDENER_UP : F.SELLER_UP;
+        if (!part.hired) return;
+        const price = F.upCost(list, part.level);
+        if (price === null || !ctx.spend(price)) return;
+        part.level++; ctx.changed();
+      },
+      pick(choice) { if (!F.PICK.includes(choice)) return; H().gardener.pick = choice; ctx.changed(); },
+      back(i) {
+        const h = H(), S = ctx.S, m = h.stand[Number(i)];
+        if (!m) return;
+        if (S.bouquet) return ctx.no('Your hands are full. Put the bouquet down first');
+        h.stand.splice(Number(i), 1); S.bouquet = { items: m.items.map(x => ({ id: x.id, src: x.src })), paper: m.paper }; ctx.play('pick'); ctx.ui.close(); ctx.changed();
+      },
+      collect() { collect(); ctx.changed(); }
+    }
+  };
 }

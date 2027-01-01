@@ -23,7 +23,7 @@ const UP_ICON = {
 const PANEL_W = 754, PANEL_H = 386; // the size the menus are drawn at. fit() scales them to the screen.
 
 export function makeUI(g) {
-  g.src = Object.fromEntries(Object.entries(g.icons).map(([k, c]) => [k, c.toDataURL()]));
+  g.src = new Proxy(Object.fromEntries(Object.entries(g.icons).map(([k, c]) => [k, c.toDataURL()])), { get: (o, id) => o[id] ||= D.mixParts(id) ? g.photo.flower(id) : undefined });
   g.paper = Object.fromEntries(Object.entries(g.papers).map(([k, c]) => [k, c.toDataURL()]));
   const sheet = $('sheet'), panel = $('panel'), body = $('sheet-body'); let open = null, arg = null, timer = 0, bannerTimer = 0, last = {}, sure = false, tab = 0, seen = 0, shot = null;
   const picture = (items, paper) => { shot = [items, paper]; return '<div class="shot"></div>'; };

@@ -212,7 +212,7 @@ async function start(handed) {
   const cheer = (colors, n) => life.burst(P.x - Math.sin(P.yaw) * 1.1, P.eye + 1.45, P.z - Math.cos(P.yaw) * 1.1, colors, n, .8);
   const earn = (n, what) => { cheer(['#ffd34d', '#fff2c2', '#ff8dbb'], 30); S.money += n; S.stats.earned += n; play('cash'); ui.float('+' + money(n)); if (what) ui.toast(what); };
   const no = msg => { play('no'); ui.toast(msg, true); };
-  const learn = id => { if (!S.book[id]) { S.book[id] = 1; ui.toast(`New in your flower book: ${D.BY_ID[id].name}`); } else S.book[id]++; };
+  const learn = id => { if (D.mixParts(id)) return; if (!S.book[id]) { S.book[id] = 1; ui.toast(`New in your flower book: ${D.BY_ID[id].name}`); } else S.book[id]++; };
   const spend = n => { if (S.money < n) { no(`You need ${money(n - S.money)} more`); return false; } S.money -= n; return true; };
 
   const A = {
@@ -378,7 +378,7 @@ async function start(handed) {
 
   // Everything a feature may use. See FEATURES.md.
   features = makeFeatures({
-    T, scene, camera, renderer, world, D, P, A, ui, life, gallery, auction, ships, customers, person, randomLook, colliders, circles, play, money, icons, touch, lights: { hemi, sun }, canvasTex, sign, flowerMat, bouquetGeo,
+    T, scene, camera, renderer, world, D, P, A, ui, life, gallery, auction, ships, customers, person, randomLook, colliders, circles, play, money, icons, papers, touch, lights: { hemi, sun }, canvasTex, sign, flowerMat, bouquetGeo,
     get S() { return S; }, get playing() { return playing; }, get ready() { return S.tut >= TUT.length; }, inShop: () => inShop(P.x, P.z), inHall, inside: () => inShop(P.x, P.z) || inHall(),
     earn, spend, no, changed, cheer, bubble, leave, redrawGarden: () => { gardenDirty = true; }
   });

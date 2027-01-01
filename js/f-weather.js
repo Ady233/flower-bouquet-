@@ -1,5 +1,6 @@
 // Weather and seasons. See FEATURES.md for what a feature can do.
 // The rules are in f-weather-data.js. This file only draws them: rain, snow, lightning, falling petals and leaves, and the season label.
+import { hudRow } from './hudrow.js';
 import * as T from '../vendor/three.js';
 import { Mesher } from './mesher.js';
 import { sky, isNight, season as look } from './sky.js';
@@ -7,7 +8,7 @@ import { YARD, POND, FOUNTAIN, GAZEBO, BLANKET, HIVES, TREES, pathX } from './da
 import * as R from './f-weather-data.js';
 
 export const css = `
-.wx-label { position: fixed; left: 0; top: 0; z-index: 3; display: none; align-items: center; gap: 8px; pointer-events: none; background: #fff; color: #4a2140; border-radius: 15px; padding: 6px 14px 6px 10px; font-size: 15px; font-weight: 700; line-height: 1; white-space: nowrap; box-shadow: 0 4px 0 #cda9b8; }
+.wx-label { display: none; align-items: center; gap: 8px; pointer-events: none; background: #fff; color: #4a2140; border-radius: 15px; padding: 6px 14px 6px 10px; font-size: 15px; font-weight: 700; line-height: 1; white-space: nowrap; box-shadow: 0 4px 0 #cda9b8; }
 .wx-label svg { width: 24px; height: 24px; flex: none; }
 body.playing .wx-label { display: flex; }
 @media (max-width: 480px) { .wx-label { font-size: 13px; padding: 5px 10px 5px 8px; gap: 6px; } .wx-label svg { width: 20px; height: 20px; } }
@@ -193,9 +194,8 @@ export function make(ctx) {
   }
 
   // ---------- the label under the money: the season and the weather, one line ----------
-  const label = document.createElement('div'); label.className = 'wx-label'; document.body.append(label);
-  const place = () => { const r = document.getElementById('purse').getBoundingClientRect(); label.style.left = Math.round(r.left + 46) + 'px'; label.style.top = Math.round(r.bottom + 10) + 'px'; }; // beside the clock
-  place(); window.addEventListener('resize', place);
+  const label = document.createElement('div'); label.className = 'wx-label'; hudRow().append(label);
+
   let labelKey = '';
   function showLabel() {
     const w = st(); if (!w) return;

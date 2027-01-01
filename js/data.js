@@ -112,7 +112,20 @@ export const FLOWERS = [
   f('aurora', 'Aurora lily', 'aurora lilies', 3, 301, 9, 'blue'),
   f('blackhole', 'Black hole flower', 'black hole flowers', 3, 308, 9, 'black')
 ];
-export const BY_ID = Object.fromEntries(FLOWERS.map(x => [x.id, x]));
+const PURE = Object.fromEntries(FLOWERS.map(x => [x.id, x]));
+// Mixed flowers: 'rose_iris' is the shape of a rose in the colours of an iris. The id says it all, so a mixed flower works
+// everywhere a normal one does and is made the first time someone asks for it. mixNames holds the names the player gave.
+export const mixNames = {};
+const pure = id => typeof id === 'string' && Object.hasOwn(PURE, id) && id !== 'daisy';
+export const mixId = (shape, colours) => pure(shape) && pure(colours) && shape !== colours ? `${shape}_${colours}` : null;
+export const mixParts = id => { if (typeof id !== 'string') return null; const [a, b, more] = id.split('_'); return more === undefined && b && mixId(a, b) ? [a, b] : null; };
+const MIXED = Object.create(null);
+function mixed(id) {
+  const m = mixParts(id); if (!m) return undefined;
+  const [a, b] = m.map(x => PURE[x]), short = n => n.replace(/ flower$/, ''), own = `${short(b.name)} ${short(a.name).toLowerCase()}`; // like 'Bluebell sunflower'
+  return { id, mix: m, get name() { return mixNames[id] || own; }, get many() { return this.name; }, rarity: Math.max(a.rarity, b.rarity), value: Math.round((a.value + b.value) * .75), floor: Math.max(a.floor, b.floor), color: b.color };
+}
+export const BY_ID = new Proxy(PURE, { get: (o, id) => Object.hasOwn(o, id) ? o[id] : typeof id === 'string' && id.includes('_') ? MIXED[id] ||= mixed(id) : undefined });
 
 export const HAND_MAX = 5;
 export const BENCH_MAX = 40, TABLE_MAX = 60; // flowers in one bouquet, and loose flowers waiting on the table
@@ -168,6 +181,7 @@ export const walkSpeed = up => 6.5 * (1 + 0.1 * up.shoes);
 export const YARD = { x: 30, near: -16.5, far: -70 };
 // Things flowers must not grow in: [x, z, radius]. The 3D world draws and blocks the same circles.
 export const POND = [-17, -32, 6.4], FOUNTAIN = [0, -30, 1.3], GAZEBO = [0, -60, 4.2], BLANKET = [13, -45, 2.4], HIVES = [-24, -58, 1.9];
+export const GREENHOUSE = [-15, -15, 3]; // where flowers are mixed: middle and the room it takes. No SPOTS are here
 export const TREES = [[17, -28, 1.7], [-25, -19, 1.1], [26, -18, 1.2], [-26, -45, 1.3], [25, -52, 1.2], [18, -65, 1.25], [-14, -66, 1.15], [-9, -47, .95], [8, -20, .85]];
 const maxSpots = 210;
 export const spotCount = up => Math.min(maxSpots, 90 + 30 * up.plots);
