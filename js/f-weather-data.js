@@ -1,9 +1,9 @@
 // Weather and seasons: what is saved, and the rules. No drawing in here, so it can be tested without a browser.
-// Seasons last 12 minutes of playing each. The clock only runs while the game is being played.
+// Seasons last 25 minutes of playing each. The clock only runs while the game is being played.
 
 export const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 export const KINDS = ['sun', 'clouds', 'rain', 'storm', 'snow'];
-export const SEASON_LEN = 12 * 60; // seconds of playing per season
+export const SEASON_LEN = 25 * 60; // seconds of playing per season
 
 // How likely each kind of weather is in each season. Snow only comes in winter, and storms are mostly a summer thing.
 const CHANCE = {

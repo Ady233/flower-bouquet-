@@ -65,14 +65,14 @@ test('light() is 0..1 and smooth, also across midnight', () => {
 test('the day has the parts it should: day, dusk, night, dawn', () => {
   assert.equal(F.light(min(2)).night, 0);
   assert.equal(F.light(min(2)).dusk, 0);
-  assert.ok(F.light(min(5.5)).dusk > 0.4, 'orange before dark');
-  assert.ok(F.light(min(5.5)).night < 0.2, 'orange before dark');
-  assert.ok(F.light(min(6.5)).night > 0.99);
-  assert.ok(F.light(min(7.9)).night < 0.2, "dawn");
-  assert.equal(F.isNight(min(5.5)), false);
-  assert.equal(F.isNight(min(5.75)), true);
-  assert.equal(F.isNight(min(7.49)), true);
-  assert.equal(F.isNight(min(7.5)), false);
+  assert.ok(F.light(min(9.7)).dusk > 0.4, 'orange before dark');
+  assert.ok(F.light(min(9.7)).night < 0.2, 'orange before dark');
+  assert.ok(F.light(min(11.5)).night > 0.99);
+  assert.ok(F.light(min(13.8)).night < 0.2, "dawn");
+  assert.equal(F.isNight(min(9.7)), false);
+  assert.equal(F.isNight(min(10.5)), true);
+  assert.equal(F.isNight(min(12.99)), true);
+  assert.equal(F.isNight(min(13)), false);
 });
 
 test('the night flowers are real flowers in the game', async () => {
