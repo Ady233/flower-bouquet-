@@ -10,7 +10,7 @@ export const RARITY = [
 ];
 
 // value = what a garden flower sells for on its own.
-// floor = where the shop sells it. value is its price, in the garden and in the shop.
+// floor = where the shop sells it. The shop price is worked out from value (see shopPrice).
 const f = (id, name, many, rarity, value, floor, color) => ({ id, name, many, rarity, value, floor, color });
 export const FLOWERS = [
   f('tulip', 'Tulip', 'tulips', 0, 11, 1, 'red'),
@@ -218,8 +218,7 @@ export const SPOTS = (() => {
 })();
 export function pathX(z) { return Math.sin((z + 14) * .13) * 3.2 * Math.min(1, (-14 - z) / 8) + (Math.abs(z + 30) < 7 ? 3 * Math.cos((z + 30) / 7 * Math.PI / 2) : 0); }
 
-// A flower costs the same everywhere: what it's worth from the garden is what it costs in the shop.
-export const shopPrice = id => BY_ID[id].value;
+export const shopPrice = id => Math.max(3, Math.round(BY_ID[id].value * 0.35));
 
 // A flower is { id, src } where src is 'g' (garden), 's' (bought) or 'u' (unpaid).
 // Shop flowers never sell for more than they cost, so buying and reselling can't make money.
@@ -273,8 +272,8 @@ export const ofColor = (color, floors) => FLOWERS.filter(f => f.color === color 
 // Online orders wait on the iPad until you accept or turn them down. They pay a little more, because you bring them outside.
 export const ONLINE_MAX = 4, ONLINE_NAMES = ['Maya', 'Noam', 'Lior', 'Tal', 'Emma', 'Leo', 'Sofia', 'Adam', 'Yael', 'Omer', 'Mia', 'Daniel', 'Noa', 'Ben', 'Lily', 'Sam'];
 export const newOnline = (floors, rnd = Math.random) => ({ name: ONLINE_NAMES[Math.floor(rnd() * ONLINE_NAMES.length)], order: makeOrder(floors, rnd) });
-export const shipPay = items => { const b = bouquet(items); return Math.round(b.price * 1.75 + b.shop * 0.2 + 25); };
-export const orderPay = items => { const b = bouquet(items); return Math.round(b.price * 1.5 + b.shop * 0.25 + 10); };
+export const shipPay = items => { const b = bouquet(items); return Math.round(b.price * 1.75 + b.shop * 0.9 + 25); };
+export const orderPay = items => { const b = bouquet(items); return Math.round(b.price * 1.5 + b.shop * 0.9 + 10); };
 
 // How each rarity grows in the backyard. every = seconds between new ones, patch = how many come up together,
 // share = the most of the yard it may fill. They add up to 1, so there is always a free spot waiting for the rare ones.
