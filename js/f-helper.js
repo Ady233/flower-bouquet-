@@ -495,7 +495,7 @@ export function make(ctx) {
   const FLOR_T = {
     at: [8.2, 1.3, -5.2], r: 2.6, cone: .3, label: 'Orders',
     get title() { return 'Florist'; },
-    get sub() { const Fl = flSaved(); return !Fl.hired ? 'Hire a florist to make bouquets' : Fl.job ? `Making: ${Fl.job.title}` : 'Choose an order for them'; },
+    get sub() { const Fl = flSaved(); return Fl.job ? `Making: ${Fl.job.title}` : 'Choose an order for them'; },
     act() { tabOn = 'florist'; ctx.ui.open('helpers'); }
   };
   const ALL_F = [...ALL, FLOR_T], ALL_CASH_F = [...ALL_CASH, FLOR_T];
@@ -542,7 +542,7 @@ export function make(ctx) {
       if (walker) updateWalker(dt, t);
     },
     refresh() { showStand(); signOpen.visible = H().seller.hired; signHire.visible = !H().seller.hired; },
-    targets() { return H().cash > 0 ? ALL_CASH_F : ALL_F; },
+    targets() { const f = flSaved().hired; return H().cash > 0 ? f ? ALL_CASH_F : ALL_CASH : f ? ALL_F : ALL; },
     // One helper's box at a time, full width, under three tabs.
     pages: { helpers(arg, h) { const box = tabOn === 'florist' ? floristBox(h) : tabOn === 'seller' ? sellerBox(h) : gardenerBox(h); return ['Helpers', `${tabsHtml(h)}<div class="hp-one">${box}</div>`]; } },
     actions: {

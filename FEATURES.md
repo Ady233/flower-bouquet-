@@ -31,6 +31,12 @@ They are listed in `js/features-data.js` and `js/features.js`.
 
 `D.mixId('rose', 'iris')` is `'rose_iris'`: the shape of a rose in the colours of an iris (null when they can't be mixed). `D.BY_ID`, the 3D shapes, icons and saves all know such an id, so use it like any other flower. `D.mixNames[id]` is the name the player gave it. Only normal flowers can be mixed, not mixed ones and not the daisy.
 
+## The farm and sweets
+
+- `D.FARM`: the land right of the garden (x0, x1, z0, z1) with `gate`, the opening in the fence (z). The barn stands at (47, -30). `D.MILL`: where the windmill stands (x, z, radius r) with `gate`, the opening in the back fence (x).
+- The store is `S.extra.farm`: `milk`, `beans` and `eggs`, at most `STORE_MAX` (in `f-farm-data.js`) of each.
+- Chocolates: `'choco.dark.heart'`, made of a kind in `D.CHOCO` (white, milk, dark) and a shape in `D.SHAPES` (heart, bar, truffle, flower). `D.chocoKind(cocoa)` says which kind a percentage of cocoa gives. They're used like flowers, `{ id, src: 'g' }`, in the hand, on the table and in bouquets. `D.BUNDLE`: with enough flowers and sweets together a bouquet sells for more.
+
 ## Orders
 
 `ctx.jobs.list()` gives every order that could be done now: `{ kind, i, title, lines, size, paper, open, ready, at, more }`. `lines` is what has to be in it (`D.orderMissing(lines, items)` says what's missing), `size` the smallest number of flowers, `paper` null or the paper they want, `open` not accepted yet, `ready` someone is there to take it, `at` [x, z] where to bring it, `more` how many bouquets a wedding still needs. `ctx.jobs.take(job)` accepts an open one and gives the job back (or null). `ctx.jobs.finish(job, { items, paper })` hands over a bouquet a helper made, pays the player and gives back how much (undefined when it didn't work).

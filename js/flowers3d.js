@@ -2,7 +2,7 @@
 // GEO is the detailed one for close up, GEO_FAR is a light one for flowers further away.
 import * as T from '../vendor/three.js';
 import { Mesher, merge, col } from './mesher.js';
-import { FLOWERS, PAPERS, mixParts } from './data.js';
+import { FLOWERS, PAPERS, TREATS, mixParts } from './data.js';
 
 const D = Math.PI / 180;
 let HI = true, ULTRA = false; // ULTRA = extra smooth, only for the 360° view
@@ -390,7 +390,16 @@ const RECIPES = {
   blackhole: { lean: FACE * 1.35, make(h) { h.put(swirl(.235, ['#ff7a1f', '#ffc84a', '#ff3d8b', '#7a2bd8']), M4(0, 0, 0, 0, 0, 0, 1, .22, 1)); h.put(HI ? torus : torusFar, M4(0, .03, 0, Math.PI / 2, 0, 0, .095, .095, .13), '#fff0b0'); egg(h, [0, .035, 0], [.086, .075, .086], '#0b0614'); h.ring(18, { len: .1, wid: .035, tilt: -4, bend: 8, r: .19, y: -.004, shape: 'point', c0: '#3a1478', c1: '#a56bff' }); for (let i = 0; i < 12; i++) { const a = i * GA, r = .13 + (i % 4) * .035; dotAt(h, [Math.cos(a) * r, .04, Math.sin(a) * r], .0065 + (i % 3) * .002, '#ffffff'); } } }
 };
 
-const recipe = id => RECIPES[mixParts(id)?.[0] || id];
+// Chocolates on a stick. stick = no green stem and no leaves.
+const CHOC = { white: ['#f3dfb8', '#fff4dc', '#e9cf9f', '#8a4a26'], milk: ['#8f5230', '#b06d42', '#774024', '#fff0d8'], dark: ['#43241a', '#63382a', '#331a12', '#f0b9c8'] }; // body, light edge, groove, drizzle
+const CHOC_SHAPE = {
+  heart(h, [a, b, c, d]) { h.put(heart(.27, b, a, -.34), M4(0, .01, .15, 0, Math.PI / 2)); h.put(heart(.27, c, c, 0), M4(0, -.02, .15, 0, Math.PI / 2)); drizzle(h, d, .05, .078); },
+  bar(h, [a, b, c]) { for (let i = 0; i < 2; i++) for (let k = 0; k < 3; k++) { const x = (i - .5) * .125, z = (k - 1) * .115; h.put(box1, M4(x, .02, z, 0, 0, 0, .122, .05, .112), a); h.put(box1, M4(x, .05, z, 0, 0, 0, .09, .016, .08), b); } h.put(box1, M4(0, .012, 0, 0, 0, 0, .25, .03, .345), c); },
+  truffle(h, [a, , c, d]) { h.put(ball, M4(0, .04, 0, 0, 0, 0, .13, .12, .13), a); for (let i = 0; i < 9; i++) { const t = i * 2.39996, r = .1 * Math.sqrt((i + .5) / 9); h.put(bead, M4(Math.cos(t) * r, .04 + Math.sqrt(Math.max(0, .0144 - r * r)) + .004, Math.sin(t) * r, 0, t, 0, .012), i % 2 ? d : c); } h.ring(12, { len: .075, wid: .07, tilt: -4, bend: -30, r: .07, y: -.055, shape: 'fan', c0: '#e8638f', c1: '#ffc2d6' }); },
+  flower(h, [a, b, c, d]) { h.ring(6, { len: .13, wid: .115, tilt: 10, bend: 26, r: .035, y: .015, shape: 'round', c0: c, c1: a }); h.ring(5, { len: .085, wid: .08, tilt: 30, bend: 24, r: .02, y: .035, off: .4, shape: 'round', c0: a, c1: b }); h.put(ball, M4(0, .06, 0, 0, 0, 0, .034), d); }
+};
+const box1 = new T.BoxGeometry(1, 1, 1), drizzle = (h, c, w, y) => { for (let i = 0; i < 5; i++) { const z = (i - 2) * .042 + .01, q = w * (1 - Math.abs(i - 1.6) * .2); link(h, [-q, y, z - .018], [q, y, z + .018], .006, c); } };
+const recipe = id => { const t = TREATS[id]?.treat; if (t) return RECIPES[id] ||= { lean: FACE * 1.5, stem: .5, stick: true, make(h) { CHOC_SHAPE[t[2]](h, CHOC[t[1]]); } }; return RECIPES[mixParts(id)?.[0] || id]; };
 // A mixed flower keeps the light and dark places of its own shape and takes the colours of the other one: its darkest petal
 // colour becomes the other's darkest, and so on. Green parts stay green.
 const green = (c, i) => c[i + 1] > c[i] * 1.15 && c[i + 1] > c[i + 2] * 1.25, light = (c, i) => c[i] * .3 + c[i + 1] * .59 + c[i + 2] * .11;
@@ -408,15 +417,17 @@ function buildFlower(id) {
   const curve = [[0, 0, 0], [.012, stem * .35, .006], [-.004, stem * .7, .008], [0, stem + .006, 0]], n = HI ? 4 : 1;
   const pt = t => { const i = Math.min(2, Math.floor(t * 3)), f = t * 3 - i; return new T.Vector3().fromArray(curve[i]).lerp(new T.Vector3().fromArray(curve[i + 1]), f); };
   const seg = new T.CylinderGeometry(1, 1.06, 1, HI ? 8 : 4, 1, true);
-  for (let i = 0; i < n; i++) { const a = pt(i / n), b = pt((i + 1) / n), d = b.clone().sub(a), l = d.length(); h.add(seg, new T.Matrix4().compose(a.add(b).multiplyScalar(.5), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()), new T.Vector3(th, l * 1.03, th)), '#4a8f45', .85 + i * .06); }
+  for (let i = 0; i < n; i++) { const a = pt(i / n), b = pt((i + 1) / n), d = b.clone().sub(a), l = d.length(); h.add(seg, new T.Matrix4().compose(a.add(b).multiplyScalar(.5), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()), new T.Vector3(th, l * 1.03, th)), r.stick ? '#f6ead2' : '#4a8f45', .85 + i * .06); }
   const cut = { v: h.p.length / 3, i: h.i.length }; // bouquets use the flower without its leaves
   const L = { long: { len: stem * .85, wid: .055, tilt: 78, bend: -38, cup: .9, shape: 'thin' }, wide: { len: .23, wid: .13, tilt: 50, bend: -62, cup: .4, shape: 'point' } }[r.leaf] || { len: .21, wid: .085, tilt: 52, bend: -50, cup: .5, shape: 'point' };
+  if (!r.stick) {
   const leaf = petal({ ...L, c0: '#2f7438', c1: '#74bf58', vein: -.22, rim: .06 });
   if (r.leaf === 'long') for (const a of [.6, 2.9, 4.9]) h.add(leaf, M4(0, .01, 0, 0, a, 0, 1 + Math.sin(a) * .12));
   else [[.2, .6, 1], [.36, 3.4, .9], [.55, 5.2, .7]].forEach(([y, a, s]) => h.add(leaf, M4(0, stem * y, 0, 0, a, 0, s)));
+  }
   const g = h.build(); g.userData.cut = cut; g.userData.head = head; const m = mixParts(id); if (m) recolour(g, head, GEO[m[1]]); return g;
 }
-const buildAll = hi => { HI = hi; const o = Object.fromEntries(FLOWERS.map(x => [x.id, buildFlower(x.id)])); HI = true; return new Proxy(o, { get: (o, id) => o[id] || (typeof id === 'string' && mixParts(id) ? (HI = hi, o[id] = buildFlower(id), HI = true, o[id]) : undefined) }); }; // mixed flowers are made when they're needed
+const buildAll = hi => { HI = hi; const o = Object.fromEntries(FLOWERS.map(x => [x.id, buildFlower(x.id)])); HI = true; return new Proxy(o, { get: (o, id) => o[id] || (typeof id === 'string' && (mixParts(id) || TREATS[id]) ? (HI = hi, o[id] = buildFlower(id), HI = true, o[id]) : undefined) }); }; // mixed flowers are made when they're needed
 export const GEO = buildAll(true), GEO_FAR = buildAll(false);
 
 const smooth = {}; // made the first time a flower is looked at in the 360° view

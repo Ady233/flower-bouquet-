@@ -158,7 +158,7 @@ export function florNext(job, items, table, floors, D2 = D) {
     let at = -1;
     table.forEach((t, i) => {
       const f = D2.BY_ID[t.id];
-      const ok = l.id ? t.id === l.id : f?.color === l.color && !D2.mixParts(t.id);
+      const ok = l.id ? t.id === l.id : f?.color === l.color && !D2.mixParts(t.id) && !D2.treatParts(t.id);
       if (ok && (at < 0 || f.value < D2.BY_ID[table[at].id].value)) at = i;
     });
     if (at >= 0) return { from: at };
@@ -194,7 +194,7 @@ export const florFind = (list, job) => list.find(j => j.kind === job.kind && j.i
 
 // raw comes from a save or a backup code, so nothing in it is trusted. Always gives back something valid.
 const lvl = x => Number.isFinite(x) ? Math.min(TOP, Math.max(0, Math.floor(x))) : 0;
-const flowers = a => (Array.isArray(a) ? a : []).filter(x => x && typeof x === 'object' && typeof x.id === 'string' && (Object.hasOwn(D.BY_ID, x.id) || D.mixParts(x.id)) && (x.src === 'g' || x.src === 's')).slice(0, 40).map(x => ({ id: x.id, src: x.src }));
+const flowers = a => (Array.isArray(a) ? a : []).filter(x => x && typeof x === 'object' && typeof x.id === 'string' && D.BY_ID[x.id] && (x.src === 'g' || x.src === 's')).slice(0, 40).map(x => ({ id: x.id, src: x.src }));
 // One order line: { id, n } for a flower or { color, n } for any of a colour. Same key order as the game's own orders.
 const line = l => {
   if (!l || typeof l !== 'object' || !Number.isInteger(l.n) || l.n < 1 || l.n > 9) return null;

@@ -125,7 +125,16 @@ function mixed(id) {
   const [a, b] = m.map(x => PURE[x]), short = n => n.replace(/ flower$/, ''), own = `${short(b.name)} ${short(a.name).toLowerCase()}`; // like 'Bluebell sunflower'
   return { id, mix: m, get name() { return mixNames[id] || own; }, get many() { return this.name; }, rarity: Math.max(a.rarity, b.rarity), value: a.value + b.value, floor: Math.max(a.floor, b.floor), color: b.color };
 }
-export const BY_ID = new Proxy(PURE, { get: (o, id) => Object.hasOwn(o, id) ? o[id] : typeof id === 'string' && id.includes('_') ? MIXED[id] ||= mixed(id) : undefined });
+// Sweets that go between the flowers on a stick: 'choco.dark.heart'. They're used like any flower. Cakes and muffins can join TREATS later.
+export const CHOCO = { white: { name: 'White chocolate', value: 70 }, milk: { name: 'Milk chocolate', value: 80 }, dark: { name: 'Dark chocolate', value: 90 } };
+export const SHAPES = { heart: 'heart', bar: 'bar', truffle: 'truffle', flower: 'flower' };
+export const TREATS = Object.create(null);
+for (const k in CHOCO) for (const s in SHAPES) { const name = `${CHOCO[k].name} ${SHAPES[s]}`; TREATS[`choco.${k}.${s}`] = { id: `choco.${k}.${s}`, name, many: name.toLowerCase() + 's', rarity: 2, value: CHOCO[k].value, floor: 1, color: 'brown', treat: ['choco', k, s] }; }
+export const treatParts = id => typeof id === 'string' && TREATS[id]?.treat || null;
+// From this much cocoa on, in percent.
+export const chocoKind = cocoa => cocoa >= 60 ? 'dark' : cocoa >= 30 ? 'milk' : 'white';
+export const BUNDLE = { flowers: 3, treats: 3, bonus: 1.25 }; // this many of each make it a bundle, which sells for more
+export const BY_ID = new Proxy(PURE, { get: (o, id) => Object.hasOwn(o, id) ? o[id] : typeof id === 'string' && id.includes('_') ? MIXED[id] ||= mixed(id) : typeof id === 'string' ? TREATS[id] : undefined });
 
 export const HAND_MAX = 5;
 export const BENCH_MAX = 40, TABLE_MAX = 60; // flowers in one bouquet, and loose flowers waiting on the table
@@ -183,6 +192,9 @@ export const YARD = { x: 30, near: -16.5, far: -70 };
 export const POND = [-17, -32, 6.4], FOUNTAIN = [0, -30, 1.3], GAZEBO = [0, -60, 4.2], BLANKET = [13, -45, 2.4], HIVES = [-24, -58, 1.9];
 // The greenhouse where flowers are mixed: a big building behind the fence on the left of the garden. Its door is in the fence, from door[0] to door[1] along z.
 export const GREENHOUSE = { x0: -44.4, x1: -30.4, z0: -34, z1: -18, door: [-28, -24] };
+// Right of the garden: the farm with its barn, and behind it the windmill with the chocolate factory. gate = the opening in the fence.
+export const FARM = { x0: 30.4, x1: 62, z0: -50, z1: -14, gate: [-36, -32], barn: { x0: 42, x1: 56, z0: -37, z1: -25, door: [-33.2, -28.8] } }; // the barn's door is on its garden side, at x0
+export const MILL = { x: 16, z: -83, r: 7.5, gate: [14, 18] };
 export const TREES = [[17, -28, 1.7], [-25, -19, 1.1], [26, -18, 1.2], [-26, -45, 1.3], [25, -52, 1.2], [18, -65, 1.25], [-14, -66, 1.15], [-9, -47, .95], [8, -20, .85]];
 const maxSpots = 210;
 export const spotCount = up => Math.min(maxSpots, 90 + 30 * up.plots);
@@ -209,10 +221,11 @@ export function bouquet(items) {
   let garden = 0, shop = 0;
   for (const x of items) x.src === 'g' ? garden += BY_ID[x.id].value : shop += shopPrice(x.id);
   const si = sizeIndex(n), size = SIZES[si].mult * (1 + 0.02 * Math.max(0, n - 1)), variety = 1 + 0.05 * Math.max(0, types - 1);
-  const price = Math.round(garden * size * variety + shop * 0.8);
+  const treats = items.filter(x => TREATS[x.id]).length, bundle = treats >= BUNDLE.treats && n - treats >= BUNDLE.flowers;
+  const price = Math.round((garden * size * variety + shop * 0.8) * (bundle ? BUNDLE.bonus : 1));
   const best = items.reduce((m, x) => Math.max(m, BY_ID[x.id].rarity), 0);
   const points = n * 0.12 + types * 0.18 + best * 0.45;
-  return { n, types, name: SIZES[si].id, next: SIZES[si + 1], garden, shop, size, variety, price, stars: n ? Math.max(1, Math.min(5, Math.round(points + 0.5))) : 0 };
+  return { n, types, name: SIZES[si].id, next: SIZES[si + 1], garden, shop, size, variety, treats, bundle, price, stars: n ? Math.max(1, Math.min(5, Math.round(points + 0.5))) : 0 };
 }
 
 export function makeOrder(floors, rnd = Math.random) {

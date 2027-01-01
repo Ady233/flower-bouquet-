@@ -31,7 +31,7 @@ export function seasonal(mat, trees = false) {
       if (uSnow + uAutumn > 0.001) { vec3 p = vPlace.xyz, c = diffuseColor.rgb;
         // inside the shop and the two halls it's always the same
         bool shop = abs(p.x) < 12.4 && abs(p.z) < 10.3 && p.y < 40.4, hall = abs(abs(p.x) - 23.5) < 6.8 && p.z > -6.3 && p.z < 9.4 && p.y < 8.3;
-        bool roofed = p.y < 2.85 && length(p.xz - vec2(0.0, -60.0)) < 3.8 || p.y < 3.4 && p.x > -44.3 && p.x < -30.5 && p.z > -33.9 && p.z < -18.1; // the garden house and the greenhouse
+        bool roofed = p.y < 2.85 && length(p.xz - vec2(0.0, -60.0)) < 3.8 || p.y < 3.4 && p.x > -44.3 && p.x < -30.5 && p.z > -33.9 && p.z < -18.1 || p.y < 4.5 && length(p.xz - vec2(16.0, -83.0)) < 7.3 || p.y < 4.0 && p.x > 42.1 && p.x < 55.9 && p.z > -36.9 && p.z < -25.1; // the garden house, the greenhouse and the windmill
         if (!shop && !hall && !roofed) {
           float green = smoothstep(0.02, 0.16, c.g - max(c.r, c.b)), pink = ${trees ? 'smoothstep(0.02, 0.2, min(c.r - c.g, c.b - c.g))' : '0.0'}, high = smoothstep(1.7, 2.6, p.y), light = dot(c, vec3(0.4, 0.5, 0.1));
           vec3 leaf = mix(vec3(0.5, 0.09, 0.015), vec3(1.0, 0.47, 0.05), clamp(light * 2.2 + 0.25 * sin(p.x * 0.7 + p.z * 0.5), 0.0, 1.0));
