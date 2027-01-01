@@ -12,6 +12,7 @@ const GLASS_DAY = new T.Color('#c9d3da'), GLASS_NIGHT = new T.Color('#ffe2a0'); 
 const SHOP_COLS = ['#ffb7c5', '#ffd6a5', '#c7f0d8', '#b5d8ff', '#e0c3ff', '#fff3a3', '#ffc9de', '#bff0f0', '#ffe0b3'].map(c => new T.Color(c));
 const SHOP_SPOTS = [[-9, -7.6], [-2.5, -7.6], [9, -7.6], [-9, 6.5], [3, 7.4], [-1, 1.5]]; // six per floor, clear of the stairs and the signs
 const PAVEMENT = [[-14, 17.4], [14, 17.4], [-21, 17.4], [21, 17.4]]; // old lamps; the modern ones at x +-8.5 stay as they are
+const FARM_LAMPS = [[34.4, -36.6], [41.2, -24.2], [40.6, -39.2], [53, -26.6], [12.8, -72.4]]; // the farm: path, hens, meadow, cocoa; and the yard of the windmill
 const MODERN = [[-8.5, 17.2], [8.5, 17.2]];
 const Q0 = new T.Quaternion(), QFLAT = new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 2, 0, 0)); // QFLAT lies a plane on the ground
 const v = (x, y, z) => new T.Vector3(x, y, z);
@@ -101,7 +102,7 @@ export function make(ctx) {
     if (kind === 'd') outLamp(x, 2.77, z, [[x - .5, 2.77, z, 1.3], [x + .5, 2.77, z, 1.3]]);
     else outLamp(x, 2.87, z, [[x, 2.87, z, 1.8]]);
   }
-  for (const [x, z] of PAVEMENT) { post(x, z, false); circles.push([x, z, .2]); outLamp(x, 2.87, z, [[x, 2.87, z, 1.8]]); }
+  for (const [x, z] of [...PAVEMENT, ...FARM_LAMPS]) { post(x, z, false); circles.push([x, z, .2]); outLamp(x, 2.87, z, [[x, 2.87, z, 1.8]]); }
   for (const [x, z] of MODERN) outLamp(x, 3.6, z, [[x, 3.6, z, 1.5]]); // the modern ones keep their model, only the light is new
 
   // Lanterns on a chain, in the same style: in the garden house and in the greenhouse. y is the lantern's bottom, top is the ceiling.
@@ -110,6 +111,8 @@ export function make(ctx) {
     for (let h = y + .98 * s, k = 0; h < top; h += .075, k++) part(M, U.box, x, h, z, k % 2 ? .05 : .018, .085, k % 2 ? .018 : .05, IRON);
     const L = { x, y: y + .33 * s, z, f: -1, floor, power, wide }; OUT.push(L); POOLS.push(L); GLOWS.push({ x, y: L.y, z, s: 1.4 * s });
   }
+
+  for (const [x, z] of [[-2.6, .8], [2.6, -.8]]) OUT.push({ x: D.MILL.x + x, y: 3.3, z: D.MILL.z + z, f: -1, power: 7 }); // light for the chocolate factory, which has its own lamp
 
   const outBody = new T.Mesh(M.build(), new T.MeshLambertMaterial({ vertexColors: true }));
   const glassMat = new T.MeshBasicMaterial({ color: GLASS_DAY.clone() }); // colour changes with the night
