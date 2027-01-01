@@ -1,5 +1,5 @@
-// Mixing two flowers into a new one, in a greenhouse in the back garden. See FEATURES.md for what a feature can do.
-// The rules (pots, growing, names) are in f-mix-data.js.
+// Flora's greenhouse: a big glass house behind the fence on the left of the garden. Flora, a botanist, mixes two flowers into one.
+// You give her two flowers, she plants the new one in a free bed. The rules are in f-mix-data.js. See FEATURES.md for what a feature can do.
 import { Mesher } from './mesher.js';
 import { GEO_FAR } from './flowers3d.js';
 import * as D from './data.js';
@@ -24,9 +24,11 @@ export const css = `
 .mx-big { width: 120px; height: 120px; margin: 0 auto; display: grid; place-items: center; border-radius: 50%; background: #fff; }
 .mx-big img { width: 110px; height: 110px; }
 .mx-big .mx-q { font-size: 56px; }
-.mx-result small { font-size: 13px; }
+.mx-result small { font-size: 13px; display: block; }
+.mx-sell { font-size: 16px; font-weight: 700; color: #2f7a43; margin-top: 2px; }
 .mx-go { display: grid; gap: 6px; }
 .mx-help { margin: 0; font-size: 15px; }
+.mx-say { margin: 0; font-size: 17px; font-style: italic; color: #2f7a43; }
 .mx-list { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; overflow-y: auto; max-height: 150px; min-height: 76px; padding: 4px; }
 .mx-kind { width: 80px; min-height: 76px; display: grid; justify-items: center; align-content: center; gap: 2px; padding: 4px; border-radius: 14px; border: 2px solid #f3c8d8; background: #fff; font: inherit; color: inherit; }
 .mx-kind.on { border-color: #e8638f; background: #ffe3ee; }
@@ -35,7 +37,6 @@ export const css = `
 .mx-kind i { font-style: normal; font-size: 12px; opacity: .8; }
 .mx-panel { margin: 0; }
 .mx-row { display: grid; grid-template-columns: 150px 1fr; gap: 12px; align-items: center; }
-.mx-price { font-size: 30px; font-weight: 700; margin: 0; }
 .mx-warn { color: #b00040; font-weight: 700; margin: 0; }
 .mx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; max-height: 60vh; overflow-y: auto; padding: 4px; }
 .mx-card { display: grid; justify-items: center; gap: 2px; padding: 6px; border-radius: 14px; border: 2px solid #f3c8d8; background: #fff; font: inherit; color: inherit; }
@@ -53,115 +54,257 @@ export const css = `
   .mx-grid { max-height: none; }
 }`;
 
-const CX = -15, CZ = -15;                           // the middle of the greenhouse
-const WEST = -17.2, EAST = -12.8, NORTH = -16.7, SOUTH = -13.3; // the walls, the east side is open
-const EAVE = 2.2, RIDGE = 3.2;
-const BENCH_X = -16.35, BENCH_TOP = .8, POT_Z = [-15.5, -14.6, -13.7];
-const TOP = BENCH_TOP + .5;                         // where a plant stands: the soil in the pot
-const FLOWER_H = .72;                               // a grown flower is this tall, metres
-// The flowers use the far detail (GEO_FAR). The near one is up to 9,500 triangles each, and three in view would break the budget in FEATURES.md.
-const SPROUT = [.3, .55, .8], BLOOM = [.45, .62, .8, 1]; // sizes of the growing steps
-const WHITE = '#f7fbf9', GLASS = '#cdeeff', BRICK = '#b9785a', WOOD = '#c99561', STONE = '#e9e1d3', GREEN = '#5fae4c';
+// ---- the place. The house is the one in data.js (GREENHOUSE); x is across the garden, z runs along it.
+const B = D.GREENHOUSE, WEST = B.x0, EAST = B.x1, NORTH = B.z0, SOUTH = B.z1, [DOOR0, DOOR1] = B.door;
+const CX = (WEST + EAST) / 2, CZ = (NORTH + SOUTH) / 2;    // the middle of the house
+const EAVE = 3.6, RIDGE = 6.2, LOW = .6, DOOR_TOP = 2.9;    // wall height, ridge height, brick wall, top of the doors
+const roofAt = x => RIDGE - (RIDGE - EAVE) * Math.abs(x - CX) / ((EAST - WEST) / 2); // how high the glass roof is above x
+const BED_R = .85, BED_TOP = .5, FLOWER_H = .95;           // a bed is this big; a grown flower is this tall, metres
+// The six beds, three on each side of the aisle. dir is the way a bed faces the aisle: +1 is +z, -1 is -z.
+const BED = [
+  { x: -32.8, z: -30.8, dir: 1 }, { x: -36.2, z: -30.8, dir: 1 }, { x: -39.6, z: -30.8, dir: 1 },
+  { x: -32.8, z: -21.2, dir: -1 }, { x: -36.2, z: -21.2, dir: -1 }, { x: -39.6, z: -21.2, dir: -1 }];
+const AISLE = [CZ - 1.2, CZ + 1.2];                          // the free way from the door to Flora
+const FLORA = { x: -41.5, z: CZ };                           // Flora stands here, facing the door
+const FLORA_TABLE = [-40.9, -39.3, -27.4, -24.6];           // her work table: x0, x1, z0, z1
+const TABLES = [[-40.2, -32.6, -33.55, -32.65], [-40.2, -32.6, -19.75, -18.85]]; // the long planting tables, north and south
+const POOL = [-42.6, -21.6, 1.2];                           // the little round pool: x, z, radius
+const SPROUT = [.3, .55, .8], BLOOM = [.45, .62, .8, 1];    // sizes of the growing steps
+const WHITE = '#f7fbf9', GLASS = '#d9f3ff', BRICK = '#b9785a', WOOD = '#c99561', CLAY = '#c8643c', GREEN = '#5fae4c';
+const STONE = ['#ece4d6', '#e2d8c8', '#f3ede3'];
 
 export function make(ctx) {
   const T = ctx.T, root = new T.Group();
+  root.name = 'mix-greenhouse';
   ctx.scene.add(root);
   const st = () => ctx.S.extra.mix;                 // read fresh: a backup can replace the save
-  const mat = new T.MeshLambertMaterial({ vertexColors: true });
-  const M = new Mesher();
+  const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+  const M = new Mesher();                           // every solid part that does not move goes in this one mesh: one draw call
+  const UP = new T.Vector3(0, 1, 0);
 
-  // ---- the building: bricks, white frame, bench, shelf, can, hanging baskets. One mesh.
+  // ---- small shapes, all added to M
+  const unit = new T.BoxGeometry(1, 1, 1);
   // A beam from a to b, for posts, beams and rafters.
-  const box = new T.BoxGeometry(1, 1, 1);
-  const bar = (M, a, b, thick, color) => {
-    const dir = new T.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), len = dir.length();
-    const q = new T.Quaternion().setFromUnitVectors(new T.Vector3(1, 0, 0), dir.normalize());
-    M.add(box, new T.Matrix4().compose(new T.Vector3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), q, new T.Vector3(len, thick, thick)), color);
+  const bar = (a, b, thick, color) => {
+    const d = new T.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), len = d.length();
+    const q = new T.Quaternion().setFromUnitVectors(new T.Vector3(1, 0, 0), d.clone().normalize());
+    M.add(unit, new T.Matrix4().compose(new T.Vector3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), q, new T.Vector3(len, thick, thick)), color);
   };
-  M.box(CX, 0, CZ, 4.4, .02, 3.4, STONE);                                    // floor
-  M.box(WEST, 0, CZ, .2, .5, 3.4, BRICK);                                    // low brick wall at the back
-  M.box(CX, 0, NORTH, 4.4, .5, .2, BRICK).box(CX, 0, SOUTH, 4.4, .5, .2, BRICK); // and at the sides, not the entrance
-  for (const [x, z] of [[WEST, NORTH], [WEST, SOUTH], [EAST, NORTH], [EAST, SOUTH], [CX, NORTH], [CX, SOUTH], [WEST, CZ]]) bar(M, [x, .5, z], [x, EAVE, z], .09, WHITE);
-  bar(M, [WEST, EAVE, NORTH], [EAST, EAVE, NORTH], .09, WHITE); bar(M, [WEST, EAVE, SOUTH], [EAST, EAVE, SOUTH], .09, WHITE);
-  bar(M, [WEST, EAVE, NORTH], [WEST, EAVE, SOUTH], .09, WHITE); bar(M, [EAST, EAVE, NORTH], [EAST, EAVE, SOUTH], .09, WHITE); // the east beam is where the flower stands
-  bar(M, [WEST, RIDGE, CZ], [EAST, RIDGE, CZ], .1, WHITE);
-  for (const x of [WEST, CX, EAST]) { bar(M, [x, EAVE, NORTH], [x, RIDGE, CZ], .07, WHITE); bar(M, [x, EAVE, SOUTH], [x, RIDGE, CZ], .07, WHITE); }
-  M.box(BENCH_X, BENCH_TOP - .08, -14.7, .6, .08, 2.6, WOOD);                // bench along the back wall
-  for (const z of [-15.9, -13.5]) for (const s of [-1, 1]) M.box(BENCH_X + s * .24, 0, z, .07, BENCH_TOP - .08, .07, WHITE);
-  M.box(-15.3, 1.3, -16.45, 2.8, .05, .3, WOOD);                             // shelf on the north wall
-  const pot = new T.CylinderGeometry(.1, .08, .12, 10), leaf = new T.SphereGeometry(.08, 6, 4);
-  [['#e8638f', -16.3], ['#ffffff', -15.4], ['#ffb347', -14.5]].forEach(([c, x]) => { M.at(pot, x, 1.36, -16.45, c); M.at(leaf, x, 1.5, -16.45, '#7fc35a', 0, new T.Vector3(1.4, .8, 1.4)); });
-  const can = '#7cc7e8';                                                      // watering can on the floor
-  M.at(new T.CylinderGeometry(.13, .11, .2, 10), -13.8, .12, -16, can);
-  bar(M, [-13.67, .14, -16], [-13.45, .3, -16], .05, can);
-  bar(M, [-13.92, .28, -16], [-13.68, .28, -16], .04, can);
-  for (const x of [-16, -13.8]) {                                           // hanging baskets from the ridge
-    bar(M, [x, RIDGE - .05, CZ], [x, 2.4, CZ], .02, WHITE);
-    M.at(new T.SphereGeometry(.24, 8, 6), x, 2.15, CZ, GREEN, 0, new T.Vector3(1, .7, 1));
-    for (let k = 0; k < 5; k++) M.at(new T.SphereGeometry(.07, 5, 4), x + Math.cos(k * 1.3) * .2, 2.3, CZ + Math.sin(k * 1.3) * .2, k % 2 ? '#ff8dbb' : '#ffffff');
+  // A flat shape from its corners: a triangle, or a four-cornered panel (two triangles). Used for glass and the roof.
+  const flat = (pts, color, into = M) => {
+    const tris = pts.length === 3 ? [[0, 1, 2]] : [[0, 1, 2], [0, 2, 3]], pos = [];
+    for (const t of tris) for (const k of t) pos.push(...pts[k]);
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.BufferAttribute(new Float32Array(pos), 3));
+    g.computeVertexNormals();
+    into.add(g, undefined, color);
+  };
+  const potAt = (x, z, r, h, y = 0) => {              // a clay pot with dark soil in it
+    M.at(new T.CylinderGeometry(r, r * .78, h, 10), x, y + h / 2, z, CLAY);
+    M.at(new T.CylinderGeometry(r + .04, r + .04, .05, 10), x, y + h - .02, z, '#b0522d');
+    M.at(new T.CylinderGeometry(r - .03, r - .03, .03, 10), x, y + h - .01, z, '#4a3326');
+  };
+  const blade = new T.ConeGeometry(1, 1, 4, 1);       // a leaf: a thin cone, turned along a direction
+  const leaf = (x, y, z, dir, len, wid, color) => {
+    const d = dir.clone().normalize(), q = new T.Quaternion().setFromUnitVectors(UP, d);
+    M.add(blade, new T.Matrix4().compose(new T.Vector3(x, y, z).addScaledVector(d, len / 2), q, new T.Vector3(wid, len, wid)), color);
+  };
+  const palm = (x, z, h, seed) => {                   // a palm in a pot: a trunk and a ring of long leaves
+    potAt(x, z, .42, .5);
+    M.at(new T.CylinderGeometry(.05, .08, h, 6), x, .5 + h / 2, z, '#9b6b3f');
+    for (let k = 0; k < 7; k++) {
+      const a = seed + k * 2 * Math.PI / 7;
+      leaf(x, .5 + h, z, new T.Vector3(Math.cos(a), k % 2 ? -.35 : -.6, Math.sin(a)), 1.3, .15, k % 2 ? '#3f9a45' : '#57ad4a');
+    }
+  };
+  const banana = (x, z, seed) => {                    // a banana plant in a pot: a short stem and broad leaves
+    potAt(x, z, .42, .5);
+    M.at(new T.CylinderGeometry(.06, .06, .7, 6), x, .85, z, '#6fa34a');
+    for (let k = 0; k < 5; k++) {
+      const a = seed + k * 1.26;
+      leaf(x, 1.1, z, new T.Vector3(Math.cos(a) * .7, .55, Math.sin(a) * .7), 1.1, .26, k % 2 ? '#4fa84a' : '#66bb55');
+    }
+  };
+  const leafBall = new T.SphereGeometry(.08, 5, 4), stemLeaf = new T.SphereGeometry(.07, 5, 3);
+  const climber = (x, z) => {                         // a post with a climbing plant wound round it
+    M.box(x, 0, z, .07, 2.7, .07, WOOD);
+    for (let k = 0; k < 16; k++) {
+      const a = k * 1.3, y = .3 + k * .15;
+      M.at(leafBall, x + Math.cos(a) * .1, y, z + Math.sin(a) * .1, k % 2 ? GREEN : '#7fc35a', 0, new T.Vector3(1.3, .7, 1.3));
+    }
+    ctx.circles.push([x, z, .2]);
+  };
+  const basketBall = new T.SphereGeometry(.3, 8, 5), blossom = new T.SphereGeometry(.05, 4, 3);
+  const hang = (x, z) => {                            // a hanging basket on a chain from the roof
+    const y = 2.75;
+    bar([x, roofAt(x) - .05, z], [x, y + .3, z], .02, '#8a7a6a');
+    M.at(basketBall, x, y, z, GREEN, 0, new T.Vector3(1, .6, 1));
+    for (let k = 0; k < 6; k++) { const a = k * 1.05; M.at(blossom, x + Math.cos(a) * .26, y - .05 + (k % 2) * .05, z + Math.sin(a) * .26, k % 2 ? '#ff8dbb' : '#ffffff'); }
+  };
+  const table = ([x0, x1, z0, z1]) => {               // a table: a top and four legs
+    M.box(x0, .82, z0, x1 - x0, .08, z1 - z0, WOOD);
+    for (const x of [x0 + .08, x1 - .08]) for (const z of [z0 + .08, z1 - .08]) M.box(x - .04, 0, z - .04, .08, .82, .08, WOOD);
+  };
+  const seedlings = ([x0, x1, z0, z1], y) => {        // a tray of seedlings on a table top
+    const z = (z0 + z1) / 2;
+    M.box(x0 + .1, y, z - .27, x1 - x0 - .2, .06, .54, '#a9774b');
+    M.box(x0 + .1, y + .06, z - .27, x1 - x0 - .2, .02, .54, '#4a3326');
+    for (let x = x0 + .3; x < x1 - .25; x += .28) { M.box(x, y + .08, z - .27, .025, .18, .025, '#5a9e43'); M.at(stemLeaf, x, y + .28, z - .27, '#7fc35a', 0, new T.Vector3(1.4, .7, 1)); }
+  };
+
+  // ---- the building: the floor, the brick wall, the white frame, the ridge and the rafters (solid, in M)
+  for (let i = 0; i < 14; i++) for (let k = 0; k < 16; k++) M.box(WEST + .5 + i, 0, NORTH + .5 + k, .98, .05, .98, STONE[(i * 7 + k * 3) % 3]);
+  M.box(CX, 0, NORTH, EAST - WEST, LOW, .3, BRICK).box(CX, 0, SOUTH, EAST - WEST, LOW, .3, BRICK);
+  M.box(WEST, 0, CZ, .3, LOW, SOUTH - NORTH, BRICK);
+  M.box(EAST, 0, (NORTH + DOOR0) / 2, .3, LOW, DOOR0 - NORTH, BRICK).box(EAST, 0, (DOOR1 + SOUTH) / 2, .3, LOW, SOUTH - DOOR1, BRICK); // the door is a gap
+  for (let k = 0; k < 8; k++) { const x = WEST + 2 * k; M.box(x, LOW, NORTH, .14, EAVE - LOW, .14, WHITE).box(x, LOW, SOUTH, .14, EAVE - LOW, .14, WHITE); }
+  for (let k = 0; k < 9; k++) {
+    const z = NORTH + 2 * k;
+    M.box(WEST, LOW, z, .14, EAVE - LOW, .14, WHITE);
+    if (z > DOOR0 && z < DOOR1) continue;              // the door is free
+    M.box(EAST, LOW, z, .14, EAVE - LOW, .14, WHITE);
+    bar([WEST, EAVE, z], [CX, RIDGE, z], .09, WHITE); bar([EAST, EAVE, z], [CX, RIDGE, z], .09, WHITE); // rafters, every 2 m
   }
-  bar(M, [CX, RIDGE - .05, CZ], [CX, 2.8, CZ], .02, WHITE);
-  M.at(new T.SphereGeometry(.1, 8, 6), CX, 2.72, CZ, '#fff2b8');              // a lamp bulb in the middle
+  bar([WEST, EAVE, NORTH], [EAST, EAVE, NORTH], .12, WHITE); bar([WEST, EAVE, SOUTH], [EAST, EAVE, SOUTH], .12, WHITE);
+  bar([WEST, EAVE, NORTH], [WEST, EAVE, SOUTH], .12, WHITE);
+  bar([EAST, EAVE, NORTH], [EAST, EAVE, DOOR0], .12, WHITE); bar([EAST, EAVE, DOOR1], [EAST, EAVE, SOUTH], .12, WHITE);
+  bar([EAST, DOOR_TOP, DOOR0], [EAST, DOOR_TOP, DOOR1], .14, WHITE);                       // the lintel over the door
+  bar([CX, RIDGE - .3, NORTH], [CX, RIDGE - .3, SOUTH], .16, WHITE);                        // the ridge beam: the lanterns hang from it
+  bar([CX, RIDGE, NORTH], [CX, RIDGE, SOUTH], .12, WHITE);
+  for (const z of [NORTH + .3, CZ, SOUTH - .3]) M.at(new T.SphereGeometry(.12, 8, 6), CX, RIDGE + .1, z, WHITE); // ornaments on the ridge
+  M.at(new T.ConeGeometry(.1, .45, 6), CX, RIDGE + .35, CZ, '#c9825a');                        // a copper weathervane
+  // The two leaves of the door, open and folded back against the wall inside the house.
+  M.box(EAST - .2, 0, DOOR0 - .975, .06, DOOR_TOP, 1.9, '#e9f6fb').box(EAST - .2, 0, DOOR1 + .975, .06, DOOR_TOP, 1.9, '#e9f6fb');
+  // The porch outside the door: two posts and a small pointed roof. The sign hangs under it.
+  for (const z of [DOOR0 - .8, DOOR1 + .8]) M.box(-27.7, 0, z, .14, EAVE, .14, WHITE);
+  const apex = [-29, 4.5, CZ], pb = [[EAST, EAVE, DOOR0 - .8], [-27.6, EAVE, DOOR0 - .8], [-27.6, EAVE, DOOR1 + .8], [EAST, EAVE, DOOR1 + .8]];
+  for (let i = 0; i < 4; i++) flat([apex, pb[i], pb[(i + 1) % 4]], '#3f8a4a');
+  flat(pb, WHITE);                                    // the ceiling of the porch
+
+  // ---- inside: the planting tables, the palms, the plants, the pool and the pots (all solid, in M)
+  TABLES.forEach(t => { table(t); seedlings(t, .9); });
+  palm(-42.9, -32.9, 2.6, 0); palm(-43.0, -19.4, 2.3, 2);
+  banana(-31.3, -32.8, 1); banana(-31.3, -19.2, 3);
+  climber(-43.75, -29.6); climber(-43.75, -25.0);
+  [-36.8, -33.6].forEach(x => hang(x, -33.1)); [-36.8, -33.6].forEach(x => hang(x, -19.3)); [-34.6, -36.0].forEach(x => hang(x, CZ));
+  const [PX, PZ, PR] = POOL;
+  M.at(new T.CylinderGeometry(PR + .16, PR + .2, .1, 18), PX, .05, PZ, '#ddd3c2');          // the stone rim, a ring round the water
+  M.at(new T.CylinderGeometry(PR - .02, PR - .02, .02, 18), PX, .1, PZ, '#7fd3f0');         // the water, just above the rim
+  for (const [dx, dz, r] of [[.3, .2, .16], [-.4, -.1, .13], [.1, -.45, .15], [-.2, .45, .12]]) {
+    M.at(new T.CylinderGeometry(1, 1, .01, 10), PX + dx, .135, PZ + dz, GREEN, 0, new T.Vector3(r, 1, r));
+    M.at(new T.SphereGeometry(.07, 6, 4), PX + dx, .15, PZ + dz, '#ff8dbb');
+  }
+  ctx.circles.push([PX, PZ, PR + .15]);
+  M.at(new T.CylinderGeometry(.13, .11, .2, 10), -35.6, .1, -18.45, '#7cc7e8');              // a watering can by the south wall
+  bar([-35.47, .2, -18.45], [-35.25, .32, -18.45], .04, '#7cc7e8');
+  // The beds: round planters with leafy rims. The flowers themselves are drawn apart, below.
+  const bedPot = new T.CylinderGeometry(BED_R, BED_R - .08, .5, 14), bedRim = new T.CylinderGeometry(BED_R + .04, BED_R + .04, .06, 14), bedSoil = new T.CylinderGeometry(BED_R - .05, BED_R - .05, .03, 14);
+  const bush = new T.SphereGeometry(.16, 6, 4);
+  for (const b of BED) {
+    M.at(bedPot, b.x, .25, b.z, CLAY); M.at(bedRim, b.x, .47, b.z, '#b0522d'); M.at(bedSoil, b.x, .48, b.z, '#4a3326');
+    for (let k = 0; k < 4; k++) { const a = k * 1.57 + (b.dir > 0 ? .4 : 0); M.at(bush, b.x + Math.cos(a) * .72, .6, b.z + Math.sin(a) * .72, '#6cb85a', 0, new T.Vector3(1, .6, 1)); }
+    ctx.circles.push([b.x, b.z, BED_R]);
+  }
+  // Flora's table: her clipboard, a small pot of seedlings, and her name on the front.
+  table(FLORA_TABLE); potAt(-40.3, -25.5, .14, .2, .9);
+  M.box(-40.4, .9, -26.7, .3, .02, .22, '#ffffff');
+  ctx.colliders.push({ x0: FLORA_TABLE[0], x1: FLORA_TABLE[1], z0: FLORA_TABLE[2], z1: FLORA_TABLE[3], y0: 0, y1: .9 });
+  ctx.circles.push([FLORA.x, FLORA.z, .35]);
+  for (const t of TABLES) ctx.colliders.push({ x0: t[0], x1: t[1], z0: t[2], z1: t[3], y0: 0, y1: .9 });
   const solid = new T.Mesh(M.build(), mat);
   root.add(solid);
 
-  // ---- the glass: walls and roof, one transparent mesh. The east side has no glass, so you walk in.
-  const G = new Mesher(), glassMat = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .22, depthWrite: false, side: T.DoubleSide });
-  const place = (geo, x, y, z, rx, ry, color) => G.add(geo, new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx, ry, 0)), new T.Vector3(1, 1, 1)), color);
-  place(new T.PlaneGeometry(3.4, 1.7), WEST, 1.35, CZ, 0, Math.PI / 2, GLASS);   // back wall
-  place(new T.PlaneGeometry(4.4, 1.7), CX, 1.35, NORTH, 0, 0, GLASS);            // north wall
-  place(new T.PlaneGeometry(4.4, 1.7), CX, 1.35, SOUTH, 0, 0, GLASS);            // south wall
-  // The top of the back wall: a triangle (the vendored three.js has no Shape, so it is made by hand).
-  const gable = new T.BufferGeometry();
-  gable.setAttribute('position', new T.BufferAttribute(new Float32Array([-1.7, 0, 0, 1.7, 0, 0, 0, 1, 0]), 3));
-  gable.setAttribute('normal', new T.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), 3));
-  gable.setIndex([0, 1, 2]);
-  place(gable, WEST, EAVE, CZ, 0, Math.PI / 2, GLASS);
-  const slope = Math.hypot(1.7, 1), tilt = Math.atan2(1, 1.7);                   // roof: two sides up to the ridge
-  place(new T.PlaneGeometry(4.4, slope), CX, 2.7, CZ - .85, tilt, 0, GLASS);
-  place(new T.PlaneGeometry(4.4, slope), CX, 2.7, CZ + .85, -tilt, 0, GLASS);
+  // ---- the glass: one transparent mesh for the walls and the roof. The door is open, so there is no glass in it.
+  const G = new Mesher(), glassMat = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .16, depthWrite: false, side: T.DoubleSide });
+  flat([[WEST, LOW, NORTH], [EAST, LOW, NORTH], [EAST, EAVE, NORTH], [WEST, EAVE, NORTH]], GLASS, G);
+  flat([[WEST, LOW, SOUTH], [EAST, LOW, SOUTH], [EAST, EAVE, SOUTH], [WEST, EAVE, SOUTH]], GLASS, G);
+  flat([[WEST, LOW, NORTH], [WEST, LOW, SOUTH], [WEST, EAVE, SOUTH], [WEST, EAVE, NORTH]], GLASS, G);
+  flat([[EAST, LOW, NORTH], [EAST, LOW, DOOR0], [EAST, EAVE, DOOR0], [EAST, EAVE, NORTH]], GLASS, G);
+  flat([[EAST, LOW, DOOR1], [EAST, LOW, SOUTH], [EAST, EAVE, SOUTH], [EAST, EAVE, DOOR1]], GLASS, G);
+  flat([[EAST, DOOR_TOP + .05, DOOR0], [EAST, DOOR_TOP + .05, DOOR1], [EAST, EAVE, DOOR1], [EAST, EAVE, DOOR0]], GLASS, G);
+  flat([[WEST, EAVE, NORTH], [EAST, EAVE, NORTH], [CX, RIDGE, NORTH]], GLASS, G);   // the gable ends
+  flat([[WEST, EAVE, SOUTH], [EAST, EAVE, SOUTH], [CX, RIDGE, SOUTH]], GLASS, G);
+  flat([[WEST, EAVE, NORTH], [CX, RIDGE, NORTH], [CX, RIDGE, SOUTH], [WEST, EAVE, SOUTH]], GLASS, G); // the two roof sides
+  flat([[EAST, EAVE, NORTH], [CX, RIDGE, NORTH], [CX, RIDGE, SOUTH], [EAST, EAVE, SOUTH]], GLASS, G);
   const glass = new T.Mesh(G.build(), glassMat);
   glass.renderOrder = 1;
   root.add(glass);
 
-  // ---- the pots: one mesh for all three. Locked pots are grey and empty.
-  let potMesh = null, potsShown = -1;
-  const potGeo = pots => {
-    const P = new Mesher(), body = new T.CylinderGeometry(.3, .24, .5, 14), rim = new T.CylinderGeometry(.33, .31, .07, 14), soil = new T.CylinderGeometry(.28, .28, .03, 14);
-    for (let i = 0; i < 3; i++) {
-      const on = i < pots, x = BENCH_X, z = POT_Z[i];
-      P.at(body, x, BENCH_TOP + .25, z, on ? '#c8643c' : '#a9a49c');
-      P.at(rim, x, BENCH_TOP + .47, z, on ? '#b0522d' : '#8f8a83');
-      if (on) P.at(soil, x, TOP - .01, z, '#4a3326');
-    }
-    return P.build();
+  // ---- the plaques: the six bed numbers and Flora's name, on one small picture so they are one draw call.
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 256;
+  const g2 = cv.getContext('2d');
+  g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.font = '700 96px Fredoka, "Trebuchet MS", sans-serif';
+  for (let i = 0; i < 6; i++) { g2.fillStyle = '#ffffff'; g2.fillRect(i * 128, 0, 128, 128); g2.fillStyle = '#2f7a43'; g2.fillText(String(i + 1), i * 128 + 64, 66); }
+  g2.fillStyle = '#2f7a43'; g2.fillRect(0, 128, 512, 128);
+  g2.fillStyle = '#f4fff0'; g2.font = '700 80px Fredoka, "Trebuchet MS", sans-serif'; g2.fillText('Flora', 256, 194);
+  const AP = [], AU = [], AI = [];
+  const plate = (c, u0, v0, u1, v1) => {              // c: bottom-left, bottom-right, top-right, top-left corners
+    const k = AP.length / 3;
+    for (const p of c) AP.push(p[0], p[1], p[2]);
+    AU.push(u0, v0, u1, v0, u1, v1, u0, v1); AI.push(k, k + 1, k + 2, k, k + 2, k + 3);
   };
-  const rebuildPots = () => {
-    const n = st().pots;
-    if (potsShown === n) return;
-    potsShown = n;
-    if (potMesh) { potMesh.geometry.dispose(); potMesh.geometry = potGeo(n); }
-    else { potMesh = new T.Mesh(potGeo(n), mat); root.add(potMesh); }
-  };
+  const PW = .36, PY = .42;
+  BED.forEach((b, i) => {                             // each plate stands on the side of its bed that faces the aisle
+    const zc = b.z + .95 * b.dir, r = b.dir > 0 ? PW / 2 : -PW / 2;
+    plate([[b.x - r, PY - PW / 2, zc], [b.x + r, PY - PW / 2, zc], [b.x + r, PY + PW / 2, zc], [b.x - r, PY + PW / 2, zc]], i / 8, .5, (i + 1) / 8, 1);
+  });
+  { const x = FLORA_TABLE[1] + .02, y = .55, h = .15, w = .6; // Flora's name, on the front of her table, facing the door
+    plate([[x, y - h, CZ + w], [x, y - h, CZ - w], [x, y + h, CZ - w], [x, y + h, CZ + w]], 0, 0, .5, .5); }
+  const plaqueGeo = new T.BufferGeometry();
+  plaqueGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(AP), 3));
+  plaqueGeo.setAttribute('uv', new T.BufferAttribute(new Float32Array(AU), 2));
+  plaqueGeo.setIndex(AI);
+  root.add(new T.Mesh(plaqueGeo, new T.MeshBasicMaterial({ map: ctx.canvasTex(cv), side: T.DoubleSide })));
 
-  // ---- plants: a sprout that grows in steps, then the real flower (GEO_FAR, shared, never disposed)
+  // The sign over the door, readable from the garden path. Only its front side is kept, as in the other features.
+  const sign = ctx.sign('Greenhouse', 4.2, .8, '#f4fff0', '#2f7a43');
+  sign.children[0]?.removeFromParent(); sign.position.set(EAST + .2, 3.2, CZ); sign.rotation.y = Math.PI / 2; root.add(sign);
+
+  // The walls stop the player. The door is free, 4 m wide.
+  ctx.colliders.push(
+    { x0: WEST - .15, x1: WEST + .15, z0: NORTH, z1: SOUTH, y0: 0, y1: EAVE },
+    { x0: WEST, x1: EAST, z0: NORTH - .15, z1: NORTH + .15, y0: 0, y1: EAVE },
+    { x0: WEST, x1: EAST, z0: SOUTH - .15, z1: SOUTH + .15, y0: 0, y1: EAVE },
+    { x0: EAST - .15, x1: EAST + .15, z0: NORTH, z1: DOOR0, y0: 0, y1: EAVE },
+    { x0: EAST - .15, x1: EAST + .15, z0: DOOR1, z1: SOUTH, y0: 0, y1: EAVE });
+
+  // ---- Flora: a figure in one mesh. She breathes, and turns her body to the player when they are near.
+  const figure = new Mesher(), skin = '#f3c39b', apron = '#4f9c48', pants = '#3f5fa8', hair = '#7a4a2a';
+  figure.box(-.15, 0, 0, .24, .8, .28, pants).box(.15, 0, 0, .24, .8, .28, pants);   // legs
+  figure.box(0, .8, 0, .62, .68, .34, WHITE).box(0, .8, .19, .46, .62, .03, apron);  // coat and green apron
+  figure.box(-.42, .8, 0, .2, .64, .2, WHITE).box(.42, .8, 0, .2, .64, .2, WHITE);   // arms
+  figure.box(-.42, .74, 0, .18, .14, .18, skin).box(.42, .74, 0, .18, .14, .18, skin); // hands
+  figure.box(0, 1.48, 0, .16, .1, .16, skin);                                          // neck
+  figure.box(0, 1.58, 0, .36, .36, .36, skin);                                         // head
+  figure.box(0, 1.9, -.03, .38, .06, .38, hair).box(0, 1.8, -.2, .38, .3, .1, hair);  // hair
+  figure.at(new T.CylinderGeometry(.34, .34, .03, 14), 0, 1.95, 0, '#e8c36a');        // straw hat: brim
+  figure.at(new T.CylinderGeometry(.2, .2, .18, 14), 0, 1.96, 0, '#e8c36a');           // and crown
+  const lensM = new T.Matrix4().makeRotationX(Math.PI / 2);                            // round glasses: two lenses
+  for (const x of [-.09, .09]) figure.add(new T.CylinderGeometry(.065, .065, .012, 10), new T.Matrix4().copy(lensM).setPosition(x, 1.74, .19), '#55707f');
+  figure.box(-.09, 1.74, .18, .03, .03, .02, '#2b2230').box(.09, 1.74, .18, .03, .03, .02, '#2b2230'); // eyes
+  figure.box(0, 1.66, .185, .14, .025, .02, '#c0485a');                               // a smile
+  const fig = new T.Mesh(figure.build(), mat), flora = new T.Group();
+  flora.add(fig); flora.position.set(FLORA.x, 0, FLORA.z); flora.rotation.y = Math.PI / 2; // she faces +x, the door
+  root.add(flora);
+
+  // ---- the beds: the plants grow in them, one bed at a time. Each bed has a sprout and a flower, and only one shows.
   const sproutM = new Mesher(), sproutLeaf = new T.SphereGeometry(.08, 6, 4);
   sproutM.box(0, 0, 0, .025, .22, .025, '#5a9e43');
   sproutM.at(sproutLeaf, -.05, .2, 0, '#7fc35a', 0, new T.Vector3(1.4, .5, .8));
   sproutM.at(sproutLeaf, .05, .16, 0, '#8fd16a', 0, new T.Vector3(1.4, .5, .8));
   const sproutGeo = sproutM.build();
-  const spr = [], flo = [], shown = [null, null, null], stageShown = [-1, -1, -1];
-  for (let i = 0; i < 3; i++) {
-    const s = new T.Mesh(sproutGeo, mat); s.position.set(BENCH_X, TOP, POT_Z[i]); s.visible = false; root.add(s); spr.push(s);
-    const f = new T.Mesh(GEO_FAR.rose, ctx.flowerMat); f.position.set(BENCH_X, TOP, POT_Z[i]); f.rotation.y = Math.PI / 2; f.visible = false; root.add(f); flo.push(f);
-  }
+  const spr = [], flo = [], shown = Array(6).fill(null), stageShown = Array(6).fill(-1);
+  BED.forEach((b, i) => {
+    const s = new T.Mesh(sproutGeo, mat); s.position.set(b.x, BED_TOP, b.z); s.visible = false; root.add(s); spr.push(s);
+    const f = new T.Mesh(GEO_FAR.rose, ctx.flowerMat); f.position.set(b.x, BED_TOP, b.z); f.rotation.y = b.dir > 0 ? 0 : Math.PI; f.visible = false; root.add(f); flo.push(f);
+  });
   // Shapes differ in size, so scale each one so its longest side is FLOWER_H. Tall stems and wide heads both fit.
   const sizes = new Map();
   const heightScale = id => {
     let k = sizes.get(id);
     if (k === undefined) {
-      const g = GEO_FAR[id]; g.computeBoundingBox(); const b = g.boundingBox;
-      k = FLOWER_H / Math.max(1e-3, b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z); sizes.set(id, k);
+      const g = GEO_FAR[id]; g.computeBoundingBox(); const bb = g.boundingBox;
+      k = FLOWER_H / Math.max(1e-3, bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z); sizes.set(id, k);
     }
     return k;
   };
@@ -171,7 +314,7 @@ export function make(ctx) {
     return f < .5 ? Math.min(2, Math.floor(f * 6)) : 3 + Math.min(3, Math.floor((f - .5) * 8));
   };
   const show = i => {
-    const S = st(), p = i < S.pots ? S.plants[i] : null;
+    const p = st().plants[i];
     if (!p) { shown[i] = null; spr[i].visible = false; flo[i].visible = false; stageShown[i] = -1; return; }
     if (p.id !== shown[i]) { shown[i] = p.id; flo[i].geometry = GEO_FAR[p.id]; stageShown[i] = -1; }
     const s = stageOf(p);
@@ -181,23 +324,6 @@ export function make(ctx) {
     else { spr[i].visible = false; flo[i].visible = true; flo[i].scale.setScalar(BLOOM[s - 3] * heightScale(p.id)); }
   };
 
-  // A flower over the entrance, on the east beam.
-  const hang = new T.Mesh(GEO_FAR.hydrangea, ctx.flowerMat);
-  hang.position.set(EAST - .1, EAVE + .05, CZ); hang.scale.setScalar(.55 * heightScale('hydrangea'));
-  root.add(hang);
-
-  // The sign above the entrance, readable from the deck. Only its front side is kept.
-  const sign = ctx.sign('Greenhouse', 2.2, .5, '#f4fff0', '#2f7a43');
-  sign.children[0]?.removeFromParent(); sign.position.set(EAST + .12, 2.72, CZ); sign.rotation.y = Math.PI / 2; root.add(sign);
-
-
-  // Walls and the bench stop the player. The entrance and the middle stay free.
-  ctx.colliders.push(
-    { x0: WEST - .1, x1: WEST + .1, z0: NORTH - .1, z1: SOUTH + .1, y0: 0, y1: EAVE },
-    { x0: WEST - .1, x1: EAST, z0: NORTH - .1, z1: NORTH + .1, y0: 0, y1: EAVE },
-    { x0: WEST - .1, x1: EAST, z0: SOUTH - .1, z1: SOUTH + .1, y0: 0, y1: EAVE },
-    { x0: BENCH_X - .3, x1: BENCH_X + .3, z0: -16, z1: -13.4, y0: 0, y1: BENCH_TOP });
-
   // ---- names: the save's names go into D.mixNames, so every mixed flower shows its name.
   function syncNames() {
     const names = st().names;
@@ -206,10 +332,11 @@ export function make(ctx) {
   }
 
   // ---- the page helpers
-  const potNo = a => { const n = Math.floor(Number(a)); return n >= 1 && n <= F.POTS ? n : 1; };
+  const bedNo = a => { const n = Math.floor(Number(a)); return n >= 1 && n <= F.BEDS ? n : 1; };
   const parents = id => D.mixParts(id).map(x => D.BY_ID[x]);
   const pageOpen = () => !!document.querySelector('.mx');
-  let sel = { pot: 0, a: null, b: null }, armed = 0;  // the two flowers chosen for the pot, and a pot about to be dug up
+  let sel = { a: null, b: null }, armed = 0;          // the two flowers Flora has in her hands, and a bed about to be dug up
+  const BED_SPOT = (i, y) => [BED[i].x, y, BED[i].z];
 
   function pick(i) {
     const S = st(), p = S.plants[i], s = ctx.S;
@@ -220,49 +347,31 @@ export function make(ctx) {
     S.found[id] = F.countUp(S.found, id);
     S.plants[i] = F.picked(p);
     ctx.play('pick');
-    ctx.life.burst(BENCH_X, TOP + .7, POT_Z[i], ['#ffd34d', '#ffffff', '#ff8dbb'], 26, .8);
+    ctx.life.burst(BED[i].x, BED_TOP + .7, BED[i].z, ['#ffd34d', '#ffffff', '#ff8dbb'], 26, .8);
     ctx.changed();
     if (first) { ctx.ui.banner('New flower!', name); ctx.ui.open('mixname', id); }
     else ctx.ui.toast(`Picked a ${name}. It's in your hand`);
   }
 
-  // ---- the pots as targets. Each is one object, so targets() hands out the same ones.
-  const potTarget = i => ({
-    at: [BENCH_X, TOP + .6, POT_Z[i]], r: 2.4,
-    get label() { const S = st(); if (i >= S.pots) return 'Locked'; const p = S.plants[i]; return !p ? 'Mix' : p.ready ? 'Pick' : 'Growing'; },
-    get title() {
-      const S = st(), p = S.plants[i];
-      if (i >= S.pots) return `Big pot ${i + 1}`;
-      if (!p) return `Pot ${i + 1}`;
-      const [a, b] = parents(p.id); return `${a.name} in ${b.name.toLowerCase()} colours`;
-    },
-    get sub() {
-      const S = st(), p = S.plants[i];
-      if (i >= S.pots) return 'Buy it to grow more flowers';
-      if (!p) return 'Put two flowers in';
-      return p.ready ? 'Ready to pick' : `Ready in ${F.clock(p.t / Math.max(.01, D.nature.grow))}`;
-    },
-    get price() { const S = st(); return i >= S.pots ? ctx.money(F.POT_COST[i + 1]) : ''; },
-    act() {
-      const S = st(), p = S.plants[i];
-      if (i < S.pots && p && p.ready) return pick(i);
-      ctx.ui.open('mix', i + 1);
-    }
+  // ---- the beds as targets. A bed with no plant has no target. Each is one object, so targets() hands out the same ones.
+  const bedTarget = i => ({
+    at: BED_SPOT(i, 1), r: 2.4,
+    get label() { const p = st().plants[i]; return p && p.ready ? 'Pick' : 'Growing'; },
+    get title() { const p = st().plants[i]; if (!p) return `Bed ${i + 1}`; const [a, b] = parents(p.id); return `${a.name} in ${b.name.toLowerCase()} colours`; },
+    get sub() { const p = st().plants[i]; if (!p) return ''; return p.ready ? 'Ready to pick' : `Ready in ${F.clock(p.t / Math.max(.01, D.nature.grow))}`; },
+    act() { const p = st().plants[i]; if (p && p.ready) return pick(i); ctx.ui.open('mixbed', i + 1); }
   });
-  const targets = POT_Z.map((_, i) => potTarget(i));
+  const beds = BED.map((_, i) => bedTarget(i));
+  // Flora, the one you talk to. Her sub line says when a new flower is ready.
+  const talk = { at: [FLORA.x, 1.3, FLORA.z], r: 3.5, label: 'Talk', title: 'Flora',
+    get sub() { return st().plants.some(p => p && p.ready) ? 'A new flower is ready!' : 'Mixes two flowers into a new one'; },
+    act: () => ctx.ui.open('mix') };
+  const live = [];
 
   // ---- the pages
-  function lockPage(n, h) {
-    const S = st(), ok = n === S.pots + 1;
-    return `<div class="mx"><section class="box mx-panel"><h3>Big pot ${n}</h3>
-      <p>${ok ? 'Buy it to grow one more flower at a time.' : `Buy pot ${S.pots + 1} first.`}</p>
-      <p class="mx-price">${h.money(F.POT_COST[n])}</p>
-      <div class="acts">${h.btn('mix.buy:' + n, 'Buy this pot', 'main', !ok)}${h.btn('close', 'Not now', 'line')}</div></section></div>`;
-  }
-
-  function growPage(n, h) {
+  function bedPage(n, h) {                            // a bed that is growing: its picture, the time and Dig it up
     const S = st(), p = S.plants[n - 1], [a, b] = parents(p.id), grow = Math.max(.01, D.nature.grow);
-    const status = p.ready ? 'Ready now. Tap Pick on the pot.' : `Next flower in <b data-mxt="${n - 1}">${F.clock(p.t / grow)}</b>`;
+    const status = p.ready ? 'Ready now. Tap Pick on the bed.' : `Next flower in <b data-mxt="${n - 1}">${F.clock(p.t / grow)}</b>`;
     const dig = armed === n
       ? `<p class="mx-warn">Really dig it up?</p><div class="acts">${h.btn('mix.digYes:' + n, 'Yes, dig it up', 'main')}${h.btn('mix.digNo', 'No', 'line')}</div>`
       : `<div class="acts">${h.btn('mix.dig:' + n, 'Dig it up', 'bare')}</div>`;
@@ -272,8 +381,8 @@ export function make(ctx) {
       <div class="acts">${h.btn('mix.list', 'My flowers', 'line')}</div></section></div></div>`;
   }
 
-  function mixPage(n, h) {
-    const list = F.available(ctx.S.hand, ctx.S.table);
+  function floraPage(h) {                             // Flora: two flowers go in Shape and Colours, and she plants the new one
+    const S = st(), list = F.available(ctx.S.hand, ctx.S.table), full = F.firstFree(S.plants) < 0;
     const has = id => id && list.some(k => k.id === id) ? id : null;
     sel.a = has(sel.a); sel.b = has(sel.b);
     const a = sel.a, b = sel.b, mixed = a && b && !F.mixProblem(a, b) ? D.mixId(a, b) : null;
@@ -287,15 +396,17 @@ export function make(ctx) {
         ${h.icon(id)}<b>${name}</b><i>${count}</i></button>`;
     }).join('');
     let help;
-    if (list.length < 2) help = 'Bring two different flowers. Pick them in the garden, or buy them at the shop.';
+    if (full) help = '';
+    else if (list.length < 2) help = 'Bring two different flowers. Pick them in the garden, or buy them at the shop.';
     else if (!a || !b) help = 'Tap two flowers below. The first goes in Shape, the second in Colours.';
     else help = `A new flower with the shape of ${h.esc(D.BY_ID[a].name)} and the colours of ${h.esc(D.BY_ID[b].name)}. It grows in ${F.clock(F.growSeconds(mixed))}.`;
     const big = mixed ? h.icon(mixed) : '<span class="mx-q">?</span>';
-    return `<div class="mx mx-mix">
+    const say = full ? '<p class="mx-warn">All beds are full. Pick the flowers that are ready.</p>' : '<p class="mx-say">Bring me two flowers and I make a new one!</p>';
+    return `<div class="mx mx-mix">${say}
       <div class="mx-top">
         <div class="mx-slots">${slot(a, 'a', 'Shape')}${slot(b, 'b', 'Colours')}</div>
-        <div class="mx-result"><div class="mx-big">${big}</div><small>${mixed ? h.esc(D.BY_ID[mixed].name) : 'Your new flower'}</small></div>
-        <div class="mx-go">${h.btn('mix.swap', 'Swap', 'line', !a && !b)}${h.btn('mix.plant:' + n, 'Plant them', 'main', !ready)}${h.btn('mix.list', 'My flowers', 'bare')}</div>
+        <div class="mx-result"><div class="mx-big">${big}</div><small>${mixed ? h.esc(D.BY_ID[mixed].name) : 'Your new flower'}</small>${mixed ? `<small class="mx-sell">Sells for ${h.money(D.BY_ID[mixed].value)}</small>` : ''}</div>
+        <div class="mx-go">${h.btn('mix.swap', 'Swap', 'line', !a && !b)}${h.btn('mix.plant', 'Give them to Flora', 'main', !ready || full)}${h.btn('mix.list', 'My flowers', 'bare')}</div>
       </div>
       <p class="mx-help">${help}</p>
       <div class="mx-list">${kinds}</div>
@@ -303,12 +414,11 @@ export function make(ctx) {
   }
 
   const pageDefs = {
-    mix(arg, h) {
-      const S = st(), n = potNo(arg);
-      if (sel.pot !== n) { sel = { pot: n, a: null, b: null }; armed = 0; }
-      if (n > S.pots) return [`Big pot ${n}`, lockPage(n, h)];
-      if (S.plants[n - 1]) return [`Pot ${n}`, growPage(n, h)];
-      return ['Mix two flowers', mixPage(n, h)];
+    mix(arg, h) { return ['Flora', floraPage(h)]; },
+    mixbed(arg, h) {
+      const n = bedNo(arg), S = st();
+      if (!S.plants[n - 1]) return [`Bed ${n}`, `<div class="mx"><section class="box mx-panel"><h3>Bed ${n} is empty</h3><p>Give two flowers to Flora and the new one grows here.</p><div class="acts">${h.btn('mix.list', 'My flowers', 'line')}</div></section></div>`];
+      return [`Bed ${n}`, bedPage(n, h)];
     },
     mixes(arg, h) {
       const S = st(), ids = Object.keys(S.found).sort((x, y) => D.BY_ID[x].rarity - D.BY_ID[y].rarity || D.BY_ID[x].name.localeCompare(D.BY_ID[y].name));
@@ -319,7 +429,7 @@ export function make(ctx) {
       }).join('');
       return ['My flowers', `<div class="mx"><p class="mx-help">${ids.length ? 'Tap a flower to name it.' : ''}</p>${cards
         ? `<div class="mx-grid">${cards}</div>`
-        : '<section class="box mx-panel"><h3>None yet</h3><p>Put two flowers in a pot to make a new one. It shows up here.</p></section>'}</div>`];
+        : '<section class="box mx-panel"><h3>None yet</h3><p>Give two flowers to Flora to make a new one. It shows up here.</p></section>'}</div>`];
     },
     mixname(arg, h) {
       const id = String(arg), S = st(), mixed = D.mixParts(id);
@@ -347,10 +457,9 @@ export function make(ctx) {
     },
     clear(w) { if (w === 'a') sel.a = null; else sel.b = null; ctx.play('place'); ctx.changed(); },
     swap() { [sel.a, sel.b] = [sel.b, sel.a]; ctx.play('place'); ctx.changed(); },
-    plant(x) {
-      const n = potNo(x), S = st(), s = ctx.S;
-      if (n > S.pots) return ctx.no(`Buy pot ${n} first`);
-      if (S.plants[n - 1]) return ctx.no('This pot is full. Pick or dig up its flower first');
+    plant() {                                         // Give them to Flora: she plants the new one in the first free bed
+      const S = st(), s = ctx.S, n = F.firstFree(S.plants);
+      if (n < 0) return ctx.no('All beds are full. Pick the flowers that are ready.');
       if (!sel.a || !sel.b) return ctx.no('Pick two flowers first');
       const bad = F.mixProblem(sel.a, sel.b);
       if (bad) return ctx.no(bad);
@@ -358,26 +467,20 @@ export function make(ctx) {
       if (!plan) return ctx.no('Bring two different flowers');
       const id = D.mixId(sel.a, sel.b);
       s.hand = plan.hand; s.table = plan.table;
-      S.plants[n - 1] = F.newPlant(id);
-      sel = { pot: n, a: null, b: null }; armed = 0;
+      S.plants[n] = F.newPlant(id);
+      sel = { a: null, b: null }; armed = 0;
       ctx.play('place');
-      ctx.life.burst(BENCH_X, TOP + .5, POT_Z[n - 1], ['#ffd34d', '#ffffff', '#8fd16a'], 20, .7);
-      ctx.ui.close(); ctx.ui.toast(`Planted! ${D.BY_ID[id].name} grows in pot ${n}`);
+      ctx.life.burst(BED[n].x, BED_TOP + .5, BED[n].z, ['#ffd34d', '#ffffff', '#8fd16a'], 20, .7);
+      ctx.ui.close(); ctx.ui.toast(`Lovely! Look at bed ${n + 1}.`);
       ctx.changed();
     },
-    buy(x) {
-      const n = potNo(x), S = st();
-      if (n !== S.pots + 1 || n > F.POTS) return;
-      if (!ctx.spend(F.POT_COST[n])) return;
-      S.pots = n; ctx.play('up'); ctx.ui.close(); ctx.ui.banner(`Big pot ${n} is open!`, 'Put two flowers in to grow a new one'); ctx.changed();
-    },
-    dig(x) { armed = potNo(x); ctx.changed(); },
+    dig(x) { armed = bedNo(x); ctx.changed(); },
     digNo() { armed = 0; ctx.changed(); },
     digYes(x) {
-      const n = potNo(x), S = st();
+      const n = bedNo(x), S = st();
       if (!S.plants[n - 1]) return;
       S.plants[n - 1] = null; armed = 0; ctx.play('no');
-      ctx.ui.close(); ctx.ui.toast('Dug up. The pot is empty now'); ctx.changed();
+      ctx.ui.close(); ctx.ui.toast('Dug up. The bed is empty now'); ctx.changed();
     },
     list() { ctx.ui.open('mixes'); },
     open(id) { ctx.ui.open('mixname', id); },
@@ -392,19 +495,22 @@ export function make(ctx) {
   };
 
   let clockIn = 0;
-  rebuildPots(); syncNames();
-  for (let i = 0; i < 3; i++) show(i);
+  syncNames();
+  for (let i = 0; i < F.BEDS; i++) show(i);
 
   return {
     update(dt, t, playing) {
-      const S = st();
-      rebuildPots();
+      const S = st(), P = ctx.P;
+      // The house is only drawn close by, and not while the player is in the shop.
+      root.visible = !ctx.inShop() && Math.hypot(P.x - CX, P.z - CZ) < 45;
+      // The two lanterns light the inside at night, so the house glows a little warm then.
+      const glow = sky.night * .4; mat.emissive.setRGB(glow * .9, glow * .85, glow * .5); // warm, but not so much that the greens go yellow
       if (playing) {
-        for (let i = 0; i < S.pots; i++) {
+        for (let i = 0; i < F.BEDS; i++) {
           const p = S.plants[i];
           // A flower that just became ready sparkles once. The page is redrawn so it says Pick.
           if (p && F.advance(p, dt * D.nature.grow)) {
-            ctx.life.burst(BENCH_X, TOP + .6, POT_Z[i], ['#ffd34d', '#ffffff', '#ff8dbb'], 24, .8);
+            ctx.life.burst(BED[i].x, BED_TOP + .6, BED[i].z, ['#ffd34d', '#ffffff', '#ff8dbb'], 24, .8);
             if (pageOpen()) ctx.changed();
           }
         }
@@ -415,10 +521,22 @@ export function make(ctx) {
           if (el) { const p = S.plants[+el.dataset.mxt]; if (p && !p.ready) el.textContent = F.clock(p.t / Math.max(.01, D.nature.grow)); }
         }
       }
-      for (let i = 0; i < 3; i++) show(i);
+      for (let i = 0; i < F.BEDS; i++) show(i);
+      if (root.visible) {
+        // Flora breathes, and turns to the player when they are near, but not past the side of her table.
+        fig.scale.y = 1 + .012 * Math.sin(t * 2.4);
+        const dx = P.x - FLORA.x, dz = P.z - FLORA.z;
+        let want = Math.PI / 2;
+        if (Math.hypot(dx, dz) < 10) want = Math.min(Math.PI / 2 + .7, Math.max(Math.PI / 2 - .7, Math.atan2(dx, dz)));
+        flora.rotation.y += (want - flora.rotation.y) * Math.min(1, dt * 3);
+      }
     },
-    refresh() { syncNames(); rebuildPots(); for (let i = 0; i < 3; i++) show(i); },
-    targets() { return targets; },
+    refresh() { syncNames(); for (let i = 0; i < F.BEDS; i++) show(i); },
+    targets() {                                       // Flora always, and the beds that have a plant in them
+      live.length = 0; live.push(talk);
+      for (let i = 0; i < F.BEDS; i++) if (st().plants[i]) live.push(beds[i]);
+      return live;
+    },
     goal() { return null; },
     pages: pageDefs,
     actions

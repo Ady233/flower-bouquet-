@@ -209,6 +209,7 @@ export function make(ctx) {
     targets() { return [talk]; },
     goal() {
       const w = W(); if (!w.run) return null;
+      if (S().extra.helper?.florist?.job?.kind === 'wedding') return null; // the florist is on it
       // Normal orders come first, unless the wedding is nearly over.
       const busy = S().orders.some(Boolean) || S().online.riders.some(Boolean);
       if (busy && w.run.left > LAST) return null;

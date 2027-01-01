@@ -1,12 +1,14 @@
-// Mixing flowers: pots, growing, picking and names. The rules are in js/f-mix-data.js.
+// Flora's greenhouse: six beds, the growing, picking, names and old saves. The rules are in js/f-mix-data.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as D from '../js/data.js';
 import * as F from '../js/f-mix-data.js';
 
-test('pots cost 0, 2,500 and 10,000, and a fresh save has one pot', () => {
-  assert.deepEqual(F.POT_COST.slice(1), [0, 2500, 10000]);
-  assert.deepEqual(F.fresh(), { pots: 1, plants: [null, null, null], found: {}, names: {} });
+test('nothing in the greenhouse costs money: no prices, and a fresh save has six empty beds', () => {
+  assert.equal(F.POT_COST, undefined);                       // the prices of the pots are gone
+  assert.equal('POTS' in F, false);                          // and the pot count
+  assert.equal(F.BEDS, 6);
+  assert.deepEqual(F.fresh(), { plants: [null, null, null, null, null, null], found: {}, names: {} });
 });
 
 test('a flower takes 90 seconds for common parents, and more for rarer ones', () => {
@@ -15,6 +17,11 @@ test('a flower takes 90 seconds for common parents, and more for rarer ones', ()
   assert.equal(F.growSeconds(D.mixId('rose', 'iris')), 120);     // uncommon
   assert.equal(F.growSeconds(D.mixId('lily', 'poppy')), 150);    // rare
   assert.equal(F.growSeconds(D.mixId('rainbow', 'tulip')), 180); // magic
+});
+
+test('a mixed flower sells for the two parents together', () => {
+  const id = D.mixId('rose', 'iris');
+  assert.equal(D.BY_ID[id].value, D.BY_ID.rose.value + D.BY_ID.iris.value);
 });
 
 test('only normal flowers can be mixed, and never the daisy or a mixed one', () => {
@@ -72,6 +79,13 @@ test('a plant that is not growing does not move', () => {
   assert.equal(F.advance(p, 10), false); assert.equal(p.t, 0);
 });
 
+test('the first free bed is found, and a full house has none', () => {
+  assert.equal(F.firstFree(F.fresh().plants), 0);
+  const p = F.newPlant('rose_iris');
+  assert.equal(F.firstFree([p, p, null, p, null, p]), 2);   // the third bed is the first free one
+  assert.equal(F.firstFree([p, p, p, p, p, p]), -1);        // all beds full: nothing to give them to
+});
+
 test('a flower is counted up to 300 and a clock shows minutes and seconds', () => {
   assert.equal(F.countUp({}, 'rose_iris'), 1);
   assert.equal(F.countUp({ rose_iris: 300 }, 'rose_iris'), 300);
@@ -93,36 +107,48 @@ test('names keep letters of any language, digits and a few marks, and are cut to
 
 test('clean() drops bad ids, bad numbers, bad names and keys that are not flowers', () => {
   const raw = {
-    pots: 9,
     plants: [
       { id: 'rose_iris', left: 3, t: 50, ready: false },
       { id: 'rose_rose', left: 2, t: 5 },
       { id: '__proto__', left: 1, t: 1 },
-      { id: 'daisy_rose', left: 1, t: 1 }
+      { id: 'daisy_rose', left: 1, t: 1 },
+      null, null
     ],
     found: { rose_iris: 1e9, rose_rose: 3, '__proto__': 4, constructor: 2, tulip_crocus: -5, iris_lily: 7.9 },
     names: { rose_iris: '<b>Moon</b> rose', iris_lily: '   ', rose_rose: 'no', '__proto__': 'yes' }
   };
   const c = F.clean(raw);
-  assert.equal(c.pots, 3);
+  assert.equal(c.plants.length, 6);
   assert.deepEqual(c.plants[0], { id: 'rose_iris', left: 3, t: 50, ready: false });
-  assert.equal(c.plants[1], null); assert.equal(c.plants[2], null);
+  assert.deepEqual(c.plants.slice(1), [null, null, null, null, null]);
   assert.deepEqual(c.found, { rose_iris: 300, tulip_crocus: 1, iris_lily: 7 }); // a count below 1 becomes 1, bad ids go
   assert.deepEqual(c.names, { rose_iris: 'bMoonb rose' }); // < > / are not allowed
   assert.equal(Object.getPrototypeOf(c.found), Object.prototype);
   assert.equal(Object.hasOwn(c.found, '__proto__'), false);
 });
 
-test('clean() keeps plants only up to the number of pots, and makes a plant ready when its time is up', () => {
-  const raw = { pots: 2, plants: [{ id: 'tulip_crocus', left: 9, t: -4, ready: false }, null, { id: 'iris_lily', left: 1, t: 1, ready: false }] };
+test('clean() keeps every plant that is in a bed, and makes a plant ready when its time is up', () => {
+  const raw = { plants: [{ id: 'tulip_crocus', left: 9, t: -4, ready: false }, null, { id: 'iris_lily', left: 1, t: 1, ready: false }, null, null, { id: 'rose_iris', left: 2, t: 30, ready: false }] };
   const c = F.clean(raw);
-  assert.deepEqual(c.plants, [{ id: 'tulip_crocus', left: 4, t: 0, ready: true }, null, null]);
-  assert.equal(F.clean(null).pots, 1); assert.equal(F.clean('rubbish').pots, 1);
+  assert.deepEqual(c.plants, [{ id: 'tulip_crocus', left: 4, t: 0, ready: true }, null, { id: 'iris_lily', left: 1, t: 1, ready: false }, null, null, { id: 'rose_iris', left: 2, t: 30, ready: false }]);
+  assert.equal(F.clean(null).plants.length, 6); assert.equal(F.clean('rubbish').plants.every(p => p === null), true);
   assert.equal(F.clean({ plants: 'nope', found: 'nope', names: 5 }).plants.every(p => p === null), true);
 });
 
-test('clean() keeps the names of mixed flowers and a pot count in range', () => {
+test('an old save with three beds keeps its plants and gets three empty beds; old pot numbers are ignored', () => {
+  const old = { pots: 3, plants: [{ id: 'rose_iris', left: 4, t: 120, ready: false }, null, { id: 'tulip_crocus', left: 2, t: 90, ready: false }] };
+  const c = F.clean(old);
+  assert.equal(c.plants.length, 6);
+  assert.deepEqual(c.plants[0], { id: 'rose_iris', left: 4, t: 120, ready: false });
+  assert.equal(c.plants[1], null);
+  assert.deepEqual(c.plants[2], { id: 'tulip_crocus', left: 2, t: 90, ready: false });
+  assert.deepEqual(c.plants.slice(3), [null, null, null]);  // the three new beds are empty
+  assert.equal('pots' in c, false);                          // the pot count is not kept
+  const oldPlain = F.clean({ pots: 1, plants: [null, null, null] });  // an old save with one pot
+  assert.deepEqual(oldPlain.plants, Array(6).fill(null));
+});
+
+test('clean() keeps the names of mixed flowers', () => {
   const c = F.clean({ pots: 0, names: { rose_iris: 'Moon rose' }, found: { rose_iris: 2 } });
-  assert.equal(c.pots, 1); assert.deepEqual(c.names, { rose_iris: 'Moon rose' }); assert.deepEqual(c.found, { rose_iris: 2 });
-  assert.equal(F.clean({ pots: 2.9 }).pots, 2);
+  assert.deepEqual(c.names, { rose_iris: 'Moon rose' }); assert.deepEqual(c.found, { rose_iris: 2 });
 });

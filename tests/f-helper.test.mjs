@@ -121,3 +121,132 @@ test('the gardener basket is saved and cleaned: only real flower ids, at most 5'
   assert.deepEqual(F.clean({ gardener: { basket: 'x' } }).gardener.basket, []);
   assert.deepEqual(F.fresh().gardener.basket, []);
 });
+
+// --- the florist ---
+const C = D.FLOWERS.find(f => f.id !== 'daisy' && D.FLOWERS.filter(y => y.color === f.color && y.id !== 'daisy').length >= 4).color;
+const cheap = D.ofColor(C, 9);                       // cheapest first, daisy left out
+const other = D.FLOWERS.find(f => f.id !== 'daisy' && f.id !== cheap[0].id && f.color !== C);
+const job = (lines, size = 5) => ({ kind: 'customer', i: 0, lines, size, paper: 'kraft' });
+
+test('the florist costs and times', () => {
+  assert.equal(F.FLORIST_COST, 20000);
+  assert.deepEqual(F.FLORIST_UP, [12000, 40000, 100000]);
+  assert.deepEqual(F.FLORIST_EVERY, [8, 6, 4, 2.5]);
+  assert.equal(F.everyFor(F.FLORIST_EVERY, 0), 8);
+  assert.equal(F.everyFor(F.FLORIST_EVERY, 3), 2.5);
+  assert.equal(F.upCost(F.FLORIST_UP, 2), 100000);
+  assert.equal(F.upCost(F.FLORIST_UP, 3), null);
+  assert.deepEqual(F.fresh().florist, { hired: false, level: 0, job: null, items: [], paid: 0 });
+});
+
+test('a line takes the cheapest matching flower from the table first, never a mixed one', () => {
+  const mixed = D.mixId(other.id, cheap[0].id); // a mix with the colour C, and cheaper than the real ones
+  assert.ok(mixed, 'a mix can be made for the test');
+  const table = [{ id: mixed, src: 'g' }, { id: cheap[2].id, src: 'g' }, { id: cheap[0].id, src: 'g' }];
+  assert.equal(F.florNext(job([{ color: C, n: 1 }]), [], table, 9).from, 2, 'the cheapest pure one, not the mix');
+  assert.equal(F.florNext(job([{ id: cheap[2].id, n: 1 }]), [], table, 9).from, 1, 'a named flower is taken from the table');
+  assert.deepEqual(F.florNext(job([{ id: cheap[1].id, n: 1 }]), [], table, 9), { id: cheap[1].id }, 'not on the table: buy it');
+  assert.deepEqual(F.florNext(job([{ color: C, n: 1 }]), [], [{ id: mixed, src: 'g' }], 9), { id: cheap[0].id }, 'a mix never counts for a colour: buy the cheapest one');
+});
+
+test('when every line is met, a small bouquet is filled with the cheapest shop kinds, never from the table', () => {
+  const table = [{ id: cheap[3].id, src: 'g' }];
+  const items = [{ id: cheap[3].id, src: 'g' }];
+  const want = F.florNext(job([{ id: cheap[3].id, n: 1 }], 3), items, table, 9);
+  assert.equal(want.from, undefined, 'the table is not used for filling');
+  const kinds = F.fillKinds(9).map(f => f.id);
+  assert.equal(kinds.length, 3);
+  for (let k = 0; k < 6; k++) {
+    const next = F.florNext(job([{ id: cheap[3].id, n: 1 }], 12), items.concat(Array.from({ length: k }, () => ({ id: kinds[0], src: 's' }))), table, 9);
+    assert.ok(kinds.includes(next.id), 'a cheap kind');
+  }
+  assert.equal(F.florNext(job([{ id: cheap[3].id, n: 1 }], 3), items.concat([{ id: 'x', src: 's' }, { id: 'y', src: 's' }]), table, 9), null, 'complete: nothing more');
+});
+
+test('one order from start to finish: the table first, the rest bought, the cost adds up', () => {
+  const lines = [{ color: C, n: 2 }, { id: cheap[1].id, n: 1 }];
+  const j = job(lines, 5);
+  let st = { items: [], table: [{ id: cheap[0].id, src: 'g' }, { id: cheap[1].id, src: 'g' }], money: 1000 };
+  let paid = 0, steps = 0;
+  for (;;) {
+    const r = F.florTake(j, st, 9);
+    if (r.done) break;
+    assert.equal(r.short, 0);
+    paid += r.paid;
+    st = { items: r.items, table: r.table, money: r.money };
+    assert.ok(++steps < 50, 'it stops');
+  }
+  assert.equal(st.items.length, 5, 'fills to the size');
+  assert.deepEqual(D.orderMissing(lines, st.items), []);
+  assert.equal(st.table.length, 0, 'the table flowers that the order asked for are used');
+  assert.equal(st.money, 1000 - paid, 'the money goes down by exactly what was paid');
+  const bought = st.items.filter(x => x.src === 's').reduce((s, x) => s + D.shopPrice(x.id), 0);
+  assert.equal(paid, bought, 'what it cost adds up to the shop prices');
+  assert.ok(paid > 0);
+});
+
+test('not enough money: it waits and says how much is still needed, and nothing changes', () => {
+  const r = F.florTake(job([{ id: cheap[2].id, n: 1 }]), { items: [], table: [], money: 0 }, 9);
+  assert.equal(r.short, D.shopPrice(cheap[2].id));
+  assert.equal(r.paid, 0);
+  assert.equal(r.money, 0);
+  assert.deepEqual(r.items, []);
+  const ok = F.florTake(job([{ id: cheap[2].id, n: 1 }]), { items: [], table: [], money: D.shopPrice(cheap[2].id) }, 9);
+  assert.equal(ok.money, 0, 'exactly enough is enough');
+  assert.equal(ok.short, 0);
+});
+
+test('stop gives everything back and loses nothing, table first, then the hand', () => {
+  const items = [{ id: cheap[0].id, src: 's' }, { id: cheap[1].id, src: 's' }, { id: cheap[2].id, src: 's' }];
+  const nearly = Array.from({ length: D.TABLE_MAX - 1 }, () => ({ id: cheap[0].id, src: 'g' }));
+  const r = F.florStop(items, nearly, [{ id: cheap[3].id, src: 'g' }]);
+  assert.equal(r.table.length, D.TABLE_MAX, 'one goes on the nearly full table');
+  assert.equal(r.hand.length, 3, 'the hand had one; the next two go in it');
+  assert.equal(r.left.length, 0);
+  assert.equal(r.table.length + r.hand.length + r.left.length, nearly.length + 1 + items.length);
+  const full = F.florStop(items, Array.from({ length: D.TABLE_MAX }, () => ({ id: cheap[0].id, src: 'g' })), Array.from({ length: D.HAND_MAX }, () => ({ id: cheap[0].id, src: 'g' })));
+  assert.equal(full.left.length, 3, 'no room at all: they stay with the florist, not lost');
+  assert.deepEqual(full.left, items);
+});
+
+test('the order is found again by kind, place and lines, and not when it has changed', () => {
+  const list = [{ kind: 'customer', i: 1, lines: [{ id: cheap[0].id, n: 1 }] }, { kind: 'online', i: 0, lines: [{ color: C, n: 2 }] }];
+  assert.ok(F.florFind(list, { kind: 'online', i: 0, lines: [{ color: C, n: 2 }] }));
+  assert.equal(F.florFind(list, { kind: 'online', i: 1, lines: [{ color: C, n: 2 }] }), null, 'another place');
+  assert.equal(F.florFind(list, { kind: 'online', i: 0, lines: [{ color: C, n: 3 }] }), null, 'other lines');
+  assert.equal(F.florFind([], { kind: 'customer', i: 0, lines: [] }), null);
+});
+
+test('clean gives a valid florist from any rubbish, and keeps a good job', () => {
+  const bad = F.clean({ florist: { hired: 'yes', level: 9, job: { kind: 'bad', i: 7, lines: [{ id: '__proto__', n: 1 }] }, items: [{ id: '__proto__', src: 'g' }, { id: cheap[0].id, src: 'x' }, null], paid: -5 } }).florist;
+  assert.deepEqual(bad, { hired: false, level: 3, job: null, items: [], paid: 0 });
+  assert.deepEqual(F.clean({ florist: 'nonsense' }).florist, F.fresh().florist);
+  assert.deepEqual(F.clean({ gardener: { hired: true } }).florist, F.fresh().florist, 'an old save gets the starting state');
+  const job2 = F.clean({ florist: { hired: true, job: { kind: 'wedding', i: 1, title: 'Wedding', lines: [{ id: cheap[0].id, n: 2 }, { color: C, n: 1 }, { id: 'x', n: 1 }], size: 5, paper: 'hack' } } }).florist;
+  assert.equal(job2.job, null, 'one line is unknown: no job');
+  const good = F.clean({ florist: { hired: true, job: { kind: 'wedding', i: 1, title: 'Wedding', lines: [{ id: cheap[0].id, n: 2 }, { color: C, n: 1 }], size: 5, paper: 'kraft', total: 3, done: 1 }, items: [{ id: cheap[0].id, src: 'g' }, { id: '__proto__', src: 'g' }], paid: 40 } }).florist;
+  assert.deepEqual(good.job.lines, [{ id: cheap[0].id, n: 2 }, { color: C, n: 1 }]);
+  assert.equal(good.job.paper, 'kraft');
+  assert.equal(good.job.total, 3);
+  assert.deepEqual(good.items, [{ id: cheap[0].id, src: 'g' }]);
+  assert.equal(good.paid, 40);
+  assert.equal(F.clean({ florist: { job: { kind: 'customer', i: 0, lines: [{ id: cheap[0].id, n: 1 }], size: 20 } } }).florist.job, null, 'too big a bouquet');
+});
+
+test('the florist walks round the shelves, the workbench, the decor and the wedding things', () => {
+  const targets = [[8.2, -5.2], [-5.2, 8.2], [-7.8, 8.2], [4.7, 19.75], [-5.3, 19.75], [6.2, 13.7]];
+  const from = [8.2, -5.2];
+  for (const [tx, tz] of targets) {
+    const pts = F.florRoute(from[0], from[1], tx, tz);
+    let ax = from[0], az = from[1];
+    for (const [bx, bz] of pts) {
+      for (let k = 0; k <= 40; k++) {
+        const x = ax + (bx - ax) * k / 40, z = az + (bz - az) * k / 40;
+        assert.equal(F.florBlocked(x, z), false, `(${x.toFixed(2)}, ${z.toFixed(2)}) is blocked on the way to ${tx}, ${tz}`);
+      }
+      ax = bx; az = bz;
+    }
+    assert.ok(Math.hypot(ax - tx, az - tz) < 1.6, `it gets to ${tx}, ${tz}`);
+  }
+  assert.deepEqual(F.florRoute(8.2, -5.2, 8.2, -5.2), [], 'already there: nothing to walk');
+});
