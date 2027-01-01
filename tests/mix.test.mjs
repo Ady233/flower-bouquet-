@@ -5,7 +5,7 @@ import * as D from '../js/data.js';
 
 test('a mixed flower has its own value, rarity, colour and name', () => {
   const m = D.BY_ID.rose_iris, a = D.BY_ID.rose, b = D.BY_ID.iris;
-  assert.equal(m.value, Math.round((a.value + b.value) * .75)); assert.equal(m.color, b.color); assert.equal(m.rarity, Math.max(a.rarity, b.rarity)); assert.ok(m.name.length > 2);
+  assert.equal(m.value, a.value + b.value); assert.equal(m.color, b.color); assert.equal(m.rarity, Math.max(a.rarity, b.rarity)); assert.ok(m.name.length > 2);
   D.mixNames.rose_iris = 'Moon rose'; assert.equal(D.BY_ID.rose_iris.name, 'Moon rose'); delete D.mixNames.rose_iris;
 });
 
@@ -15,7 +15,7 @@ test('only two different normal flowers can be mixed', () => {
 });
 
 test('no garden flower grows in the greenhouse', () => {
-  const [x, z, r] = D.GREENHOUSE; assert.ok(D.SPOTS.every(s => Math.hypot(s.x - x, s.z - z) > r));
+  const { x0, x1, z0, z1 } = D.GREENHOUSE; assert.ok(D.SPOTS.every(s => s.x < x0 || s.x > x1 || s.z < z0 || s.z > z1));
 });
 
 test('mixed flowers stay in a save and in a bouquet', () => {

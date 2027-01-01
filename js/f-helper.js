@@ -35,7 +35,7 @@ export function make(ctx) {
   const BASKET = () => H().gardener.basket; // flower ids the gardener carries; saved, so closing the game keeps them
   const mat = new T.MeshLambertMaterial({ vertexColors: true });
   const night = () => sky.night > .5;
-  const obstacles = [...D.TREES, D.POND, D.FOUNTAIN, D.GAZEBO, D.BLANKET, D.HIVES, D.GREENHOUSE]; // [x, z, radius]
+  const obstacles = [...D.TREES, D.POND, D.FOUNTAIN, D.GAZEBO, D.BLANKET, D.HIVES]; // [x, z, radius]
 
   // A person with a mesh added to the root, so it stays with the body.
   const figure = opts => {
