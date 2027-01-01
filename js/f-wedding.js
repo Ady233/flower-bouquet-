@@ -1,9 +1,15 @@
 // Wedding orders. See FEATURES.md for what a feature can do.
 import { Mesher } from './mesher.js';
 import { person } from './people.js';
+import { hudRow } from './hudrow.js';
 import { MIN_FLOORS, LAST, step, accept, decline, handOver, wedIssues, wedPay, clock, weddingTime } from './f-wedding-data.js';
 
 export const css = `
+.wed-note { position: relative; display: none; } .playing .wed-note.on { display: block; }
+.wed-note > button { pointer-events: auto; touch-action: manipulation; min-height: 40px; padding: 0 12px; border-radius: 14px; background: #fff; color: #4a2140; font: inherit; font-size: 15px; font-weight: 600; box-shadow: 0 3px 0 #cda9b8; display: flex; align-items: center; gap: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wed-note > button svg { width: 20px; height: 20px; flex: none; } .wed-note > button .arrow { width: 12px; height: 12px; transition: transform .2s; } .wed-note.open .arrow { transform: rotate(180deg); } .wed-note.late > button { background: #c2255c; color: #fff; }
+.wed-note .wed-card { position: absolute; right: 0; top: 48px; width: 226px; box-sizing: border-box; padding: 10px 12px; border-radius: 15px; background: rgba(255, 255, 255, .94); color: #4a2140; box-shadow: 0 4px 0 #cda9b8; display: none; gap: 5px; font-size: 14px; line-height: 1.15; } .wed-note.open .wed-card { display: grid; }
+.wed-card p { margin: 0; display: grid; grid-template-columns: 30px 1fr auto; gap: 7px; align-items: center; } .wed-card h4 { margin: 0 0 2px; font-size: 15px; font-weight: 600; } .wed-card img, .wed-card .wed-plus { width: 30px; height: 30px; box-sizing: border-box; font-size: 12px; } .wed-card small { display: block; font-size: 12px; opacity: .8; } .wed-card i { font-style: normal; } .wed-card b { font-weight: 600; color: #b00040; } .wed-card .yes b { color: #237a4b; }
 .wed-rings { display: flex; gap: 8px; justify-content: center; }
 .wed-rings i { width: 22px; height: 22px; border-radius: 50%; border: 3px solid #e8638f; background: #fff; }
 .wed-rings i.on { background: #e8638f; }
@@ -139,9 +145,36 @@ export function make(ctx) {
     get sub() { const s = S(), w = W(); return s.floors < MIN_FLOORS ? 'Come back with 3 floors open' : w.run ? `${w.run.got} of ${w.run.n} bouquets done` : w.offer ? 'Has a big order for you' : 'Weddings'; },
     act: () => ctx.ui.open('wedding') };
 
+  // The timer next to the weather. Tap it (or press O) and it opens into a small card with the order, so you can read it while you shop.
+  // It counts what you already have: in your hand, on the table and in the bouquet at the workbench, or the wrapped one you hold.
+  const note = document.createElement('div'); note.className = 'wed-note'; hudRow().append(note);
+  note.innerHTML = `<button aria-expanded="false" aria-label="Wedding order"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="15" r="5.500" fill="none" stroke="#f0b429" stroke-width="2.500"/><circle cx="15" cy="15" r="5.500" fill="none" stroke="#e8638f" stroke-width="2.500"/><path d="M9 9.500 6.800 6.500 8 4.500h2l1.200 2z" fill="#7fd0ff"/></svg><span></span><svg class="arrow" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="wed-card"></div>`;
+  const noteBtn = note.querySelector('button'), noteTime = note.querySelector('span'), card = note.querySelector('.wed-card'), pics = {};
+  const pic = (set, id) => `<img src="${pics[id] ||= (set[id] || ctx.icons.daisy).toDataURL()}" alt="">`;
+  const fillCard = () => {
+    const r = W().run; if (!r || !note.classList.contains('open')) return;
+    const s = S(), mine = s.bouquet ? s.bouquet.items : [...s.hand.filter(x => x.src !== 'u'), ...s.table, ...s.bench], miss = ctx.D.orderMissing(r.lines, mine), asked = r.lines.reduce((n, l) => n + l.n, 0);
+    const row = (img, text, sub, have, n) => `<p class="${have >= n ? 'yes' : ''}">${img}<span>${text}<small>${sub}</small></span><b>${have >= n ? '✓' : `${have}/${n}`}</b></p>`;
+    const got = r.lines.map(l => l.n - (miss.find(m => m.id === l.id && m.color === l.color)?.n || 0)), others = Math.max(0, mine.length - got.reduce((a, b) => a + b, 0));
+    card.innerHTML = `<h4>${r.couple}: ${r.got} of ${r.n} done</h4>` + r.lines.map((l, i) => row(pic(ctx.icons, l.id || ctx.D.ofColor(l.color, s.floors)[0]?.id), cap(ctx.D.lineText(l)), ctx.D.lineFloors(l, s.floors), got[i], l.n)).join('')
+      + row(`<i class="wed-plus">+${r.size - asked}</i>`, `${r.size - asked} more, you choose`, `${r.size} flowers in all`, Math.min(others, r.size - asked), r.size - asked)
+      + `<p class="${s.bouquet?.paper === r.paper ? 'yes' : ''}">${pic(ctx.papers, r.paper)}<span>${paperName(r.paper)} paper</span><b>${s.bouquet?.paper === r.paper ? '✓' : ''}</b></p>`;
+  };
+  const toggle = on => { note.classList.toggle('open', on); noteBtn.setAttribute('aria-expanded', String(note.classList.contains('open'))); fillCard(); };
+  noteBtn.addEventListener('click', () => { toggle(); noteBtn.blur(); });
+  addEventListener('keydown', e => { if (e.code === 'KeyO' && !e.repeat && ctx.playing && !ctx.ui.isOpen() && W().run) toggle(); });
+  const bar = document.getElementById('goal'); bar.addEventListener('click', () => { if (W().run && /^Wedding/.test(bar.textContent)) toggle(); }); // the message at the top opens it too
+  let noteSec = -1;
+  const showNote = () => {
+    const r = W().run; note.classList.toggle('on', !!r); bar.style.pointerEvents = r ? 'auto' : ''; if (!r) { noteSec = -1; return; }
+    const sec = Math.ceil(r.left); if (sec === noteSec) return; noteSec = sec;
+    noteTime.textContent = clock(sec); note.classList.toggle('late', r.left < LAST);
+  };
+
   return {
+    refresh: fillCard,
     update(dt, t, playing) {
-      const w = W();
+      const w = W(); showNote();
       if (playing && ctx.ready) for (const e of step(w, dt, S().floors, Math.random, ctx.D)) event(e);
       planner.userData.pose(t, false);
       if (cel > 0) {
@@ -161,7 +194,7 @@ export function make(ctx) {
       // Normal orders come first, unless the wedding is nearly over.
       const busy = S().orders.some(Boolean) || S().online.riders.some(Boolean);
       if (busy && w.run.left > LAST) return null;
-      return `Wedding: ${w.run.got} of ${w.run.n} bouquets, ${clock(Math.ceil(w.run.left))} left`;
+      return `Wedding: make bouquet ${w.run.got + 1} of ${w.run.n}`; // the time is on the timer
     },
     pages: {
       wedding(arg, h) {
@@ -176,7 +209,7 @@ export function make(ctx) {
     actions: {
       accept() {
         if (!accept(W())) return;
-        const w = W(); ctx.ui.close(); ctx.ui.banner('Wedding!', `${w.run.couple} need ${w.run.n} bouquets. Good luck!`); ctx.changed();
+        const w = W(); ctx.ui.close(); ctx.ui.banner('Wedding!', `${w.run.couple} want ${w.run.n} bouquets. Tap the timer to see what they want.`); toggle(false); ctx.changed();
       },
       later() { if (decline(W())) ctx.ui.close(); ctx.changed(); },
       hand() {

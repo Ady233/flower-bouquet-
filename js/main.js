@@ -378,7 +378,7 @@ async function start(handed) {
 
   // Everything a feature may use. See FEATURES.md.
   features = makeFeatures({
-    T, scene, camera, renderer, world, D, P, A, ui, life, gallery, auction, ships, customers, person, randomLook, colliders, circles, play, money, icons, touch, lights: { hemi, sun }, canvasTex, sign, flowerMat, bouquetGeo,
+    T, scene, camera, renderer, world, D, P, A, ui, life, gallery, auction, ships, customers, person, randomLook, colliders, circles, play, money, icons, papers, touch, lights: { hemi, sun }, canvasTex, sign, flowerMat, bouquetGeo,
     get S() { return S; }, get playing() { return playing; }, get ready() { return S.tut >= TUT.length; }, inShop: () => inShop(P.x, P.z), inHall, inside: () => inShop(P.x, P.z) || inHall(),
     earn, spend, no, changed, cheer, bubble, leave, redrawGarden: () => { gardenDirty = true; }
   });
