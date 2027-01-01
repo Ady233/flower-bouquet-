@@ -2,7 +2,7 @@
 // Flour comes from the field, eggs and milk from the farm, chocolate from the factory. The rules are in f-bake-data.js. See FEATURES.md.
 import * as T from '../vendor/three.js';
 import { Mesher, merge } from './mesher.js';
-import { lyingFlowers } from './flowers3d.js';
+import { GEO_FAR, lyingFlowers } from './flowers3d.js';
 import * as D from './data.js';
 import { sky } from './sky.js';
 import { hudRow } from './hudrow.js';
@@ -117,6 +117,31 @@ function picketLine(M, x0, z0, x1, z1) {
   for (let t = .13; t < L - .05; t += .26) cb(M, x0 + ux * t, .5, z0 + uz * t, along ? .09 : .03, .7, along ? .03 : .09, '#ffffff');
 }
 
+// A sweet without its stick: the stick is the part of the flower below its head (under 0.458 m), so those triangles are dropped.
+// The head then stands on y 0, so a cake can sit on a shelf. Made once per sweet.
+const sweetCache = {};
+function sweetGeo(id) {
+  if (sweetCache[id]) return sweetCache[id];
+  const g = GEO_FAR[id], P = g.attributes.position.array, N = g.attributes.normal.array, C = g.attributes.color.array, I = g.index.array;
+  const map = new Map(), pos = [], nor = [], col = [], idx = [];
+  for (let t = 0; t < I.length; t += 3) {
+    const top = Math.max(P[I[t] * 3 + 1], P[I[t + 1] * 3 + 1], P[I[t + 2] * 3 + 1]);
+    if (top < .458) continue;
+    for (let k = 0; k < 3; k++) {
+      const v = I[t + k];
+      let m = map.get(v);
+      if (m === undefined) { m = pos.length / 3; map.set(v, m); pos.push(P[v * 3], P[v * 3 + 1] - .458, P[v * 3 + 2]); nor.push(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]); col.push(C[v * 3], C[v * 3 + 1], C[v * 3 + 2]); }
+      idx.push(m);
+    }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.BufferAttribute(new Float32Array(pos), 3)); geo.setAttribute('normal', new T.BufferAttribute(new Float32Array(nor), 3));
+  geo.setAttribute('color', new T.BufferAttribute(new Float32Array(col), 3)); geo.setIndex(idx);
+  return sweetCache[id] = geo;
+}
+// One sweet, standing on y with scale sc, added to a Mesher.
+const sweetAt = (M, id, x, y, z, sc = 1, ry = 0) => M.add(sweetGeo(id), M4(x, y, z, sc, sc, sc, 0, ry, 0));
+
 // ---- the colours: cream walls, timber, pink and mint, brick and stone
 const CREAM = '#fff3dd', CREAM2 = '#f8e4c4', TIMBER = '#8a5a3a', TIMBER_L = '#b98a60', MINT = '#bfe8d6', PINK = '#f7a8c4', PINK_D = '#e98ab0', WHITE = '#ffffff';
 const BRICK = '#b5573f', WOOD = '#d9a56a', WOOD_D = '#a87445', WOOD_L = '#f0d3a0', STONE = '#eadfca', STONE_D = '#d8c8ad', GRASS = '#9ad66b', GRASS_D = '#86cf60';
@@ -142,7 +167,7 @@ export function make(ctx) {
   const colliders = ctx.colliders, circles = ctx.circles;
 
   // ================= THE OUTSIDE: one static mesh for the house, the yard, the field and the fence
-  const O = new Mesher(), GL = new Mesher(), GLOW = new Mesher();
+  const O = new Mesher(), GL = new Mesher(), GLOW = new Mesher(), WINL = new Mesher(), WINF = new Mesher(); // WINF: the shop windows, which you can look through by day
   const wall = (xa, xb, ya, yb) => cb(O, (xa + xb) / 2, (ya + yb) / 2, z1 - .175, xb - xa, yb - ya, .35, CREAM);
   // back, left and right walls are whole
   cb(O, CX, WALL_H / 2, z0 + .175, x1 - x0, WALL_H, .35, CREAM);
@@ -166,6 +191,7 @@ export function make(ctx) {
     cb(O, w.x0, yc, fz, .1, y1 - y0, .1, WHITE); cb(O, w.x1, yc, fz, .1, y1 - y0, .1, WHITE);
     cb(O, xc, yc, fz, .06, y1 - y0, .06, WHITE); cb(O, xc, yc, fz, w.x1 - w.x0, .06, .06, WHITE);
     poly(GL, [[w.x0, y0, z1 - .17], [w.x1, y0, z1 - .17], [w.x1, y1, z1 - .17], [w.x0, y1, z1 - .17]], '#d9f3ff');
+    poly(WINF, [[w.x0, y0, z1 - .2], [w.x1, y0, z1 - .2], [w.x1, y1, z1 - .2], [w.x0, y1, z1 - .2]], '#7fb0c8');   // inside the window: blue by day, warm at night
   }
   // window boxes with flowers under each window
   const boxWithFlowers = (xa, xb) => {
@@ -207,6 +233,11 @@ export function make(ctx) {
     cb(O, fx, (y0 + y1) / 2, zc - w / 2, .1, y1 - y0, .1, WHITE); cb(O, fx, (y0 + y1) / 2, zc + w / 2, .1, y1 - y0, .1, WHITE);
     poly(GL, [[x1 - .17, y0, zc - w / 2], [x1 - .17, y0, zc + w / 2], [x1 - .17, y1, zc + w / 2], [x1 - .17, y1, zc - w / 2]], '#d9f3ff', [1, 0, 0]);
     cb(O, fx, y0 - .07, zc, .3, .14, w + .4, PINK); }
+  // a big muffin, 1.2 m high, on a plinth on the ridge: a cup, a cream dome, a cherry on top
+  cb(O, CX - 1.5, 6.69, RIDGE_Z, .9, .78, .6, STONE);
+  cy(O, CX - 1.5, 7.08, RIDGE_Z, .48, .42, '#d9a56a', 14); cy(O, CX - 1.5, 7.08, RIDGE_Z, .5, .05, '#b98a5a', 14);
+  ball(O, CX - 1.5, 7.5, RIDGE_Z, .5, '#fff1d6', .75); ball(O, CX - 1.5, 7.88, RIDGE_Z, .3, '#8fa8ea', .7);
+  ball(O, CX - 1.5, 8.18, RIDGE_Z, .12, '#ff3b5c');
   // the gables at both ends, with a timber post
   const gable = (x, n) => {
     poly(O, [[x, 3.8, z1 - .05], [x, 4, z1 - .05], [x, RIDGE_Y, RIDGE_Z], [x, 4, z0 + .05], [x, 3.8, z0 + .05]].map(p => p), CREAM, n);
@@ -228,19 +259,23 @@ export function make(ctx) {
   const roofMesh = new T.Mesh(Q.build(), new T.MeshLambertMaterial({ map: roofTex, side: T.DoubleSide }));
   root.add(roofMesh);
   cb(O, CX, RIDGE_Y + .04, RIDGE_Z, XR - XL, .1, .34, TILE_D);
-  { const zc = -80.2, y = fy(zc) + .02, n = [0, .86, .51], r = .42, M = new Mesher(); // a round dormer window on the slope
-    const q = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), new T.Vector3(...n));
-    M.add(new T.RingGeometry(0, r, 18), new T.Matrix4().compose(new T.Vector3(-22.6, y + .03, zc + .05), q, new T.Vector3(1, 1, 1)), '#fff7e8');
-    M.add(new T.TorusGeometry(r, .06, 6, 18), new T.Matrix4().compose(new T.Vector3(-22.6, y + .03, zc + .05), q, new T.Vector3(1, 1, 1)), '#ffffff');
-    M.add(new T.RingGeometry(0, .05, 6), new T.Matrix4().compose(new T.Vector3(-22.6, y + .05, zc + .06), q, new T.Vector3(1, 1, 1)), '#8a5a3a');
-    root.add(new T.Mesh(M.build(), new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }))); }
+  { // a dormer on the front slope: a little house with its own roof, and a lit window in its front
+    const dx = -22.6, zc = -80.2, w = .9, hh = .55, d = .7, yb = fy(zc) - .25;   // its bottom is buried in the roof
+    cb(O, dx, yb + hh / 2, zc, w, hh, d, CREAM);
+    const half = w / 2 + .08, L = Math.hypot(half, .45), th = Math.atan2(.45, half);
+    cb(O, dx - half / 2, yb + hh + .225, zc, L, .05, d + .1, TILE, 0, 0, th);    // the left slope
+    cb(O, dx + half / 2, yb + hh + .225, zc, L, .05, d + .1, TILE, 0, 0, -th);   // the right slope
+    poly(O, [[dx - w / 2, yb + hh, zc + d / 2 + .005], [dx + w / 2, yb + hh, zc + d / 2 + .005], [dx, yb + hh + .45, zc + d / 2 + .005]], CREAM, [0, 0, 1]);
+    poly(WINL, [[dx - .24, yb + .12, zc + d / 2 + .01], [dx + .24, yb + .12, zc + d / 2 + .01], [dx + .24, yb + .5, zc + d / 2 + .01], [dx - .24, yb + .5, zc + d / 2 + .01]], '#7fb0c8');
+    cb(O, dx, yb + .5, zc + d / 2 + .03, .6, .05, .05, WHITE); cb(O, dx, yb + .31, zc + d / 2 + .03, .05, .38, .05, WHITE);
+  }
   // the sign on the fascia: 'Bakery' and a muffin, from a picture
   const signC = document.createElement('canvas'); signC.width = 2048; signC.height = 128;
   { const g = signC.getContext('2d'); g.fillStyle = PINK; g.fillRect(0, 0, 2048, 128);
     g.fillStyle = '#fff3dd'; g.beginPath(); g.roundRect(20, 14, 2008, 100, 50); g.fill();
-    g.fillStyle = '#6b3a24'; g.font = '600 92px Fredoka, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Bakery', 1024, 68);
-    g.fillStyle = '#d9a56a'; g.beginPath(); g.moveTo(1560, 120); g.lineTo(1600, 60); g.lineTo(1640, 120); g.closePath(); g.fill();
-    g.fillStyle = '#fff1d6'; g.beginPath(); g.ellipse(1600, 62, 34, 26, 0, Math.PI, 0); g.fill(); g.fillStyle = '#3f4fb5'; g.beginPath(); g.arc(1592, 56, 5, 0, 7); g.arc(1610, 60, 5, 0, 7); g.fill(); }
+    g.fillStyle = '#6b3a24'; g.font = '700 118px Fredoka, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Bakery', 1024, 66);
+    g.fillStyle = '#d9a56a'; g.beginPath(); g.moveTo(1520, 124); g.lineTo(1556, 52); g.lineTo(1692, 52); g.lineTo(1728, 124); g.closePath(); g.fill();
+    g.fillStyle = '#fff1d6'; g.beginPath(); g.ellipse(1624, 60, 62, 46, 0, Math.PI, 0); g.fill(); g.fillStyle = '#3f4fb5'; g.beginPath(); g.arc(1600, 50, 9, 0, 7); g.arc(1640, 56, 9, 0, 7); g.arc(1620, 34, 7, 0, 7); g.fill(); }
   const signTex = ctx.canvasTex(signC);
   const SG = new Quads(); SG.quad([XL + .7, 3.14, EAVE_F + .05], [XR - .7, 3.14, EAVE_F + .05], [XR - .7, 3.72, EAVE_F + .05], [XL + .7, 3.72, EAVE_F + .05], [0, 0, 1]);
   root.add(new T.Mesh(SG.build(), new T.MeshLambertMaterial({ map: signTex })));
@@ -278,6 +313,21 @@ export function make(ctx) {
   cy(O, PX, 0, PZ, .03, 2.3, WOOD_D); O.add(CONE, M4(PX, 2.35, PZ, 1.3, .5, 1.3), PINK_D); ball(O, PX, 2.62, PZ, .08, WHITE);
   circles.push([PX, PZ, .55]);
   cy(O, -14.5, 0, -72.5, .05, 1.4, WOOD_D); cb(O, -14.5, 1.3, -72.45, 1.3, .4, .06, PINK);
+  // the blackboard easel on the path: 'Today: muffins and cakes'
+  { const ex = -17.9, ez = -71.4;
+    rod(O, [ex - .5, 0, ez + .35], [ex - .5, 1.3, ez], .05, WOOD_D); rod(O, [ex + .5, 0, ez + .35], [ex + .5, 1.3, ez], .05, WOOD_D);
+    rod(O, [ex - .5, .55, ez + .05], [ex + .5, .55, ez + .05], .04, WOOD_D);
+  }
+  // the big standing sign by the north fence: 'Bakery' in letters a metre high, readable from the garden
+  cy(O, -33.9, 0, -71.25, .08, 2.9, WOOD_D); cy(O, -28.5, 0, -71.25, .08, 2.9, WOOD_D);
+  cb(O, -31.2, 2.35, -71.27, 5.6, 1.4, .06, WOOD_D);
+  circles.push([-33.9, -71.25, .15], [-28.5, -71.25, .15]);
+  // the herb bed by the fence: soil, and bushes of green and purple herbs
+  cb(O, -12.0, .1, -76.4, 1.8, .2, .9, '#7a5a3b'); colliders.push({ x0: -12.9, x1: -11.1, z0: -76.85, z1: -75.95, y0: 0, y1: .6 });
+  for (let i = 0; i < 12; i++) ball(O, -12.7 + (i % 4) * .45, .3 + (i % 2) * .04, -76.7 + Math.floor(i / 4) * .35, .17, i % 3 ? '#5fae4c' : '#9b7fd6', .8);
+  // loaves in a basket by the door
+  cy(O, -16.4, 0, -77.0, .32, .22, '#d9a56a', 14); circles.push([-16.4, -77.0, .36]);
+  for (let i = 0; i < 4; i++) ball(O, -16.4 + (i % 2 - .5) * .22, .3 + Math.floor(i / 2) * .05, -77.0 + (i % 2 ? .08 : -.08), .12, ['#e8b56a', '#d9a05a'][i % 2], .5);
   // flower pots by the gate
   for (const [x, z] of [[-17.6, -75.6], [-23.2, -75.6]]) { cy(O, x, 0, z, .3, .36, '#d9825a'); cy(O, x, .34, z, .27, .04, '#5b4030'); for (let k = 0; k < 5; k++) ball(O, x + Math.cos(k * 1.3) * .15, .56 + (k % 2) * .08, z + Math.sin(k * 1.3) * .15, .1, ['#ff8dbb', '#ffd34d', '#57ad4a', '#ffffff'][k % 4]); circles.push([x, z, .35]); }
 
@@ -302,133 +352,269 @@ export function make(ctx) {
     { x0: DOOR.x1, x1: x1, z0: z1 - .35, z1: z1, y0: 0, y1: 2 }
   );
 
-  // ================= THE INSIDE: a warm room with the oven, the work table, the mixer, the shelves and the shop counter.
-  // The inside group is only drawn when the player is within 20 m.
+  // ================= THE INSIDE: a warm, full room. The inside group is only drawn when the player is within 20 m.
   const IG = new T.Group(); IG.name = 'bakery-inside'; root.add(IG);
+  const tmpM = new T.Matrix4(), ID_Q = new T.Quaternion();
   const I = new Mesher();
-  // the floor: wooden boards, and checked tiles by the oven
-  for (let x = IN.x0, k = 0; x < IN.x1; x += .57, k++) cb(I, x + .28, .025, CZ, .56, .03, IN.z1 - IN.z0, k % 2 ? WOOD : '#e6b67f');
-  for (let i = 0; i < 8; i++) for (let j = 0; j < 6; j++) cb(I, IN.x0 + .25 + i * .5, .045, IN.z0 + .25 + j * .5, .47, .03, .47, (i + j) % 2 ? PINK : '#fff8ee');
-  // the walls inside: mint boards at the bottom, a pink stripe higher up, and the ceiling
+  const insideMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, emissive: new T.Color(0, 0, 0) });
+  const EMIT_NIGHT = new T.Color(.1, .06, .03);       // a little warm light at night, not yellow all over
+  const W = IN.x1 - IN.x0, Dp = IN.z1 - IN.z0;
+  // the dark base: one closed board under the floor, and closed walls, so no light can shine through a seam
+  cb(I, CX, .01, CZ, W + .04, .02, Dp + .04, WOOD_D);
+  cb(I, IN.x0 + .01, 1.9, CZ, .02, 3.72, Dp, CREAM);                  // left wall
+  cb(I, IN.x1 - .01, 1.9, CZ, .02, 3.72, Dp, CREAM);                  // right wall
+  cb(I, CX, 1.9, IN.z0 + .01, W, 3.72, .02, CREAM);                   // back wall
+  // the front wall, with the door and the two windows left open, and curtains at the windows
+  const front = (xa, xb, ya, yb, c, d = .02) => cb(I, (xa + xb) / 2, (ya + yb) / 2, IN.z1 - d / 2, xb - xa, yb - ya, d, c);
+  front(IN.x0, LWIN.x0, 0, 3.74, CREAM); front(LWIN.x0, LWIN.x1, 0, LWIN.y0, CREAM); front(LWIN.x0, LWIN.x1, LWIN.y1, 3.74, CREAM); front(LWIN.x1, DOOR.x0, 0, 3.74, CREAM);
+  front(DOOR.x1, WIN.x0, 0, 3.74, CREAM); front(WIN.x0, WIN.x1, 0, WIN.y0, CREAM); front(WIN.x0, WIN.x1, WIN.y1, 3.74, CREAM); front(WIN.x1, IN.x1, 0, 3.74, CREAM); front(DOOR.x0, DOOR.x1, DOOR.h, 3.74, CREAM);
+  for (const w of [LWIN, WIN]) {
+    const L = w.x1 - w.x0; cb(I, (w.x0 + w.x1) / 2, w.y1 + .12, IN.z1 - .12, L + .3, .05, .05, WOOD_D);
+    for (let k = 0; k < 5; k++) for (const s of [-1, 1]) cb(I, (s < 0 ? w.x0 : w.x1) - s * (.02 + k * .1), (w.y0 + w.y1) / 2 + .03, IN.z1 - .1 - (k % 2) * .03, .1, w.y1 - w.y0 + .12, .04, k % 2 ? '#fff6f9' : PINK);
+    for (let k = 0; k < Math.round(L / .22); k++) cb(I, w.x0 + .11 + k * .22, w.y1 - .06, IN.z1 - .1 - (k % 2) * .03, .2, .26, .03, k % 2 ? '#fff6f9' : PINK);
+  }
+  // the floor: wooden boards that overlap, and checked tiles by the oven
+  for (let x = IN.x0, k = 0; x < IN.x1; x += .57, k++) cb(I, x + .28, .035, CZ, .6, .03, Dp, k % 2 ? WOOD : '#e6b67f');
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 6; j++) cb(I, IN.x0 + .25 + i * .5, .06, IN.z0 + .25 + j * .5, .47, .03, .47, (i + j) % 2 ? PINK : '#fff8ee');
+  // the walls: mint boards at the bottom and a pink stripe above, in front of the cream walls
   const wallIn = (xc, zc, w, d) => { cb(I, xc, .5, zc, w, 1, d, MINT); cb(I, xc, 2.3, zc, w, .15, d, PINK); };
-  wallIn(CX, IN.z0 + .03, IN.x1 - IN.x0, .05); wallIn(IN.x0 + .03, CZ, .05, IN.z1 - IN.z0); wallIn(IN.x1 - .03, CZ, .05, IN.z1 - IN.z0);
-  cb(I, (IN.x0 + DOOR.x0) / 2, .5, IN.z1 - .03, DOOR.x0 - IN.x0, 1, .05, MINT); cb(I, (IN.x0 + DOOR.x0) / 2, 2.3, IN.z1 - .03, DOOR.x0 - IN.x0, .15, .05, PINK);
-  cb(I, (DOOR.x1 + IN.x1) / 2, .5, IN.z1 - .03, IN.x1 - DOOR.x1, 1, .05, MINT); cb(I, (DOOR.x1 + IN.x1) / 2, 2.3, IN.z1 - .03, IN.x1 - DOOR.x1, .15, .05, PINK);
-  cb(I, CX, 3.72, CZ, IN.x1 - IN.x0, .05, IN.z1 - IN.z0, CREAM2);
-  for (const z of [-87, -84, -81, -78.6]) cb(I, CX, 3.575, z, IN.x1 - IN.x0, .26, .24, WOOD_D);
-  for (const x of [-24, -20, -16]) cb(I, x, 3.575, CZ, .24, .26, IN.z1 - IN.z0, WOOD_D);
-  // two pendant lamps over the work table, at the lights of the game (y 3.3)
-  const LAMPS = [[-22.5, -83], [-17.5, -83]];
-  for (const [x, z] of LAMPS) { rod(I, [x, 3.7, z], [x, 3.5, z], .03, '#6b5a4a'); I.add(CYL_OPEN, M4(x, 3.42, z, .2, .22, .2), PINK); ball(I, x, 3.28, z, .1, '#fff9e0'); }
-  // the brick oven on the back wall, with an arched iron door, a glass window and a flue
+  wallIn(CX, IN.z0 + .045, W, .05); wallIn(IN.x0 + .045, CZ, .05, Dp); wallIn(IN.x1 - .045, CZ, .05, Dp);
+  for (const [a, b] of [[IN.x0, LWIN.x0 - .2], [LWIN.x1 + .2, DOOR.x0], [DOOR.x1, WIN.x0 - .2]]) front(a, b, 2.225, 2.375, PINK, .07);
+  front(IN.x0, DOOR.x0, 0, .88, MINT, .07); front(DOOR.x1, IN.x1, 0, .88, MINT, .07);
+  cb(I, CX, 3.72, CZ, W, .05, Dp, CREAM2);                             // the ceiling
+  for (const z of [-87, -84, -81, -78.6]) cb(I, CX, 3.575, z, W, .26, .24, WOOD_D);
+  for (const x of [-24, -20, -16]) cb(I, x, 3.575, CZ, .24, .26, Dp, WOOD_D);
+  // bunting under the ceiling: two strings with little pennants
+  for (const [z, cols] of [[-86.9, ['#f7a8c4', '#fff1d6', '#8fd8b5', '#ffd166']], [-79.3, ['#9fc6ff', '#ffd166', '#f7a8c4', '#8fd8b5']]]) {
+    for (let k = 0; k < 12; k++) {
+      const x = -25.2 + k * 0.95, x2 = x + .95, y = 3.3 - .18 * Math.sin(Math.PI * (k + .5) / 12), y2 = 3.3 - .18 * Math.sin(Math.PI * (k + 1.5) / 12);
+      rod(I, [x, y, z], [x2, y2, z], .015, '#6b5a4a');
+      poly(I, [[x + .1, y - .01, z], [x + .75, y - .01, z], [x + .42, y - .42, z]], cols[k % 4], [0, 0, 1]);
+    }
+  }
+  // the two pendant lamps over the work table: big shades of warm glass, at the real lights (y 3.3)
+  for (const [x, z] of [[-22.5, -83], [-17.5, -83]]) { rod(I, [x, 3.7, z], [x, 3.5, z], .03, '#6b5a4a'); ball(GLOW, x, 3.33, z, .13, '#ffe9b0'); I.add(CYL_OPEN, M4(x, 3.43, z, .3, .26, .3), PINK); }
+  // the brick oven: a rounded dome of single bricks in several reds, a wide arch, a big glass door, a shelf with a kettle
   const OV = { x: -24.1, z: -86.3 };
-  // the body is brick on every side but the front: the front is the glass door, and the cavity inside is where the cakes are
   cb(I, -25.25, 1.1, OV.z, .7, 2.2, 2.6, BRICK);            // left side
   cb(I, -22.95, 1.1, OV.z, .7, 2.2, 2.6, BRICK);            // right side
   cb(I, OV.x, 1.1, -87.25, 1.6, 2.2, .7, BRICK);            // back
   cb(I, OV.x, .12, OV.z, 1.6, .24, 2.6, BRICK);             // bottom
   cb(I, OV.x, 2.0, OV.z, 1.6, .5, 2.6, BRICK);              // top, under the dome
-  ball(I, OV.x, 2.2, OV.z, 1.45, BRICK, .45);               // the dome
-  cb(I, OV.x, 1.99, -85.02, 1.9, .06, .1, IRON); cb(I, OV.x, .23, -85.02, 1.9, .06, .1, IRON);
+  const BRICKS = ['#b5573f', '#c4664a', '#a24b35', '#cf7457', '#b85c43'];
+  I.add(new T.SphereGeometry(1, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), M4(OV.x, 2.2, OV.z, 1.46, .8, 1.27), '#8f4230'); // the dome: a closed shell, dark like mortar, and bricks laid on it in rows
+  for (let r = 0; r < 6; r++) {
+    const el = .1 + r * .25, n = Math.max(1, Math.round(15 * Math.cos(el)));
+    for (let c = 0; c < n; c++) {
+      const az = (c + (r % 2) * .5) / n * Math.PI * 2, up = new T.Vector3(Math.cos(el) * Math.cos(az) / 1.46, Math.sin(el) / .8, Math.cos(el) * Math.sin(az) / 1.27).normalize(), side = new T.Vector3(-Math.sin(az), 0, Math.cos(az)), fwd = new T.Vector3().crossVectors(side, up);
+      const m = new T.Matrix4().makeBasis(side.multiplyScalar(Math.PI * 2 * 1.36 * Math.cos(el) / n * .9), up.multiplyScalar(.07), fwd.multiplyScalar(.27)).setPosition(OV.x + Math.cos(el) * Math.cos(az) * 1.46, 2.2 + Math.sin(el) * .8, OV.z + Math.cos(el) * Math.sin(az) * 1.27);
+      I.add(BOX, m, BRICKS[(r * 3 + c * 2) % BRICKS.length]);
+    }
+  }
+  I.add(new T.TorusGeometry(.98, .1, 6, 16, Math.PI), M4(OV.x, 2.2, -85.02, 1, .55, 1, 0, 0, 0), '#a24b35'); // the brick arch over the door, standing on the two sides
+  cb(I, OV.x, .99, -85.02, 1.9, .06, .1, IRON); cb(I, OV.x, .23, -85.02, 1.9, .06, .1, IRON);
   cb(I, -24.9, .99, -85.02, .06, 1.5, .1, IRON); cb(I, -23.3, .99, -85.02, .06, 1.5, .1, IRON);
   I.add(new T.TorusGeometry(.8, .06, 6, 14, Math.PI), M4(OV.x, 1.75, -85.02), IRON);
   cy(I, -23.1, 2.5, OV.z, .12, 1.3, COPPER);
-  for (let k = 0; k < 4; k++) cb(I, OV.x - 1.0 + k * .66, .2, -85.02, .3, .1, .1, '#e6a88a');   // the bricks under the door
-  GLOW.add(BOX, M4(OV.x, 1.0, -86.87, 1.6, 1.5, .03), '#ff9a4d');                            // the inside of the oven glows
-  poly(GL, [[-24.9, .24, -84.99], [-23.3, .24, -84.99], [-23.3, 1.75, -84.99], [-24.9, 1.75, -84.99]], '#ffffff');   // the glass of the door
+  cb(I, -22.25, 1.75, -85.2, .9, .06, .42, WOOD_D); cb(I, -22.25, 1.5, -85.2, .06, .5, .06, WOOD_D);   // the shelf on the oven's side
+  ball(I, -22.25, 1.9, -85.2, .14, '#d9825a', .9); cy(I, -22.25, 1.75, -85.2, .14, .0 + .15, '#c0793f', 10);
+  rod(I, [-22.1, 2.0, -85.2], [-21.85, 2.28, -85.2], .03, COPPER_D); ball(I, -21.8, 2.3, -85.2, .05, COPPER_D);  // the copper kettle
+  // wood under the oven and beside it, and a bread shovel leaning on the front
+  for (const [y, z] of [[.1, -84.5], [.27, -84.5], [.1, -84.75]]) cb(I, -24.1 + (y > .2 ? .05 : 0), y, z, 2.0, .2, .2, '#b98a5a');
+  for (const [x, y] of [[-21.7, .11], [-21.7, .29], [-21.5, .11]]) cb(I, x, y, -84.6, .2, .2, .9, '#b98a5a');
+  rod(I, [-22.2, .05, -84.3], [-23.0, 1.5, -84.95], .035, WOOD_L); cb(I, -23.05, 1.55, -84.98, .28, .46, .04, '#e8d3a6', 0, 0, .3);
+  // the oven glass and the glow inside
+  GLOW.add(BOX, M4(OV.x, 1.0, -86.87, 1.6, 1.5, .03), '#ff9a4d');
+  poly(GL, [[-24.9, .24, -84.99], [-23.3, .24, -84.99], [-23.3, 1.75, -84.99], [-24.9, 1.75, -84.99]], '#ffffff');
   colliders.push({ x0: OV.x - 1.5, x1: OV.x + 1.5, z0: -87.6, z1: -85.0, y0: 0, y1: 2.6 });
-  // the shelves on the left wall, with bread, jars and cake boxes
-  const SH = { x0: IN.x0, x1: IN.x0 + .62, z0: -84.2, z1: -78.8 };
-  for (const y of [.95, 1.65, 2.35]) cb(I, (SH.x0 + SH.x1) / 2, y, (SH.z0 + SH.z1) / 2, SH.x1 - SH.x0, .05, SH.z1 - SH.z0, WOOD_D);
+  // the shelves on the left wall, full of bread, jars, cake boxes and a basket of baguettes
+  const SH = { x0: IN.x0, x1: IN.x0 + .62, z0: -84.2, z1: -78.8 }, SHX = (SH.x0 + SH.x1) / 2;
+  for (const y of [.95, 1.65, 2.35]) cb(I, SHX, y, (SH.z0 + SH.z1) / 2, SH.x1 - SH.x0, .05, SH.z1 - SH.z0, WOOD_D);
   for (let s = 0; s < 3; s++) for (let k = 0; k < 5; k++) {
-    const y = [.95, 1.65, 2.35][s] + .025, z = -83.6 + k * .95, x = (SH.x0 + SH.x1) / 2, kind = (s + k) % 3;
-    if (kind === 0) ball(I, x, y, z, .16, '#e8b56a', .6);
-    else if (kind === 1) cy(I, x, y, z, .1, .24, ['#ffd0e0', '#d6f5e2', '#fff1c2'][k % 3]);
-    else { cb(I, x, y + .12, z, .42, .24, .4, PINK); cb(I, x, y + .12, z, .44, .05, .06, WHITE); }
+    const y = [.95, 1.65, 2.35][s] + .025, z = -83.7 + k * .95, kind = (s * 2 + k) % 5;
+    if (kind === 0) { ball(I, SHX, y + .1, z, .17, '#e8b56a', .55); cb(I, SHX, y + .05, z, .01, .01, .01, '#000000'); }  // round bread
+    else if (kind === 1) { cy(I, SHX, y, z, .1, .26, ['#ff8dbb', '#b9a6ff', '#ffd34d', '#8fd8b5'][k % 4], 10); cy(I, SHX, y + .26, z, .105, .04, WOOD_L, 10); }   // jar of sweets
+    else if (kind === 2) { cb(I, SHX, y + .12, z, .42, .24, .4, PINK); cb(I, SHX, y + .12, z, .44, .05, .06, WHITE); }   // cake box with a ribbon
+    else if (kind === 3) { ball(I, SHX, y + .08, z, .2, '#d9a05a', .4); cb(I, SHX, y + .05, z, .01, .01, .01, '#000000'); }   // a loaf
+    else { for (let c = 0; c < 3; c++) cy(I, SHX, y, z - .2 + c * .2, .06, .1, WHITE, 6); }   // a row of cups
   }
+  cy(I, SHX, .0, -79.5, .24, .05, WOOD_L, 14);                      // a basket of baguettes on the bottom edge
+  for (let b = 0; b < 4; b++) cy(I, SHX, .05, -79.7 + b * .1, .045, .5, '#e0a85c', 6);
   colliders.push({ x0: SH.x0, x1: SH.x1, z0: SH.z0, z1: SH.z1, y0: 0, y1: 2.6 });
-  // the flour sacks by the front-left corner, and the tiered cake stand on a little table
-  for (const [x, z] of [[-24.4, -79.4], [-23.5, -79.1], [-24.1, -80.3]]) { ball(I, x, 0, z, .34, SACK, .8); cb(I, x, .28, z, .3, .04, .3, '#d9b98a', 0, 0, 0); circles.push([x, z, .34]); }
+  // the blackboard on the back wall, with a wooden frame and a ladle rack beside it
+  cb(I, -19.9, 1.65, IN.z0 + .03, 4.1, 1.25, .04, WOOD_D);
+  for (const x of [-21.95, -17.85]) cb(I, x, 1.65, IN.z0 + .05, .1, 1.25, .04, WOOD_D);
+  cb(I, -19.9, 1.04, IN.z0 + .05, 4.1, .1, .04, WOOD_D); cb(I, -19.9, 2.27, IN.z0 + .05, 4.1, .1, .04, WOOD_D);
+  rod(I, [-17.6, 2.15, IN.z0 + .12], [-16.4, 2.15, IN.z0 + .12], .04, WOOD_D);
+  for (const [x, c] of [[-17.3, COPPER], [-16.9, COPPER_D], [-16.5, COPPER]]) { rod(I, [x, 2.15, IN.z0 + .12], [x, 1.9, IN.z0 + .12], .02, '#6b5a4a'); ball(I, x, 1.8, IN.z0 + .12, .11, c, .7); }
+  // the tall glass cabinet in the back-right corner, with cakes and muffins on three shelves (no sticks: they stand in the cabinet)
+  const CB = { x0: -15.9, x1: -14.4, z0: -87.5, z1: -85.6, h: 2.3 };
+  cb(I, (CB.x0 + CB.x1) / 2, .15, (CB.z0 + CB.z1) / 2, CB.x1 - CB.x0, .3, CB.z1 - CB.z0, CREAM);
+  cb(I, (CB.x0 + CB.x1) / 2, CB.h + .03, (CB.z0 + CB.z1) / 2, CB.x1 - CB.x0 + .06, .06, CB.z1 - CB.z0 + .06, WOOD);
+  for (const y of [.9, 1.5]) cb(I, (CB.x0 + CB.x1) / 2, y, (CB.z0 + CB.z1) / 2, CB.x1 - CB.x0, .05, CB.z1 - CB.z0, WOOD);
+  for (const z of [CB.z0 + .03, CB.z1 - .03]) cb(I, (CB.x0 + CB.x1) / 2, 1.3, z, CB.x1 - CB.x0, 2.0, .06, WOOD_D);   // the sides
+  cb(I, CB.x1 - .03, 1.3, (CB.z0 + CB.z1) / 2, .06, 2.0, CB.z1 - CB.z0, WOOD_D);                                   // the back
+  poly(GL, [[CB.x0 + .02, .3, CB.z0 + .05], [CB.x0 + .02, .3, CB.z1 - .05], [CB.x0 + .02, CB.h, CB.z1 - .05], [CB.x0 + .02, CB.h, CB.z0 + .05]], '#d9f3ff', [-1, 0, 0]);   // the glass front
+  const CAKE_IDS = ['muffin.strawberry', 'cake.strawberry', 'muffin.blueberry', 'cake.lemon', 'muffin.choco', 'cake.rainbow', 'muffin.vanilla', 'cake.choco', 'muffin.blueberry'];
+  CAKE_IDS.forEach((id, n) => {                                     // three shelves of three: each one on its shelf top
+    const row = Math.floor(n / 3), col = n % 3, y = [.3, .9, 1.5][row] + .05, z = -87.05 + col * .55;
+    sweetAt(I, id, CB.x0 + .45, y, z, .62);
+  });
+  // the long counter with its glass front: cakes under glass, a tray, a cash register and a jar of cookies
+  cb(I, -16.0, .46, -78.85, 2.8, .92, .9, CREAM);
+  cb(I, -16.0, .94, -78.85, 2.8, .06, .9, WHITE);
+  cb(I, -16.0, .6, -79.32, 2.8, .1, .04, PINK);
+  cb(I, -15.35, .985, -78.9, 1.1, .03, .8, WOOD);
+  for (const [x, z, w, d] of [[-15.35, -79.3, 1.1, .05], [-15.35, -78.5, 1.1, .05], [-15.9, -78.9, .05, .8], [-14.8, -78.9, .05, .8]]) cb(I, x, 1.04, z, w, .08, d, WOOD_L);
+  cb(I, -14.85, 1.10, -79.05, .5, .26, .3, '#8fa7b5');                     // the cash register, on the counter top
+  cb(I, -14.85, 1.275, -79.05, .42, .06, .22, '#2f3b45', -.3);
+  for (let k = 0; k < 6; k++) cb(I, -14.98 + (k % 3) * .12, 1.25, -79.18 + Math.floor(k / 3) * .1, .06, .03, .06, ['#ff8dbb', '#ffd34d', '#8fd8b5'][k % 3]);
+  poly(GL, [[-17.4, .99, -79.28], [-16.3, .99, -79.28], [-16.3, 1.45, -79.28], [-17.4, 1.45, -79.28]], '#d9f3ff');
+  poly(GL, [[-17.4, 1.45, -79.28], [-16.3, 1.45, -79.28], [-16.3, 1.45, -78.45], [-17.4, 1.45, -78.45]], '#d9f3ff', [0, 1, 0]);
+  poly(GL, [[-17.4, .99, -79.28], [-17.4, 1.45, -79.28], [-17.4, 1.45, -78.45], [-17.4, .99, -78.45]], '#d9f3ff', [-1, 0, 0]);
+  poly(GL, [[-16.3, .99, -79.28], [-16.3, 1.45, -79.28], [-16.3, 1.45, -78.45], [-16.3, .99, -78.45]], '#d9f3ff', [1, 0, 0]);
+  for (const [i, id] of ['muffin.vanilla', 'cake.choco', 'muffin.blueberry', 'cake.lemon'].entries()) sweetAt(I, id, -17.05 + (i % 2) * .5, .97, -79.05 + Math.floor(i / 2) * .45 - .1, .42);
+  colliders.push({ x0: -17.4, x1: -14.6, z0: -79.35, z1: -78.4, y0: 0, y1: 2 });
+  // a basket of baguettes on the floor by the counter end
+  cy(I, -14.6, .0, -80.3, .2, .1, WOOD_L, 10);
+  // the copper pans hang on the right wall, by the counter
+  rod(I, [-14.45, 2.95, -84.6], [-14.45, 2.95, -82.9], .05, WOOD_D);
+  for (const [z, s] of [[-84.3, 1], [-83.5, .85]]) { I.add(CYL[14], M4(-14.45, 2.62, z, .22 * s, .05, .22 * s, 0, 0, Math.PI / 2), s > .95 ? COPPER : COPPER_D); rod(I, [-14.45, 2.95, z], [-14.45, 2.8, z], .03, WOOD_D); }
+  // the clock and a framed picture on the right wall
+  { const x = IN.x1, z = -81.4, y = 2.86; I.add(CYL[14], M4(x - .05, y, z, .36, .08, .36, 0, 0, Math.PI / 2), PINK_D); I.add(CYL[14], M4(x - .08, y, z, .3, .05, .3, 0, 0, Math.PI / 2), '#fff7e8');
+    for (let k = 0; k < 12; k++) cb(I, x - .11, y + Math.cos(k * .5236) * .25, z + Math.sin(k * .5236) * .25, .01, .03, .03, WOOD_D);
+    rod(I, [x - .12, y, z], [x - .12, y + .2, z], .025, '#4a2140'); rod(I, [x - .12, y, z], [x - .12, y + .04, z - .13], .025, '#4a2140');
+    for (const [pz, c, d] of [[-80.5, '#cfeafc', '#ff8fb5'], [-82.3, '#fff1c9', '#a98bf0']]) { cb(I, x - .04, 1.68, pz, .05, .84, .68, WOOD_L); cb(I, x - .07, 1.68, pz, .03, .7, .54, c); // pictures of a cupcake
+      cb(I, x - .09, 1.5, pz, .02, .16, .2, d); for (const [dy, w] of [[.12, .3], [.21, .22], [.29, .12]]) cb(I, x - .09, 1.5 + dy, pz, .02, .09, w, '#ffffff'); ball(I, x - .09, 1.87, pz, .04, '#e8323f'); } }
+  // the big mixer, pink enamel, closer to the table
+  const MX = { x: -17.2, z: -84.3 };
+  cy(I, MX.x, 0, MX.z, .6, .18, PINK, 14); cy(I, MX.x, .18, MX.z, .48, .97, PINK, 14);
+  I.add(CYL_OPEN, M4(MX.x, 1.32, MX.z, .46, .34, .46), STEEL);                       // the steel bowl, open at the top
+  cb(I, MX.x, 1.75, MX.z, .9, .35, .7, PINK); cb(I, MX.x, 1.55, MX.z, .3, .2, .3, PINK_D);
+  circles.push([MX.x, MX.z, .6]);
+  // the table: a big wooden top on four legs (legs run from the floor up to the top), with things on it
+  const TB = { x0: -21.3, x1: -18.7, z0: -83.55, z1: -82.45 }, TT = .95;
+  cb(I, -20, TT, -83, TB.x1 - TB.x0, .08, TB.z1 - TB.z0, WOOD);
+  for (const [x, z] of [[-21.1, -83.4], [-18.9, -83.4], [-21.1, -82.6], [-18.9, -82.6]]) cb(I, x, TT / 2, z, .12, TT - .04, .12, WOOD_D);
+  const TOP = .99;
+  cy(I, -20.6, TOP, -83.1, .26, .16, COPPER, 14); cy(I, -20.6, TOP, -83.1, .24, .02, COPPER_D, 14);   // copper bowl with dough
+  ball(I, -20.6, TOP + .14, -83.1, .14, '#f7e7c2', .7);
+  cy(I, -19.85, TOP, -82.75, .15, .08, WHITE, 14); for (const [x, z] of [[-19.9, -82.78], [-19.8, -82.7], [-19.88, -82.68]]) ball(I, x, TOP + .1, z, .045, '#fff4d6', .75);   // egg bowl with eggs
+  cy(I, -19.25, TOP, -83.25, .08, .16, WHITE, 10); rod(I, [-19.25, TOP + .08, -83.25], [-19.08, TOP + .16, -83.25], .03, WHITE);   // milk jug
+  rod(I, [-19.6, TOP + .055, -82.6], [-19.0, TOP + .055, -82.6], .11, WOOD_L);                  // rolling pin on the dough
+  cy(I, -19.3, TOP, -82.6, .2, .03, '#f3d9a6', 10);                                               // dough on the board
+  for (const [x, z] of [[-21.0, -82.7], [-20.85, -82.62]]) I.add(new T.TorusGeometry(.06, .012, 5, 10), M4(x, TOP + .02, z, 1, 1, 1, Math.PI / 2, 0, 0), '#ff8dbb');   // cookie cutters
+  cb(I, -21.0, TOP + .1, -83.3, .24, .02, .18, '#e8d3a6', -.35);                               // cookbook on its stand
+  cb(I, -21.0, TOP + .04, -83.3, .06, .1, .15, WOOD_D);
+  // an open flour bag on the floor by the table corner
+  ball(I, -21.55, .2, -81.95, .24, '#fff8ee', .95); cy(I, -21.55, .36, -81.95, .15, .1, '#f3e6cf', 10); ball(I, -21.55, .46, -81.95, .13, '#ffffff', .4);
+  colliders.push({ x0: TB.x0, x1: TB.x1, z0: TB.z0, z1: TB.z1, y0: 0, y1: 2 });
+  // the small table by the rug with two stools and a cake under a glass dome
+  const ST = { x: -18.0, z: -80.7 };
+  cy(I, ST.x, 0, ST.z, .07, .7, WOOD_D); cy(I, ST.x, .7, ST.z, .42, .06, PINK_D, 14);
+  cy(I, ST.x, .76, ST.z, .2, .03, WHITE, 14);
+  sweetAt(I, 'cake.rainbow', ST.x, .79, ST.z, .55);
+  ball(GL, ST.x, .79, ST.z, .3, '#ffffff', .7);                                  // a glass dome over the cake
+  for (const sz of [-1, 1]) { cy(I, ST.x, 0, ST.z + sz * .55, .14, .42, PINK, 10); cy(I, ST.x, .42, ST.z + sz * .55, .16, .05, WHITE, 10); }
+  circles.push([ST.x, ST.z, .45], [ST.x, ST.z - .55, .2], [ST.x, ST.z + .55, .2]);
+  // the round rug with a cream ring, under the table
+  cy(I, -19.9, .045, -80.4, 1.3, .02, '#ffc2d6', 14); cy(I, -19.9, .07, -80.4, .9, .02, '#fff8ee', 14);
+  // the sacks of flour by the front-left corner: a separate instanced mesh (see SACKS), and a tied top
+  for (const [x, z] of [[-24.4, -79.4], [-23.5, -79.1], [-24.1, -80.3]]) { cy(I, x, .52, z, .06, .08, WOOD_L, 6); circles.push([x, z, .36]); }
+  // wooden crates of fruit beside the door
+  for (const [x, z, kinds] of [[-22.0, -79.0, 'apple'], [-22.0, -80.1, 'lemon']]) {
+    cb(I, x, .15, z, .62, .3, .46, WOOD);
+    for (let k = 0; k < 6; k++) { const fx = x - .18 + (k % 3) * .18, fz = z - .1 + Math.floor(k / 3) * .2; if (kinds === 'apple') ball(I, fx, .37, fz, .08, k % 2 ? '#e8463c' : '#ff6b5a'); else ball(I, fx, .36, fz, .08, k % 2 ? '#ffd84a' : '#ffe98a', .7); }
+    circles.push([x, z, .36]);
+  }
+  // the tiered cake stand, and the little table it stands on: the cake's stand is at the shelf end
   cy(I, -23.2, 0, -81.6, .1, .75, WOOD_L); cy(I, -23.2, .75, -81.6, .55, .06, PINK_D, 14);
   cy(I, -23.2, .81, -81.6, .42, .05, CREAM, 14); cy(I, -23.2, .86, -81.6, .28, .05, PINK, 14); cy(I, -23.2, .91, -81.6, .14, .05, CREAM, 14);
   for (let k = 0; k < 6; k++) { const a = k * 1.05, x = -23.2 + Math.cos(a) * .3, z = -81.6 + Math.sin(a) * .3; cy(I, x, .96, z, .07, .05, CREAM, 6); ball(I, x, 1.03, z, .08, ['#ff8dbb', '#ffe23d', '#ffffff'][k % 3]); }
   circles.push([-23.2, -81.6, .6]);
-  // the work table in the middle, with a copper bowl, dough and a rolling pin
-  const TB = { x0: -21.3, x1: -18.7, z0: -83.55, z1: -82.45 };
-  cb(I, -20, .95, -83, TB.x1 - TB.x0, .08, TB.z1 - TB.z0, WOOD);
-  for (const [x, z] of [[-21.1, -83.4], [-18.9, -83.4], [-21.1, -82.6], [-18.9, -82.6]]) cb(I, x, .475, z, .12, .95, .12, WOOD_D);   // legs from the floor up to the top
-  cy(I, -20.4, .99, -83.1, .26, .16, COPPER, 14); cy(I, -20.4, .99, -83.1, .24, .02, COPPER_D, 14);
-  ball(I, -20.4, 1.14, -83.1, .14, '#f7e7c2', .7);
-  rod(I, [-19.5, 1.05, -82.75], [-18.9, 1.05, -82.75], .12, WOOD_L);
-  colliders.push({ x0: TB.x0, x1: TB.x1, z0: TB.z0, z1: TB.z1, y0: 0, y1: 2 });
-  // the mixer on its pink stand, at the back right
-  const MX = { x: -16.3, z: -86.4 };
-  cy(I, MX.x, 0, MX.z, .35, .15, PINK, 14); cy(I, MX.x, .15, MX.z, .09, 1.45, CREAM); cy(I, MX.x, 1.05, MX.z, .4, .5, STEEL, 14);
-  cb(I, MX.x, 1.8, MX.z, .6, .3, .5, PINK); cb(I, MX.x + .1, 1.6, MX.z, .3, .1, .3, PINK_D);
-  circles.push([MX.x, MX.z, .55]);
-  // the copper pans hang on the right wall
-  rod(I, [-14.45, 2.95, -86.5], [-14.45, 2.95, -83.3], .05, WOOD_D);
-  for (const [z, s] of [[-86, 1], [-85.1, .85], [-84.2, 1.05], [-83.4, .9]]) { I.add(CYL[14], M4(-14.45, 2.62, z, .22 * s, .05, .22 * s, 0, 0, Math.PI / 2), s > .95 ? COPPER : COPPER_D); rod(I, [-14.45, 2.95, z], [-14.45, 2.8, z], .03, WOOD_D); }
-  // the shop counter under the big window, with a glass case for the cakes and a wooden tray
-  cb(I, -16.0, .46, -78.85, 2.8, .92, .9, CREAM);
-  cb(I, -16.0, .94, -78.85, 2.8, .06, .9, WHITE);
-  cb(I, -16.0, .6, -79.32, 2.8, .1, .04, PINK);
-  cb(I, -15.35, 1.0, -78.9, 1.1, .04, .8, WOOD);
-  for (const [x, z, w, d] of [[-15.35, -79.3, 1.1, .05], [-15.35, -78.5, 1.1, .05], [-15.9, -78.9, .05, .8], [-14.8, -78.9, .05, .8]]) cb(I, x, 1.05, z, w, .08, d, WOOD_L);
-  // the case: a pane at the front, one on top and one on each side
-  poly(GL, [[-17.4, .99, -79.28], [-16.05, .99, -79.28], [-16.05, 1.45, -79.28], [-17.4, 1.45, -79.28]], '#d9f3ff');
-  poly(GL, [[-17.4, 1.45, -79.28], [-16.05, 1.45, -79.28], [-16.05, 1.45, -78.45], [-17.4, 1.45, -78.45]], '#d9f3ff', [0, 1, 0]);
-  poly(GL, [[-17.4, .99, -79.28], [-17.4, 1.45, -79.28], [-17.4, 1.45, -78.45], [-17.4, .99, -78.45]], '#d9f3ff', [-1, 0, 0]);
-  poly(GL, [[-16.05, .99, -79.28], [-16.05, 1.45, -79.28], [-16.05, 1.45, -78.45], [-16.05, .99, -78.45]], '#d9f3ff', [1, 0, 0]);
-  colliders.push({ x0: -17.4, x1: -14.6, z0: -79.35, z1: -78.4, y0: 0, y1: 2 });
+  colliders.push({ x0: CB.x0, x1: CB.x1, z0: CB.z0, z1: CB.z1, y0: 0, y1: 2.4 });
+  // a pink cushion chair by the counter end
+  cb(I, -14.9, .42, -81.9, .6, .1, .6, PINK_D); cb(I, -14.9, .9, -82.2, .6, .5, .08, '#ffd6e5'); for (const a of [-.24, .24]) { cb(I, -14.9 + a, .2, -81.66, .07, .4, .07, WOOD_D); cb(I, -14.9 + a, .55, -82.2, .07, 1.1, .07, WOOD_D); }
+  circles.push([-14.9, -81.9, .35]);
   // ---- the moving parts. Each one is its own small mesh, so only the working step moves.
-  const hook = new T.Group(); hook.position.set(MX.x, 1.6, MX.z);   // the dough hook turns round in the mixer
-  { const H = new Mesher(); rod(H, [0, 0, 0], [.26, -.45, 0], .07, '#dcdcdc'); rod(H, [.26, -.45, 0], [.3, -.6, 0], .06, '#dcdcdc'); hook.add(new T.Mesh(H.build(), vc())); }
+  const hook = new T.Group(); hook.position.set(MX.x, 1.5, MX.z);   // the dough hook turns round in the mixer bowl
+  { const H = new Mesher(); rod(H, [0, 0, 0], [.26, -.3, 0], .07, '#dcdcdc'); rod(H, [.26, -.3, 0], [.3, -.42, 0], .06, '#dcdcdc'); hook.add(new T.Mesh(H.build(), vc())); }
   IG.add(hook);
   // the cakes in the oven, rising in the glow while they bake
   const ovenCakes = new T.Mesh(new T.BufferGeometry(), ctx.flowerMat); ovenCakes.visible = false; IG.add(ovenCakes);
-  // the tray's sweets, and the cake display in the case: shown as they lie
+  // the tray's sweets: shown as they lie
   const trayMesh = new T.Mesh(new T.BufferGeometry(), ctx.flowerMat); trayMesh.visible = false; IG.add(trayMesh);
   const TRAY = { x: -15.35, z: -78.9, y: 1.03 };
-  const caseMesh = new T.Mesh(lyingFlowers(F.kindsOf('muffin').concat(F.kindsOf('cake')).map(id => ({ id })), [{ x0: -17.3, x1: -16.15, z0: -79.2, z1: -78.5, y: 1.0 }]), ctx.flowerMat);
-  IG.add(caseMesh);
-  // the oven glow, and the lantern: their colour warms with the night
+  // the oven glow and the warm windows: their colour warms with the night
   const GLOW_MAT = new T.MeshLambertMaterial({ vertexColors: true, emissive: new T.Color('#ff7a2a'), emissiveIntensity: .2 });
   const glowMesh = new T.Mesh(GLOW.build(), GLOW_MAT); root.add(glowMesh);
-  const GLASS = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: .32, depthWrite: false, side: T.DoubleSide });
+  const WIN_MAT = new T.MeshLambertMaterial({ vertexColors: true, color: '#ffffff', emissive: new T.Color('#ffb347'), emissiveIntensity: 0 });
+  const winMesh = new T.Mesh(WINL.build(), WIN_MAT); root.add(winMesh); const shopWin = new T.Mesh(WINF.build(), WIN_MAT); root.add(shopWin);
+  const GLASS = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: .3, depthWrite: false, side: T.DoubleSide });
   const glass = new T.Mesh(GL.build(), GLASS); root.add(glass);
+  // the sacks of flour: one instanced mesh, each with the word Flour on it
+  const sackC = document.createElement('canvas'); sackC.width = 256; sackC.height = 256;
+  { const g = sackC.getContext('2d'); g.fillStyle = '#fbf3df'; g.fillRect(0, 0, 256, 256);
+    g.fillStyle = '#f7a8c4'; g.fillRect(0, 60, 256, 26); g.fillRect(0, 170, 256, 26);
+    g.fillStyle = '#6b3a24'; g.font = '600 62px Fredoka, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Flour', 128, 128); }
+  const sackTex = ctx.canvasTex(sackC);
+  const SACKS = new T.InstancedMesh(new T.SphereGeometry(1, 16, 10), new T.MeshLambertMaterial({ map: sackTex }), 3);
+  [[-24.4, -79.4], [-23.5, -79.1], [-24.1, -80.3]].forEach(([x, z], i) => { tmpM.compose(new T.Vector3(x, .27, z), ID_Q, new T.Vector3(.34, .27, .34)); SACKS.setMatrixAt(i, tmpM); });
+  SACKS.frustumCulled = false; IG.add(SACKS);
+  // the blackboard: 'Today: muffins and cakes' with a chalk drawing
+  const boardC = document.createElement('canvas'); boardC.width = 512; boardC.height = 170;
+  { const g = boardC.getContext('2d'); g.fillStyle = '#2f4a3a'; g.fillRect(0, 0, 512, 170);
+    g.fillStyle = '#f7f3e8'; g.font = '600 38px Fredoka, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText('Today:', 24, 50); g.fillText('muffins and cakes', 24, 110);
+    g.strokeStyle = '#f7f3e8'; g.lineWidth = 4; g.beginPath(); g.ellipse(430, 100, 52, 30, 0, 0, Math.PI * 2); g.stroke(); g.beginPath(); g.ellipse(430, 80, 30, 18, 0, Math.PI, 0); g.stroke(); g.fillStyle = '#ff8dbb'; g.fillRect(400, 40, 60, 10); }
+  const boardTex = ctx.canvasTex(boardC);
+  const BQ = new Quads(); BQ.quad([-21.8, 1.1, IN.z0 + .09], [-18.0, 1.1, IN.z0 + .09], [-18.0, 2.2, IN.z0 + .09], [-21.8, 2.2, IN.z0 + .09], [0, 0, 1]);
+  const boardMesh = new T.Mesh(BQ.build(), new T.MeshLambertMaterial({ map: boardTex })); IG.add(boardMesh);
+  // the same blackboard on the easel and the big sign, outside (their pictures are drawn here)
+  const EQ = new Quads(); EQ.quad([-18.5, .8, -71.36], [-17.3, .8, -71.36], [-17.3, 1.25, -71.36], [-18.5, 1.25, -71.36], [0, 0, 1]);
+  root.add(new T.Mesh(EQ.build(), new T.MeshLambertMaterial({ map: boardTex })));
+  const bigC = document.createElement('canvas'); bigC.width = 1040; bigC.height = 240;
+  { const g = bigC.getContext('2d'); g.fillStyle = PINK; g.fillRect(0, 0, 1040, 240);
+    g.fillStyle = '#fff3dd'; g.beginPath(); g.roundRect(14, 14, 1012, 212, 60); g.fill();
+    g.fillStyle = '#6b3a24'; g.font = '700 170px Fredoka, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Bakery', 500, 128);
+    g.fillStyle = '#d9a56a'; g.beginPath(); g.moveTo(838, 200); g.lineTo(862, 110); g.lineTo(966, 110); g.lineTo(990, 200); g.closePath(); g.fill();
+    g.fillStyle = '#fff1d6'; g.beginPath(); g.ellipse(914, 108, 50, 40, 0, Math.PI, 0); g.fill(); g.fillStyle = '#3f4fb5'; g.beginPath(); g.arc(898, 96, 8, 0, 7); g.arc(930, 100, 8, 0, 7); g.fill(); }
+  const bigTex = ctx.canvasTex(bigC);
+  const BG = new Quads(); BG.quad([-33.8, 1.75, -71.18], [-28.6, 1.75, -71.18], [-28.6, 2.95, -71.18], [-33.8, 2.95, -71.18], [0, 0, 1]);
+  root.add(new T.Mesh(BG.build(), new T.MeshLambertMaterial({ map: bigTex })));
   // the steam from the chimney, while the oven is on
   const steamMat = new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .75, depthWrite: false });
   const steam = new T.InstancedMesh(new T.IcosahedronGeometry(.5, 0), steamMat, 8);
   steam.count = 8; steam.frustumCulled = false; steam.visible = false; root.add(steam);
-  // the wall and the roof, the fence, the yard, the mixer, the oven
+  // the wall and the roof, the fence, the yard, the oven: the outside is always drawn
   root.add(new T.Mesh(O.build(), vc()));
-  IG.add(new T.Mesh(I.build(), vc()));
+  IG.add(new T.Mesh(I.build(), insideMat));
 
-  // ================= THE WHEAT: six patches, one instanced mesh of stalks that sway. Each patch ripens in 120 s of playing.
-  const PATCHES = F.PATCHES, PX_N = 21, PZ_N = 3, PER = PX_N * PZ_N, NW = PATCHES * PER;
-  const stalk = new Mesher();
-  stalk.add(new T.CylinderGeometry(.012, .018, 1, 4, 1, true).translate(0, .5, 0), undefined, '#ffffff');
-  stalk.add(new T.CylinderGeometry(.036, .012, .16, 4, 1, true).translate(0, 1.0, 0), undefined, '#ffffff');
-  const wheat = new T.InstancedMesh(stalk.build(), new T.MeshLambertMaterial({ vertexColors: true }), NW);
+  // ================= THE WHEAT: six patches of 90 plants each, one instanced mesh of stalks with ears that sway.
+  // Each patch ripens in 120 s of playing: green and short, then tall and golden.
+  const PATCHES = F.PATCHES, PX_N = 15, PZ_N = 6, PER = PX_N * PZ_N, NW = PATCHES * PER;
+  const plant = new Mesher();
+  plant.add(new T.CylinderGeometry(.01, .016, 1, 4, 1, true).translate(0, .5, 0), undefined, '#ffffff');        // the stalk
+  plant.add(new T.IcosahedronGeometry(.045, 0).scale(.8, 1.9, .8).translate(0, 1.07, 0), undefined, '#ffffff');  // the ear of grains
+  const wheat = new T.InstancedMesh(plant.build(), new T.MeshLambertMaterial({ vertexColors: true }), NW);
   wheat.frustumCulled = false; root.add(wheat);
-  const patchZ = p => -87.2 + p * 2.05, patchX = (i) => -36.7 + i * .33;
-  const sw = new Float32Array(NW * 3);   // each stalk: its base x and z, and its own height factor
+  const patchZ = p => -87.2 + p * 2.05;
+  const sw = new Float32Array(NW * 3);   // each plant: its base x and z, and its own height factor
   for (let p = 0; p < PATCHES; p++) for (let i = 0; i < PX_N; i++) for (let k = 0; k < PZ_N; k++) {
     const n = (p * PX_N + i) * PZ_N + k;
-    sw[n * 3] = patchX(i); sw[n * 3 + 1] = patchZ(p) + (k - 1) * .3; sw[n * 3 + 2] = .92 + .16 * (((n * 9301 + 49297) % 233280) / 233280);
+    sw[n * 3] = -36.7 + i * .47; sw[n * 3 + 1] = patchZ(p) + (k - 2.5) * .22; sw[n * 3 + 2] = .9 + .2 * (((n * 9301 + 49297) % 233280) / 233280);
   }
-  const lastG = Array(PATCHES).fill(-1), tmpC = new T.Color(), tmpP = new T.Vector3(), tmpQ = new T.Quaternion(), tmpS = new T.Vector3(), tmpM = new T.Matrix4(), ID_Q = new T.Quaternion();
-  const paintPatch = (p, g) => {             // the colour of a patch: pale stubble, green, then golden when ripe
+  const lastG = Array(PATCHES).fill(-1), tmpC = new T.Color(), tmpP = new T.Vector3(), tmpQ = new T.Quaternion(), tmpS = new T.Vector3();
+  const GOLDS = [new T.Color('#f2c14e'), new T.Color('#e9a93a'), new T.Color('#f7d36a')];
+  const paintPatch = (p, g) => {             // pale stubble, then green, then two or three golds when ripe
     for (let j = 0; j < PER; j++) {
       const n = p * PER + j;
-      if (g < .5) tmpC.copy(WHEAT_C.stub).lerp(WHEAT_C.green, g * 2); else tmpC.copy(WHEAT_C.green).lerp(WHEAT_C.gold, (g - .5) * 2);
+      if (g < .5) tmpC.copy(WHEAT_C.stub).lerp(WHEAT_C.green, g * 2);
+      else tmpC.copy(WHEAT_C.green).lerp(GOLDS[(j * 7) % 3], (g - .5) * 2);
       wheat.setColorAt(n, tmpC);
     }
     wheat.instanceColor.needsUpdate = true;
   };
   for (let n = 0; n < NW; n++) wheat.setColorAt(n, WHEAT_C.stub);
-  const patchPos = p => new T.Vector3(-33.2, .7, patchZ(p));
 
   // the wheat target: a ripe patch gives flour
   const wheatT = Array.from({ length: PATCHES }, (_, p) => ({
@@ -463,7 +649,8 @@ export function make(ctx) {
     const items = ovenItems(), key = items.length ? items[0].id + items.length : '';
     if (key === ovenKey) return; ovenKey = key;
     ovenCakes.geometry.dispose();
-    ovenCakes.geometry = items.length ? lyingFlowers(items, [{ x0: -24.75, x1: -23.45, z0: -86.7, z1: -85.3, y: .3 }]) : new T.BufferGeometry();
+    if (items.length) { const M = new Mesher(); [[-24.5, -86.4], [-23.7, -86.4], [-24.5, -85.6], [-23.7, -85.6]].forEach(([x, z], i) => sweetAt(M, items[0].id, x, .26, z, .5, i)); ovenCakes.geometry = M.build(); }
+    else ovenCakes.geometry = new T.BufferGeometry();
     ovenCakes.scale.set(1, 1, 1); ovenCakes.position.set(0, 0, 0);
     ovenCakes.visible = items.length > 0;
   };
@@ -602,6 +789,8 @@ export function make(ctx) {
       const night = sky.night;
       // the light inside and the warm glow of the oven, the lantern and the case at night
       GLOW_MAT.emissiveIntensity = .15 + night * .35 + (S.batch ? .2 + .15 * Math.sin(t * 6) : 0);
+      shopWin.visible = night > .3 && P.z > z1; WIN_MAT.emissiveIntensity = night * 1.5;                                    // the windows glow warm at night
+      insideMat.emissive.copy(EMIT_NIGHT).multiplyScalar(night);               // cosy light inside at night
       // wheat, and how it grows while playing
       if (playing) F.growWheat(S, d);
       updateWheat(t, dt, playing, S);
