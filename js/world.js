@@ -89,7 +89,7 @@ export function buildWorld(scene) {
   const flat = (x, y, z, w, d, c) => M.at(plane, x, y, z, c, 0, V(w, 1, d));
 
   // --- ground and street ---
-  flat(0, -.02, 0, 160, 160, '#8ccf63');
+  flat(0, -.02, -45, 260, 250, '#8ccf63'); // reaches well past the windmill, the farm and the greenhouse
   flat(0, 0, 14, 90, 8, '#e6dccf'); flat(0, 0, 24, 160, 12, '#5d6170');
   for (let i = -9; i <= 9; i++) { flat(i * 4, .01, 24, 2, .22, '#f6e58d'); flat(i * 4, .011, 14, .06, 8, '#cfc3b4'); }
   M.box(0, 0, 18.1, 160, .14, .3, '#cfc6bb'); M.box(0, 0, 30, 160, .14, .3, '#cfc6bb');
@@ -332,7 +332,7 @@ export function buildWorld(scene) {
   for (let i = 0; i < 14; i++) put(GEO_FAR[['daffodil', 'gerbera', 'hydrangea', 'lily', 'anemone', 'marigold', 'iris'][i % 7]], 10.9 + (i % 7) * .37, 1, -13.42 - Math.floor(i / 7) * .36, null, i, 1);
   box(12, .72, -13.6, 2.7, .28, .8, '#e2b07a'); box(12, 1, -13.6, 2.58, .015, .68, '#6b4630');
   prop(Y, 'signpost', 4.4, -15.4); circles.push([4.4, -15.4, .2]); [['Pond', 1.9, -.05], ['Picnic', 1.4, .05], ['Gallery', 2.38, .02]].forEach(([t, y, x]) => { const s = sign(t, .8, .26, '#e98a63', '#fffaf0'); s.position.set(4.4 + x, y, -15.26); scene.add(s); });
-  prop(Y, 'barn', 47, -30, -Math.PI / 2); /* the windmill is in f-choco.js */
+  /* the barn is in f-farm.js */ /* the windmill is in f-choco.js */
   // fence and hedges
   const pick = (x, z, along) => { box(x, 0, z, along ? .34 : .08, 1.2, along ? .08 : .34, '#ffffff'); };
   for (let x = -YARD.x; x <= YARD.x; x += .75) if (x < MILL.gate[0] - .1 || x > MILL.gate[1] + .1) pick(x, YARD.far, true);

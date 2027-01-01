@@ -249,7 +249,7 @@ export function make(ctx) {
   for (const s of [-1, 1]) outM.box(cx + s * 1.6, 0, cz + R + .03, .36, 1.25, .36, STONE_DARK);
   // The tower tapers from radius 5 at the bottom to 3.7 at the top (y 15.6), with bands of wood.
   const TOP = 15.6, rAt = y => 5 - (y - BASE_TOP) * (1.3 / (TOP - BASE_TOP));
-  put(outM, new T.CylinderGeometry(3.7, 5, TOP - BASE_TOP, 18), cx, (TOP + BASE_TOP) / 2, cz, WOOD);
+  put(outM, new T.CylinderGeometry(3.7, 5, TOP - BASE_TOP, 18, 1, true), cx, (TOP + BASE_TOP) / 2, cz, WOOD);
   for (const y of [5.8, 7.6, 12.6, 14.6]) put(outM, new T.CylinderGeometry(rAt(y) + .06, rAt(y) + .06, .12, 18, 1, false), cx, y, cz, WOOD_D);
   // the gallery round the tower, with posts and a rail
   cyl(outM, 5.6, 5.6, .24, 24, cx, 9.0, cz, WOOD_D);

@@ -192,8 +192,8 @@ export const YARD = { x: 30, near: -16.5, far: -70 };
 export const POND = [-17, -32, 6.4], FOUNTAIN = [0, -30, 1.3], GAZEBO = [0, -60, 4.2], BLANKET = [13, -45, 2.4], HIVES = [-24, -58, 1.9];
 // The greenhouse where flowers are mixed: a big building behind the fence on the left of the garden. Its door is in the fence, from door[0] to door[1] along z.
 export const GREENHOUSE = { x0: -44.4, x1: -30.4, z0: -34, z1: -18, door: [-28, -24] };
-// Right of the garden: the farm round the barn, and behind it the windmill with the chocolate factory. gate = the opening in the fence.
-export const FARM = { x0: 30.4, x1: 62, z0: -50, z1: -14, gate: [-36, -32] };
+// Right of the garden: the farm with its barn, and behind it the windmill with the chocolate factory. gate = the opening in the fence.
+export const FARM = { x0: 30.4, x1: 62, z0: -50, z1: -14, gate: [-36, -32], barn: { x0: 42, x1: 56, z0: -37, z1: -25, door: [-33.2, -28.8] } }; // the barn's door is on its garden side, at x0
 export const MILL = { x: 16, z: -83, r: 7.5, gate: [14, 18] };
 export const TREES = [[17, -28, 1.7], [-25, -19, 1.1], [26, -18, 1.2], [-26, -45, 1.3], [25, -52, 1.2], [18, -65, 1.25], [-14, -66, 1.15], [-9, -47, .95], [8, -20, .85]];
 const maxSpots = 210;
