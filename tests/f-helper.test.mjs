@@ -136,7 +136,7 @@ test('the florist costs and times', () => {
   assert.equal(F.everyFor(F.FLORIST_EVERY, 3), 2.5);
   assert.equal(F.upCost(F.FLORIST_UP, 2), 100000);
   assert.equal(F.upCost(F.FLORIST_UP, 3), null);
-  assert.deepEqual(F.fresh().florist, { hired: false, level: 0, job: null, items: [], paid: 0 });
+  assert.deepEqual(F.fresh().florist, { hired: false, level: 0, job: null, items: [], paid: 0, got: 0 });
 });
 
 test('a line takes the cheapest matching flower from the table first, never a mixed one', () => {
@@ -219,7 +219,7 @@ test('the order is found again by kind, place and lines, and not when it has cha
 
 test('clean gives a valid florist from any rubbish, and keeps a good job', () => {
   const bad = F.clean({ florist: { hired: 'yes', level: 9, job: { kind: 'bad', i: 7, lines: [{ id: '__proto__', n: 1 }] }, items: [{ id: '__proto__', src: 'g' }, { id: cheap[0].id, src: 'x' }, null], paid: -5 } }).florist;
-  assert.deepEqual(bad, { hired: false, level: 3, job: null, items: [], paid: 0 });
+  assert.deepEqual(bad, { hired: false, level: 3, job: null, items: [], paid: 0, got: 0 });
   assert.deepEqual(F.clean({ florist: 'nonsense' }).florist, F.fresh().florist);
   assert.deepEqual(F.clean({ gardener: { hired: true } }).florist, F.fresh().florist, 'an old save gets the starting state');
   const job2 = F.clean({ florist: { hired: true, job: { kind: 'wedding', i: 1, title: 'Wedding', lines: [{ id: cheap[0].id, n: 2 }, { color: C, n: 1 }, { id: 'x', n: 1 }], size: 5, paper: 'hack' } } }).florist;
@@ -249,4 +249,9 @@ test('the florist walks round the shelves, the workbench, the decor and the wedd
     assert.ok(Math.hypot(ax - tx, az - tz) < 1.6, `it gets to ${tx}, ${tz}`);
   }
   assert.deepEqual(F.florRoute(8.2, -5.2, 8.2, -5.2), [], 'already there: nothing to walk');
+});
+
+test('the gardener can walk from the door to every flower spot and back', () => {
+  const all = F.gardenObstacles(); for (const o of all) assert.ok(Array.isArray(o) && o.length === 3 && o.every(Number.isFinite), JSON.stringify(o));
+  for (const s of D.SPOTS) for (const r of [F.route(0, -11.6, s.x, s.z, all), F.route(s.x, s.z, 0, -11.6, all)]) assert.ok(r.length && r.every(q => q.every(Number.isFinite)));
 });

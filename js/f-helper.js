@@ -52,7 +52,7 @@ export function make(ctx) {
   const BASKET = () => H().gardener.basket; // flower ids the gardener carries; saved, so closing the game keeps them
   const mat = new T.MeshLambertMaterial({ vertexColors: true });
   const night = () => sky.night > .5;
-  const obstacles = [...D.TREES, D.POND, D.FOUNTAIN, D.GAZEBO, D.BLANKET, D.HIVES, D.GREENHOUSE]; // [x, z, radius]
+  const obstacles = F.gardenObstacles();
 
   // A person with a mesh added to the root, so it stays with the body.
   const figure = opts => {
@@ -426,7 +426,7 @@ export function make(ctx) {
     if (!got) return; // the game has said why
     const paper = got.paper || D.PAPERS[Math.floor(Math.random() * D.PAPERS.length)].id;
     Fl.job = { kind: got.kind, i: got.i, title: got.title, lines: got.lines.map(l => l.id !== undefined ? { id: l.id, n: l.n } : { color: l.color, n: l.n }), size: got.size, paper, total: got.more || 1, done: 0 };
-    Fl.items = []; Fl.paid = 0;
+    Fl.items = []; Fl.paid = 0; Fl.got = 0;
     ctx.changed();
   };
   // The player stops it: the flowers go on the table (or in the hand), and the florist walks home.
@@ -454,12 +454,12 @@ export function make(ctx) {
     const Fl = flSaved(), job = Fl.job, j = F.florFind(ctx.jobs.list(), job);
     if (!j) return flGone();
     if (!j.ready) { fl.due = 1; return; }
-    const res = ctx.jobs.finish(job, { items: Fl.items.map(x => ({ id: x.id, src: x.src })), paper: job.paper });
+    const had = ctx.S.money, res = ctx.jobs.finish(job, { items: Fl.items.map(x => ({ id: x.id, src: x.src })), paper: job.paper });
     if (res === undefined) { fl.due = 2; return; }
-    Fl.items = []; job.done++;
+    Fl.items = []; job.done++; Fl.got = (Fl.got || 0) + ctx.S.money - had; // with the bonus of a wedding
     const next = F.florFind(ctx.jobs.list(), job);
     if (next && next.more > 0) flHome('work'); // a wedding: the next bouquet, by itself
-    else { Fl.job = null; flHome('idle'); ctx.ui.toast(`Done! The florist paid ${ctx.money(Fl.paid)} for the flowers`); }
+    else { Fl.job = null; flHome('idle'); ctx.ui.toast(`Your florist earned you ${ctx.money(Fl.got)}!${Fl.paid ? ` The flowers cost ${ctx.money(Fl.paid)}` : ''}`); }
     ctx.changed();
   };
   // Arrived somewhere: at home it starts or goes idle, at the customer it waits.
@@ -522,7 +522,7 @@ export function make(ctx) {
     return `<section class="box">${head}
       <p><b>Making: ${h.esc(job.title)}</b>${job.kind === 'wedding' ? ` · Bouquet ${job.done + 1} of ${job.total}` : ''}</p>
       <div class="hp-bar" role="progressbar" aria-label="Flowers done" aria-valuemin="0" aria-valuemax="${need}" aria-valuenow="${n}"><i style="width:${Math.round(n / need * 100)}%"></i></div>
-      <p>${n} of ${need} flowers · Spent so far: ${bigPrice(Fl.paid)}</p>
+      <p>${n} of ${need} flowers · Flowers bought for ${bigPrice(Fl.paid)}. You get the money when it’s handed over</p>
       <p>${left}</p>
       <div class="hp-row">${Fl.items.slice(0, 12).map(x => h.icon(x.id)).join('')}</div>
       <p>${status}</p>
@@ -531,15 +531,18 @@ export function make(ctx) {
     </section>`;
   };
 
+  const said = new Set(), alone = (who, f) => { try { f(); } catch (e) { if (!said.has(who)) { said.add(who); console.error('helper', who, e); } } };
+
   return {
     update(dt, t, playing) {
       if (!g.root || !s.root) return;
       dayCheck();
       showStand(); signOpen.visible = H().seller.hired; signHire.visible = !H().seller.hired; // cheap: only rebuilt when the stand changed
-      updateGardener(dt, t, playing);
-      if (playing) updateSeller(dt, t, playing);
-      updateFlorist(dt, t, playing);
-      if (walker) updateWalker(dt, t);
+      // Each on their own: if something goes wrong with one of them, the others still do their work.
+      alone('gardener', () => updateGardener(dt, t, playing));
+      if (playing) alone('seller', () => updateSeller(dt, t, playing));
+      alone('florist', () => updateFlorist(dt, t, playing));
+      if (walker) alone('passer-by', () => updateWalker(dt, t));
     },
     refresh() { showStand(); signOpen.visible = H().seller.hired; signHire.visible = !H().seller.hired; },
     targets() { const f = flSaved().hired; return H().cash > 0 ? f ? ALL_CASH_F : ALL_CASH : f ? ALL_F : ALL; },

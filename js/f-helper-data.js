@@ -27,7 +27,7 @@ export const FLORIST_KINDS = ['customer', 'online', 'wedding'];
 export const fresh = () => ({
   gardener: { hired: false, level: 0, pick: 'Common', basket: [] }, // basket: flower ids picked but not yet on the table
   seller: { hired: false, level: 0 },
-  florist: { hired: false, level: 0, job: null, items: [], paid: 0 }, // job: the order being done; items: flowers collected so far
+  florist: { hired: false, level: 0, job: null, items: [], paid: 0, got: 0 }, // job: the order being done; items: flowers collected so far
   stand: [], // { items: [{ id, src }], paper } bouquets waiting to be sold
   cash: 0    // money the seller has taken, waiting for the player to collect it
 });
@@ -48,6 +48,8 @@ export function chooseFlower(garden, choice, far, rnd = Math.random, way = null)
   return ok.length ? ok[Math.floor(rnd() * ok.length) % ok.length] : -1;
 }
 
+// What the gardener walks around in the garden: [x, z, radius] each.
+export const gardenObstacles = () => [...D.TREES, D.POND, D.FOUNTAIN, D.GAZEBO, D.BLANKET, D.HIVES];
 // Walking. obstacles are [x, z, radius] circles (the pond, the trees and so on). A straight line is clear when it
 // never gets closer than .3 m to any of them. The route goes straight when it can, otherwise round one circle.
 export function clearLine(ax, az, bx, bz, obstacles) {
@@ -214,10 +216,10 @@ const cleanJob = raw => {
   };
 };
 const cleanFlorist = raw => {
-  const f = raw && typeof raw === 'object' ? raw : {}, paid = Number(f.paid);
+  const f = raw && typeof raw === 'object' ? raw : {}, paid = Number(f.paid), got = Number(f.got);
   return {
     hired: f.hired === true, level: lvl(f.level), job: cleanJob(f.job), items: flowers(f.items),
-    paid: Number.isFinite(paid) ? Math.min(1e12, Math.max(0, Math.floor(paid))) : 0
+    paid: Number.isFinite(paid) ? Math.min(1e12, Math.max(0, Math.floor(paid))) : 0, got: Number.isFinite(got) ? Math.min(1e12, Math.max(0, Math.floor(got))) : 0
   };
 };
 
