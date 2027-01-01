@@ -212,7 +212,7 @@ async function start(handed) {
   const cheer = (colors, n) => life.burst(P.x - Math.sin(P.yaw) * 1.1, P.eye + 1.45, P.z - Math.cos(P.yaw) * 1.1, colors, n, .8);
   const earn = (n, what) => { cheer(['#ffd34d', '#fff2c2', '#ff8dbb'], 30); S.money += n; S.stats.earned += n; play('cash'); ui.float('+' + money(n)); if (what) ui.toast(what); };
   const no = msg => { play('no'); ui.toast(msg, true); };
-  const learn = id => { if (!S.book[id]) { S.book[id] = 1; ui.toast(`New in your flower book: ${D.BY_ID[id].name}`); } else S.book[id]++; };
+  const learn = id => { if (D.mixParts(id)) return; if (!S.book[id]) { S.book[id] = 1; ui.toast(`New in your flower book: ${D.BY_ID[id].name}`); } else S.book[id]++; };
   const spend = n => { if (S.money < n) { no(`You need ${money(n - S.money)} more`); return false; } S.money -= n; return true; };
 
   const A = {

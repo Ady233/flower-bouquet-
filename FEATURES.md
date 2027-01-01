@@ -27,6 +27,10 @@ They are listed in `js/features-data.js` and `js/features.js`.
 - `h` in pages: `btn(action, text, 'main' | 'line' | 'bare', disabled)`, `icon(id)`, `money(n)`, `count(n, 'flower')`, `picture(items, paper)`, `esc(text)`.
 - Page HTML: `<div class="ups"><section class="box"><h3>Title</h3><p>Text</p><div class="acts">buttons</div></section></div>`. `ups` is two columns sideways and one upright.
 
+## Mixed flowers
+
+`D.mixId('rose', 'iris')` is `'rose_iris'`: the shape of a rose in the colours of an iris (null when they can't be mixed). `D.BY_ID`, the 3D shapes, icons and saves all know such an id, so use it like any other flower. `D.mixNames[id]` is the name the player gave it. Only normal flowers can be mixed, not mixed ones and not the daisy.
+
 ## Sky, light and garden
 
 - `sky` in `js/sky.js`: set `night`, `dusk`, `cloud`, `snow`, `flash` (0 to 1). It works out the light.

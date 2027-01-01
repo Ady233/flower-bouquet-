@@ -4,6 +4,7 @@ import * as weather from './f-weather-data.js';
 import * as wedding from './f-wedding-data.js';
 import * as helper from './f-helper-data.js';
 import * as decor from './f-decor-data.js';
-const ALL = { daynight, weather, wedding, helper, decor };
+import * as mix from './f-mix-data.js';
+const ALL = { daynight, weather, wedding, helper, decor, mix };
 export const freshExtra = () => Object.fromEntries(Object.entries(ALL).map(([k, f]) => [k, f.fresh()]));
 export const cleanExtra = raw => Object.fromEntries(Object.entries(ALL).map(([k, f]) => { try { return [k, f.clean(raw?.[k])]; } catch { return [k, f.fresh()]; } }));

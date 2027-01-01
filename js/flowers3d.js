@@ -2,7 +2,7 @@
 // GEO is the detailed one for close up, GEO_FAR is a light one for flowers further away.
 import * as T from '../vendor/three.js';
 import { Mesher, merge, col } from './mesher.js';
-import { FLOWERS, PAPERS } from './data.js';
+import { FLOWERS, PAPERS, mixParts } from './data.js';
 
 const D = Math.PI / 180;
 let HI = true, ULTRA = false; // ULTRA = extra smooth, only for the 360° view
@@ -390,9 +390,20 @@ const RECIPES = {
   blackhole: { lean: FACE * 1.35, make(h) { h.put(swirl(.235, ['#ff7a1f', '#ffc84a', '#ff3d8b', '#7a2bd8']), M4(0, 0, 0, 0, 0, 0, 1, .22, 1)); h.put(HI ? torus : torusFar, M4(0, .03, 0, Math.PI / 2, 0, 0, .095, .095, .13), '#fff0b0'); egg(h, [0, .035, 0], [.086, .075, .086], '#0b0614'); h.ring(18, { len: .1, wid: .035, tilt: -4, bend: 8, r: .19, y: -.004, shape: 'point', c0: '#3a1478', c1: '#a56bff' }); for (let i = 0; i < 12; i++) { const a = i * GA, r = .13 + (i % 4) * .035; dotAt(h, [Math.cos(a) * r, .04, Math.sin(a) * r], .0065 + (i % 3) * .002, '#ffffff'); } } }
 };
 
+const recipe = id => RECIPES[mixParts(id)?.[0] || id];
+// A mixed flower keeps the light and dark places of its own shape and takes the colours of the other one: its darkest petal
+// colour becomes the other's darkest, and so on. Green parts stay green.
+const green = (c, i) => c[i + 1] > c[i] * 1.15 && c[i + 1] > c[i + 2] * 1.25, light = (c, i) => c[i] * .3 + c[i + 1] * .59 + c[i + 2] * .11;
+const byLight = (c, n) => { let l = Array.from({ length: n }, (_, i) => i * 3); const petals = l.filter(i => !green(c, i)); if (petals.length > n * .15) l = petals; return l.sort((a, b) => light(c, a) - light(c, b)); };
+function recolour(g, n, from) {
+  const c = g.attributes.color.array, mine = byLight(c, n), o = from.attributes.color.array, theirs = byLight(o, from.userData.head), new3 = new Float32Array(mine.length * 3), K = theirs.length;
+  mine.forEach((_, k) => { const q = theirs[Math.min(K - 1, Math.floor((k + .5) / mine.length * K))]; for (let j = 0; j < 3; j++) new3[k * 3 + j] = o[q + j]; });
+  mine.forEach((i, k) => { for (let j = 0; j < 3; j++) c[i + j] = new3[k * 3 + j]; });
+}
+
 function buildFlower(id) {
-  const r = RECIPES[id], stem = r.stem || STEM, th = (r.thick || 1) * .0115;
-  const h = new Head(M4(0, stem, 0, r.lean || 0)); r.make(h);
+  const r = recipe(id), stem = r.stem || STEM, th = (r.thick || 1) * .0115;
+  const h = new Head(M4(0, stem, 0, r.lean || 0)); r.make(h); const head = h.p.length / 3;
   // a gently bent stem
   const curve = [[0, 0, 0], [.012, stem * .35, .006], [-.004, stem * .7, .008], [0, stem + .006, 0]], n = HI ? 4 : 1;
   const pt = t => { const i = Math.min(2, Math.floor(t * 3)), f = t * 3 - i; return new T.Vector3().fromArray(curve[i]).lerp(new T.Vector3().fromArray(curve[i + 1]), f); };
@@ -403,9 +414,9 @@ function buildFlower(id) {
   const leaf = petal({ ...L, c0: '#2f7438', c1: '#74bf58', vein: -.22, rim: .06 });
   if (r.leaf === 'long') for (const a of [.6, 2.9, 4.9]) h.add(leaf, M4(0, .01, 0, 0, a, 0, 1 + Math.sin(a) * .12));
   else [[.2, .6, 1], [.36, 3.4, .9], [.55, 5.2, .7]].forEach(([y, a, s]) => h.add(leaf, M4(0, stem * y, 0, 0, a, 0, s)));
-  const g = h.build(); g.userData.cut = cut; return g;
+  const g = h.build(); g.userData.cut = cut; g.userData.head = head; const m = mixParts(id); if (m) recolour(g, head, GEO[m[1]]); return g;
 }
-const buildAll = hi => { HI = hi; const o = Object.fromEntries(FLOWERS.map(x => [x.id, buildFlower(x.id)])); HI = true; return o; };
+const buildAll = hi => { HI = hi; const o = Object.fromEntries(FLOWERS.map(x => [x.id, buildFlower(x.id)])); HI = true; return new Proxy(o, { get: (o, id) => o[id] || (typeof id === 'string' && mixParts(id) ? (HI = hi, o[id] = buildFlower(id), HI = true, o[id]) : undefined) }); }; // mixed flowers are made when they're needed
 export const GEO = buildAll(true), GEO_FAR = buildAll(false);
 
 const smooth = {}; // made the first time a flower is looked at in the 360° view
@@ -488,7 +499,7 @@ function bow(color) {
 const sizeOf = {};
 function headSize(id) {
   if (sizeOf[id]) return sizeOf[id];
-  const P = GEO_FAR[id].attributes.position, n = GEO_FAR[id].userData.cut.v, from = (RECIPES[id].stem || STEM) * .8; let x0 = 0, x1 = 0, z0 = 0, z1 = 0;
+  const P = GEO_FAR[id].attributes.position, n = GEO_FAR[id].userData.cut.v, from = (recipe(id).stem || STEM) * .8; let x0 = 0, x1 = 0, z0 = 0, z1 = 0;
   for (let i = 0; i < n; i++) if (P.getY(i) > from) { const x = P.getX(i), z = P.getZ(i); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
   return sizeOf[id] = Math.min(.19, Math.max(.05, (x1 - x0 + z1 - z0) / 4));
 }
@@ -506,7 +517,7 @@ function arrange(items, reach) {
 // The plan of a wrapped bouquet: where everything goes, before anything is drawn.
 export function planBouquet(items) { const n = items.length, reach = STEM + Math.max(0, Math.sqrt(n) - 2) * .075; return { items, n, reach, ...arrange(items, reach) }; }
 const tiltAxis = a => { const q = Math.hypot(a.x, a.z); return new T.Vector3(q ? a.z / q : 1, 0, q ? -a.x / q : 0); };
-const liftOf = (P, i) => { const q = Math.hypot(P.at[i].x, P.at[i].z); return P.reach - (RECIPES[P.items[i].id].stem || STEM) + (1 - q / P.max) * Math.min(.06, P.n * .006) + wob(i) * .012; };
+const liftOf = (P, i) => { const q = Math.hypot(P.at[i].x, P.at[i].z); return P.reach - (recipe(P.items[i].id).stem || STEM) + (1 - q / P.max) * Math.min(.06, P.n * .006) + wob(i) * .012; };
 export function flowerPose(P, i, raise = 0, size = 1) {
   const a = P.at[i], q = Math.hypot(a.x, a.z); // it always looks outward
   return new T.Matrix4().makeRotationAxis(tiltAxis(a), q).multiply(M4(0, liftOf(P, i) + raise, 0, 0, q > .001 ? Math.atan2(a.x, a.z) + wob(i) * .25 : 0, 0, size));
@@ -533,7 +544,7 @@ function lie(id) {
   if (lying[id]) return lying[id];
   const P = GEO_FAR[id].attributes.position.array, n = GEO_FAR[id].userData.cut.v * 3; let best = null;
   for (let k = 0; k < 16; k++) {
-    const roll = k / 16 * Math.PI * 2, c = Math.cos(roll), s = Math.sin(roll), th = RECIPES[id].thick ? .0125 * RECIPES[id].thick : .0125; let tip = 0;
+    const roll = k / 16 * Math.PI * 2, c = Math.cos(roll), s = Math.sin(roll), th = recipe(id).thick ? .0125 * recipe(id).thick : .0125; let tip = 0;
     for (let i = 0; i < n; i += 3) { const down = P[i + 2] * c - P[i] * s - th, along = P[i + 1]; if (along > .02) tip = Math.max(tip, Math.atan2(down, along)); }
     const score = tip + .12 * (1 + c); if (!best || score < best.score) best = { score, roll, tip, th };
   }
@@ -590,7 +601,7 @@ export function makeIcons(size = 128) {
   const snap = () => { renderer.render(scene, cam); const c = document.createElement('canvas'); c.width = c.height = size; c.getContext('2d').drawImage(renderer.domElement, 0, 0); return c; };
   for (const x of FLOWERS) {
     mesh.geometry = GEO[x.id].clone();
-    const r = RECIPES[x.id], y = (r.stem || STEM) + (r.spike ? .13 : .04), d = r.spike ? 1.1 : 1;
+    const r = recipe(x.id), y = (r.stem || STEM) + (r.spike ? .13 : .04), d = r.spike ? 1.1 : 1;
     cam.position.set(0, y + d * .6, d); cam.lookAt(0, y, 0); out.flowers[x.id] = snap(); mesh.geometry.dispose();
   }
   const few = ['daisy', 'cosmos', 'rose', 'daisy', 'cosmos', 'rose'].map(id => ({ id }));
@@ -605,7 +616,7 @@ export function makePhotographer(size = 440) {
   let renderer = null, scene, cam, mesh, last = '', photo = null;
   const draw = () => { renderer.render(scene, cam); };
   const copy = () => { const pen = photo.getContext('2d'); pen.clearRect(0, 0, size, size); pen.drawImage(renderer.domElement, 0, 0); };
-  const shoot = (items, paperId) => {
+  const start = () => {
     if (!renderer) {
       renderer = new T.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); renderer.setSize(size, size, false);
       scene = new T.Scene(); cam = new T.PerspectiveCamera(27, 1, .1, 20);
@@ -613,6 +624,9 @@ export function makePhotographer(size = 440) {
       const mat = flowerMat.clone(); mat.onBeforeCompile = flowerMat.onBeforeCompile; mesh = new T.Mesh(GEO.rose, mat); scene.add(mesh);
       renderer.domElement.addEventListener('webglcontextrestored', () => { last = ''; });
     }
+  };
+  const shoot = (items, paperId) => {
+    start();
     const key = paperId + items.map(x => x.id + (x.at || '')).join();
     if (key !== last) {
       last = key; if (mesh.geometry !== GEO.rose) mesh.geometry.dispose(); const geo = mesh.geometry = bouquetGeo(items, paperId); geo.computeBoundingBox();
@@ -622,6 +636,12 @@ export function makePhotographer(size = 440) {
     // A new canvas each time: Safari shows one blank when it's put on the page a second time. Emptying the old one frees its memory.
     if (photo) photo.width = 0; photo = document.createElement('canvas'); photo.width = photo.height = size; copy();
     return photo;
+  };
+  // A small picture of one flower, for mixed ones, which makeIcons doesn't know.
+  shoot.flower = id => {
+    start(); const was = mesh.geometry, r = recipe(id), y = (r.stem || STEM) + (r.spike ? .13 : .04), d = r.spike ? 1.1 : 1, c = document.createElement('canvas'); c.width = c.height = 128;
+    mesh.geometry = GEO[id].clone(); mesh.rotation.y = 0; cam.position.set(0, y + d * .6, d); cam.lookAt(0, y, 0); draw(); c.getContext('2d').drawImage(renderer.domElement, 0, 0, 128, 128);
+    mesh.geometry.dispose(); mesh.geometry = was; last = ''; return c.toDataURL();
   };
   shoot.turn = by => { if (photo) { mesh.rotation.y += by; draw(); copy(); } }; // spins the bouquet in the picture on screen
   return shoot;

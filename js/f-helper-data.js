@@ -70,7 +70,7 @@ export const sellPrice = items => Math.round(D.bouquet(items).price * SELL_MARKU
 
 // raw comes from a save or a backup code, so nothing in it is trusted. Always gives back something valid.
 const lvl = x => Number.isFinite(x) ? Math.min(TOP, Math.max(0, Math.floor(x))) : 0;
-const flowers = a => (Array.isArray(a) ? a : []).filter(x => x && typeof x === 'object' && typeof x.id === 'string' && Object.hasOwn(D.BY_ID, x.id) && (x.src === 'g' || x.src === 's')).slice(0, 40).map(x => ({ id: x.id, src: x.src }));
+const flowers = a => (Array.isArray(a) ? a : []).filter(x => x && typeof x === 'object' && typeof x.id === 'string' && (Object.hasOwn(D.BY_ID, x.id) || D.mixParts(x.id)) && (x.src === 'g' || x.src === 's')).slice(0, 40).map(x => ({ id: x.id, src: x.src }));
 export const clean = raw => {
   const base = fresh();
   if (!raw || typeof raw !== 'object') return base;
