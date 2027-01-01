@@ -75,7 +75,7 @@ test('clean() survives rubbish and always gives a valid state', () => {
 
 test('a new game starts in spring with sun', () => {
   assert.deepEqual(R.fresh(), { season: 0, clock: 0, weather: 'sun', wtime: 90, cover: 0 });
-  assert.equal(R.SEASON_LEN, 720);
+  assert.equal(R.SEASON_LEN, 1500);
 });
 
 test('snow builds up while it falls, stays through winter, and melts in other seasons', () => {
