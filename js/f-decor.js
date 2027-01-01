@@ -237,20 +237,23 @@ export function make(ctx) {
   const cols = {};
   for (const f of D.FURNITURE) cols[f.id] = f.rects.map(r => ({ x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y0: 0, y1: 2.4 }));
 
-  // The decorating desk by the street door: a small table with colour samples and a sign.
-  const dm = new Mesher(), [dx, dz] = D.DESK_AT, dsk = D.DESK;
-  dm.box(dsk.x0 + .1, 0, dz - .02, .05, 1.4, .05, '#c2255c').box(dsk.x1 - .1, 0, dz - .02, .05, 1.4, .05, '#c2255c'); // easel posts for the sign
-  dm.box(dx, .0, dz, 1.2, .08, .8, '#fff4f7').box(dx, .08, dz, 1.1, .8, .72, '#ffd6e5'); // top and body
-  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) dm.box(dx + sx * .52, 0, dz + sz * .3, .08, .08, .08, '#e8638f');
-  const chips = ['#ffdfe8', '#b6f0d2', '#b8e4ff', '#d8c8f8', '#fff1a8', '#ffb3d1', '#ff7fae', '#fff7fb'];
-  chips.forEach((c, i) => dm.box(dx - .42 + (i % 4) * .28, .88, dz - .12 + Math.floor(i / 4) * .26, .22, .02, .22, c));
-  const deskMesh = new T.Mesh(dm.build(), new T.MeshLambertMaterial({ vertexColors: true })); root.add(deskMesh);
-  const deskSign = ctx.sign('Decorate', 1.3, .42, '#fff4f7', '#c2255c');
-  deskSign.children[0]?.removeFromParent(); deskSign.rotation.y = Math.PI;      // readable from inside the shop
-  deskSign.position.set(dx, 1.6, dz + .02); root.add(deskSign);
-  const deskCol = { x0: dsk.x0, x1: dsk.x1, z0: dsk.z0, z1: dsk.z1, y0: 0, y1: 2.4 };
-  ctx.colliders.push(deskCol);
-  const deskTarget = { at: [dx, 1.2, dz], r: 2.6, label: 'Decorate', title: 'Decorate the shop', sub: 'Walls, floors, furniture and lights', act() { ctx.ui.open('decor'); } };
+  // The sample book on the free end of the cashier's table. It lies open on a small stand and faces the customers.
+  const [bx, by, bz] = D.BOOK_AT, book = new T.Group(), open = new T.Group(), bm = new Mesher(), fm = new Mesher(), lit = new T.MeshLambertMaterial({ vertexColors: true });
+  book.position.set(bx, by, bz); book.rotation.y = -Math.PI / 2; open.position.set(0, .2, 0); open.rotation.x = -.78; book.add(open); root.add(book);
+  fm.box(0, 0, 0, .5, .03, .34, '#b9773f'); for (const s of [-1, 1]) fm.box(s * .17, .02, -.08, .04, .2, .05, '#b9773f'); fm.box(0, .03, .15, .5, .05, .03, '#d3a06b');
+  for (const s of [-1, 1]) bm.box(s * .2, -.15, -.035, .41, .3, .016, '#c2255c').box(s * .195, -.14, -.02, .385, .28, .03, '#fff8ee'); // cover and pages
+  bm.box(0, -.15, -.035, .03, .3, .03, '#8f1a45').box(.1, -.2, .008, .028, .09, .004, '#ffd34d'); // spine and a ribbon
+  book.add(new T.Mesh(fm.build(), lit)); open.add(new T.Mesh(bm.build(), lit));
+  { // the open pages: wallpaper samples on the left, a sofa and a lamp on the right
+    const c = document.createElement('canvas'); c.width = 768; c.height = 280; const q = c.getContext('2d'), fill = (col, x, y, w, h, r = 12) => { q.fillStyle = col; q.beginPath(); q.roundRect(x, y, w, h, r); q.fill(); };
+    q.fillStyle = '#fff8ee'; q.fillRect(0, 0, 768, 280); const fold = q.createLinearGradient(324, 0, 444, 0); fold.addColorStop(0, 'rgba(120,80,60,0)'); fold.addColorStop(.5, 'rgba(120,80,60,.3)'); fold.addColorStop(1, 'rgba(120,80,60,0)'); q.fillStyle = fold; q.fillRect(324, 0, 120, 280);
+    ['#ffb3d1', '#b6f0d2', '#b8e4ff', '#d8c8f8', '#fff1a8', '#ff7fae'].forEach((col, i) => { const x = 30 + (i % 3) * 104, y = 28 + Math.floor(i / 3) * 116; fill(col, x, y, 92, 100); q.fillStyle = 'rgba(255,255,255,.75)'; if (i % 2) for (let k = 0; k < 3; k++) q.fillRect(x + 12 + k * 28, y, 12, 100); else for (let k = 0; k < 9; k++) { q.beginPath(); q.arc(x + 20 + (k % 3) * 26, y + 22 + Math.floor(k / 3) * 28, 7, 0, 7); q.fill(); } });
+    q.fillStyle = '#4a2140'; q.font = '600 58px Fredoka, sans-serif'; q.textAlign = 'center'; q.fillText('Decorate', 580, 76);
+    fill('#9b7bea', 470, 128, 170, 70, 22); fill('#b79cf5', 454, 166, 202, 56, 20); fill('#ffe28a', 492, 146, 52, 40, 14); fill('#ffb3d1', 566, 146, 52, 40, 14); fill('#7a5bc8', 474, 222, 14, 18, 4); fill('#7a5bc8', 622, 222, 14, 18, 4);
+    fill('#c2255c', 697, 150, 8, 88, 4); fill('#c2255c', 680, 232, 42, 8, 4); q.fillStyle = '#ffd34d'; q.beginPath(); q.moveTo(684, 112); q.lineTo(718, 112); q.lineTo(732, 156); q.lineTo(670, 156); q.fill();
+    const pages = new T.Mesh(new T.PlaneGeometry(.768, .28), new T.MeshLambertMaterial({ map: ctx.canvasTex(c) })); pages.position.z = .012; open.add(pages);
+  }
+  const bookTarget = { at: [bx, by + .2, bz], r: 2.8, cone: .4, label: 'Decorate', title: 'Decorate the shop', sub: 'Walls, floors, furniture and lights', act() { ctx.ui.open('decor'); } };
 
   // Make the shop show what is in the save. Cheap to call again.
   const texFor = { wall: id => tex(id, [9.8, 3.8]), floor: id => tex(id, [1, 1]) };
@@ -301,7 +304,7 @@ export function make(ctx) {
       shadeMat.color.copy(rainbowCol); glowMat.color.copy(rainbowCol);
     },
     refresh() { apply(); },
-    targets() { return root.visible ? [deskTarget] : []; },
+    targets() { return root.visible ? [bookTarget] : []; },
     pages: {
       decor(arg, h) {
         const tab = TABS.some(([id]) => id === arg) ? arg : 'walls', d = decor();

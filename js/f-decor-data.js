@@ -66,9 +66,8 @@ export const FIXED = [
   { name: 'basket', x0: 2.6, x1: 3.4, z0: 8.4, z1: 9.2 },
   { name: 'way in from the street and the garden', x0: -2, x1: 2, z0: -10, z1: 10 },
 ];
-// The decorating desk next to the street door.
-export const DESK = { x0: 4.4, x1: 5.6, z0: 8.3, z1: 9.1 };
-export const DESK_AT = [5, 8.7];
+// The sample book on the cashier's table: x, the table's top, z.
+export const BOOK_AT = [8.78, 1.1, 3.4];
 
 export const FREE = ['w-pink', 'f-tiles', 'l-warm'];
 const ALL = [...WALLS, ...FLOORS, ...LIGHTS, ...FURNITURE];

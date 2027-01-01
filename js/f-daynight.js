@@ -1,10 +1,11 @@
 // Day and night. See FEATURES.md for what a feature can do.
+import { hudRow } from './hudrow.js';
 import { Mesher } from './mesher.js';
 import { sky } from './sky.js';
 import * as F from './f-daynight-data.js';
 
 export const css = `
-.dn-clock { position: fixed; left: 0; top: 0; width: 40px; height: 40px; pointer-events: none; display: none; z-index: 3; }
+.dn-clock { width: 40px; height: 40px; flex: none; display: none; }
 .playing .dn-clock { display: block; }
 .dn-clock svg { width: 100%; height: 100%; display: block; overflow: visible; }
 .dn-clock .dn-moon { display: none; }
@@ -104,12 +105,9 @@ export function make(ctx) {
     <g class="dn-sun"><circle cx="20" cy="20" r="5.5" fill="#ffd34d"/>${Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4, c = Math.cos(a), s = Math.sin(a); return `<line x1="${(20 + c * 8).toFixed(2)}" y1="${(20 + s * 8).toFixed(2)}" x2="${(20 + c * 10.5).toFixed(2)}" y2="${(20 + s * 10.5).toFixed(2)}" stroke="#ffb020" stroke-width="1.8" stroke-linecap="round"/>`; }).join('')}</g>
     <g class="dn-moon"><circle cx="20" cy="20" r="7" fill="#8fa4ff"/><circle cx="23.4" cy="17.4" r="6" fill="#fff"/></g>
   </svg>`;
-  document.body.append(el);
+  hudRow().prepend(el);
   const ring = el.querySelector('.dn-ring');
-  const place = () => { const r = purse.getBoundingClientRect(); el.style.left = r.left + 'px'; el.style.top = r.bottom + 8 + 'px'; };
-  place();
-  window.addEventListener('resize', place);
-  let shownClock = -1, shownNight = null, placed = false;
+  let shownClock = -1, shownNight = null;
 
   // --- the banner or toast. Only when no page is open and no auction is live; if not, it waits. ---
   let pending = null;
@@ -124,7 +122,6 @@ export function make(ctx) {
     update(dt, t, playing) {
       const s = st();
       if (playing) {
-        if (!placed) { place(); placed = true; }
         const ev = F.advance(s, Math.min(dt, .25)); // a short step, so a slow frame never skips an event
         if (ev === F.NIGHT_STARTS) pending = 'night';
         else if (ev === F.MORNING) pending = 'morning';

@@ -96,19 +96,16 @@ test('the furniture places: one each, a clear way in, and no touching each other
   }
   for (let i = 0; i < rects.length; i++) {
     for (const f of X.FIXED) assert.ok(!hit(rects[i], f), `${rects[i].name} hits ${f.name}`);
-    assert.ok(!hit(rects[i], X.DESK), `${rects[i].name} hits the decorating desk`);
     for (let j = i + 1; j < rects.length; j++) assert.ok(!hit(rects[i], rects[j]), `${rects[i].name} hits ${rects[j].name}`);
   }
   // The round rug and the hanging garland have no collider: the rug is flat and the garland hangs high.
   const rug = X.find('rug').round;
   assert.ok(rug.x - rug.r > 5 && rug.x + rug.r < 11.9 && rug.z - rug.r > -9.9 && rug.z + rug.r < 9.9, 'the rug is inside the shop');
-  assert.ok(!(rug.x + rug.r > X.DESK.x0 && rug.z + rug.r > X.DESK.z0), 'the rug does not reach the desk');
 });
 
 test('nothing stands in the way of the street door and the garden door', () => {
   const way = X.FIXED.find(f => f.name.startsWith('way in'));
   for (const f of X.FURNITURE) for (const r of f.rects) assert.ok(r.x1 <= way.x0 || r.x0 >= way.x1, `${f.id} is off the way in`);
-  assert.ok(X.DESK.x0 >= way.x1, 'the desk is off the way in');
 });
 
 test('clean() keeps only known ids, always owns the free ones, and falls back when something is not owned', () => {
