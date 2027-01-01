@@ -12,7 +12,7 @@ const GLASS_DAY = new T.Color('#c9d3da'), GLASS_NIGHT = new T.Color('#ffe2a0'); 
 const SHOP_COLS = ['#ffb7c5', '#ffd6a5', '#c7f0d8', '#b5d8ff', '#e0c3ff', '#fff3a3', '#ffc9de', '#bff0f0', '#ffe0b3'].map(c => new T.Color(c));
 const SHOP_SPOTS = [[-9, -7.6], [-2.5, -7.6], [9, -7.6], [-9, 6.5], [3, 7.4], [-1, 1.5]]; // six per floor, clear of the stairs and the signs
 const PAVEMENT = [[-14, 17.4], [14, 17.4], [-21, 17.4], [21, 17.4]]; // old lamps; the modern ones at x +-8.5 stay as they are
-const FARM_LAMPS = [[34.4, -36.6], [41.2, -24.2], [40.6, -39.2], [49.5, -22.6], [12.8, -72.4]]; // the farm: path, hens, meadow, cocoa; and the yard of the windmill
+const FARM_LAMPS = [[34.4, -36.6], [41.2, -24.2], [40.6, -39.2], [49.5, -22.6], [12.8, -72.4], [-16.6, -72.6], [-28, -74.5]]; // the farm: path, hens, meadow, cocoa; and the yards of the windmill and the bakery
 const MODERN = [[-8.5, 17.2], [8.5, 17.2]];
 const Q0 = new T.Quaternion(), QFLAT = new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 2, 0, 0)); // QFLAT lies a plane on the ground
 const v = (x, y, z) => new T.Vector3(x, y, z);
@@ -112,7 +112,7 @@ export function make(ctx) {
     const L = { x, y: y + .33 * s, z, f: -1, floor, power, wide }; OUT.push(L); POOLS.push(L); GLOWS.push({ x, y: L.y, z, s: 1.4 * s });
   }
 
-  for (const [x, z] of [[D.MILL.x - 2.6, D.MILL.z + .8], [D.MILL.x + 2.6, D.MILL.z - .8], [46, -31], [52, -31]]) OUT.push({ x, y: 3.3, z, f: -1, power: 7 }); // light inside the chocolate factory and the barn, which have their own lamps
+  for (const [x, z] of [[D.MILL.x - 2.6, D.MILL.z + .8], [D.MILL.x + 2.6, D.MILL.z - .8], [46, -31], [52, -31], [-22.5, -83], [-17.5, -83]]) OUT.push({ x, y: 3.3, z, f: -1, power: 7 }); // light inside the chocolate factory and the barn, which have their own lamps
 
   const outBody = new T.Mesh(M.build(), new T.MeshLambertMaterial({ vertexColors: true }));
   const glassMat = new T.MeshBasicMaterial({ color: GLASS_DAY.clone() }); // colour changes with the night

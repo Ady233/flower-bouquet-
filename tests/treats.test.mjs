@@ -20,6 +20,12 @@ test('enough flowers and chocolates together make a bundle that sells for more',
   assert.equal(b.price, Math.round(b.garden * b.size * b.variety * D.BUNDLE.bonus));
 });
 
+test('a bundle with chocolate and something from the bakery sells for even more', () => {
+  const f = many('rose', 3), b = D.bouquet([...f, ...many('choco.dark.bar', 1), ...many('muffin.vanilla', 1), ...many('cake.lemon', 1)]);
+  assert.equal(b.bundle, true); assert.equal(b.bonus, D.BUNDLE.full); assert.equal(D.bouquet([...f, ...many('muffin.choco', 3)]).bonus, D.BUNDLE.bonus); assert.equal(D.bouquet(f).bonus, 1);
+  for (const k in D.BAKES) for (const s in D.BAKES[k].kinds) assert.ok(D.BY_ID[`${k}.${s}`].value > 0);
+});
+
 test('chocolates stay in a save, and never grow in the garden or get asked for', () => {
   const S = D.newGame(); S.hand = many('choco.dark.bar', 2); S.table = [{ id: 'choco.x.y', src: 'g' }, { id: 'choco.white.flower', src: 'g' }];
   for (const T of [D.cleanSave(JSON.parse(JSON.stringify(S))), D.loadGame(JSON.parse(JSON.stringify(S)))]) { assert.equal(T.hand.length, 2); assert.equal(T.table.length, 1); }

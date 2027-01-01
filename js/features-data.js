@@ -7,6 +7,7 @@ import * as decor from './f-decor-data.js';
 import * as mix from './f-mix-data.js';
 import * as farm from './f-farm-data.js';
 import * as choco from './f-choco-data.js';
-const ALL = { daynight, weather, wedding, helper, decor, mix, farm, choco };
+import * as bake from './f-bake-data.js';
+const ALL = { daynight, weather, wedding, helper, decor, mix, farm, choco, bake };
 export const freshExtra = () => Object.fromEntries(Object.entries(ALL).map(([k, f]) => [k, f.fresh()]));
 export const cleanExtra = raw => Object.fromEntries(Object.entries(ALL).map(([k, f]) => { try { return [k, f.clean(raw?.[k])]; } catch { return [k, f.fresh()]; } }));

@@ -37,6 +37,9 @@ They are listed in `js/features-data.js` and `js/features.js`.
 - The store is `S.extra.farm`: `milk`, `beans` and `eggs`, at most `STORE_MAX` (in `f-farm-data.js`) of each.
 - Chocolates: `'choco.dark.heart'`, made of a kind in `D.CHOCO` (white, milk, dark) and a shape in `D.SHAPES` (heart, bar, truffle, flower). `D.chocoKind(cocoa)` says which kind a percentage of cocoa gives. They're used like flowers, `{ id, src: 'g' }`, in the hand, on the table and in bouquets. `D.BUNDLE`: with enough flowers and sweets together a bouquet sells for more.
 
+- From the bakery: `'muffin.blueberry'`, `'cake.lemon'` (`D.BAKES`: two sorts with four kinds each), used the same way. `D.TREATS[id]` has the name and the price of every sweet. With chocolate and something from the bakery in it, a bundle sells for `D.BUNDLE.full`.
+- `D.BAKERY`: where the bakery stands (x0, x1, z0, z1) with `gate`, the opening in the back fence (x). `D.BAKERY_LAND`: the land round it.
+
 ## Orders
 
 `ctx.jobs.list()` gives every order that could be done now: `{ kind, i, title, lines, size, paper, open, ready, at, more }`. `lines` is what has to be in it (`D.orderMissing(lines, items)` says what's missing), `size` the smallest number of flowers, `paper` null or the paper they want, `open` not accepted yet, `ready` someone is there to take it, `at` [x, z] where to bring it, `more` how many bouquets a wedding still needs. `ctx.jobs.take(job)` accepts an open one and gives the job back (or null). `ctx.jobs.finish(job, { items, paper })` hands over a bouquet a helper made, pays the player and gives back how much (undefined when it didn't work).
