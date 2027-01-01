@@ -88,4 +88,5 @@ export function flashAt(e) {
 
 // Places where nothing can fall through the roof: the shop, the art gallery and the auction house (x0, x1, z0, z1).
 export const INDOOR = [[-12.6, 12.6, -10.6, 10.6], [16.6, 30.4, -6.4, 9.4], [-30.4, -16.6, -6.4, 9.4]];
-export const indoorAt = (x, z) => INDOOR.some(([a, b, c, d]) => x > a && x < b && z > c && z < d);
+// Dry places: the buildings, the greenhouse, and under the round roof of the garden house.
+export const indoorAt = (x, z) => INDOOR.some(([a, b, c, d]) => x > a && x < b && z > c && z < d) || Math.hypot(x, z + 60) < 3.9 || Math.abs(x + 15) < 2.3 && Math.abs(z + 15) < 1.8;

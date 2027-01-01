@@ -7,6 +7,7 @@ import { sky } from './sky.js';
 
 const FH = 4.5, NF = 9; // floor height and number of floors, the same as world.js
 const IRON = '#23283a', WHITE = '#ffffff', WARM = '#ffd9a0', BULB = '#fff6d8';
+const WARM_C = new T.Color(WARM), GAZEBO_FLOOR = .2; // just above the garden house's floor
 const GLASS_DAY = new T.Color('#c9d3da'), GLASS_NIGHT = new T.Color('#ffe2a0'); // pale grey by day, warm yellow at night
 const SHOP_COLS = ['#ffb7c5', '#ffd6a5', '#c7f0d8', '#b5d8ff', '#e0c3ff', '#fff3a3', '#ffc9de', '#bff0f0', '#ffe0b3'].map(c => new T.Color(c));
 const SHOP_SPOTS = [[-9, -7.6], [-2.5, -7.6], [9, -7.6], [-9, 6.5], [3, 7.4], [-1, 1.5]]; // six per floor, clear of the stairs and the signs
@@ -103,6 +104,13 @@ export function make(ctx) {
   for (const [x, z] of PAVEMENT) { post(x, z, false); circles.push([x, z, .2]); outLamp(x, 2.87, z, [[x, 2.87, z, 1.8]]); }
   for (const [x, z] of MODERN) outLamp(x, 3.6, z, [[x, 3.6, z, 1.5]]); // the modern ones keep their model, only the light is new
 
+  // Lanterns on a chain, in the same style: in the garden house and in the greenhouse. y is the lantern's bottom, top is the ceiling.
+  for (const [[x, z], y, s, top, floor, power, wide] of [[D.GAZEBO, 1.98, .82, 2.9, GAZEBO_FLOOR, 3.5, .7], [D.GREENHOUSE, 2.3, .5, 3.15, .07, 3, .5]]) {
+    lantern(x, y, z, s); part(M, U.ball, x, y - .03 * s, z, .05 * s, .05 * s, .05 * s, IRON); // a knob under it
+    for (let h = y + .98 * s, k = 0; h < top; h += .075, k++) part(M, U.box, x, h, z, k % 2 ? .05 : .018, .085, k % 2 ? .018 : .05, IRON);
+    const L = { x, y: y + .33 * s, z, f: -1, floor, power, wide }; OUT.push(L); POOLS.push(L); GLOWS.push({ x, y: L.y, z, s: 1.4 * s });
+  }
+
   const outBody = new T.Mesh(M.build(), new T.MeshLambertMaterial({ vertexColors: true }));
   const glassMat = new T.MeshBasicMaterial({ color: GLASS_DAY.clone() }); // colour changes with the night
   const outGlass = new T.Mesh(G.build(), glassMat);
@@ -115,7 +123,7 @@ export function make(ctx) {
   const plane = new T.PlaneGeometry(1, 1);
   const outPool = new T.InstancedMesh(plane, poolMat, POOLS.length); outPool.frustumCulled = false;
   const outGlow = new T.InstancedMesh(plane, glowMat, GLOWS.length); outGlow.frustumCulled = false;
-  POOLS.forEach((L, i) => outPool.setMatrixAt(i, new T.Matrix4().compose(v(L.x, .035, L.z), QFLAT, v(6.8, 6.8, 1)))); // 3.4 radius, 3 cm above the ground
+  POOLS.forEach((L, i) => outPool.setMatrixAt(i, new T.Matrix4().compose(v(L.x, L.floor || .035, L.z), QFLAT, v(6.8 * (L.wide || 1), 6.8 * (L.wide || 1), 1)))); // 3.4 radius, 3 cm above the ground
   outPool.instanceMatrix.needsUpdate = true;
   scene.add(outPool, outGlow);
 
@@ -125,14 +133,15 @@ export function make(ctx) {
   sput(U.shade, 0, -.13, 0, 1, 1, 1, WHITE); // shade, its top at the origin
   sput(U.cyl, 0, 0, 0, .1, .02, .1, WHITE); // cap on top
   sput(U.cyl, 0, .44, 0, .008, .88, .008, WHITE); // thin cord up to the ceiling
-  sput(U.ball, 0, -.2, 0, .075, .075, .075, BULB); // warm bulb
   const SHOP = []; // f is the floor, 0 to 8, as in world.js
   for (let f = 0; f < NF; f++) for (const [x, z] of SHOP_SPOTS) {
     const yt = f * FH + FH - 1.2; // top of the shade, under the ceiling
-    SHOP.push({ x, y: yt - .2, z, f, s: 1.6, col: SHOP_COLS[f], body: new T.Matrix4().compose(v(x, yt, z), Q0, v(1, 1, 1)), pool: new T.Matrix4().compose(v(x, f * FH + .04, z), QFLAT, v(4.2, 4.2, 1)) });
+    SHOP.push({ x, y: yt - .2, z, f, s: 1.15, low: .5, col: SHOP_COLS[f], body: new T.Matrix4().compose(v(x, yt, z), Q0, v(1, 1, 1)), pool: new T.Matrix4().compose(v(x, f * FH + .04, z), QFLAT, v(4.2, 4.2, 1)) });
   }
   const shopBody = new T.InstancedMesh(SM.build(), new T.MeshLambertMaterial({ vertexColors: true }), SHOP.length); shopBody.frustumCulled = false;
-  // The shop is lit by its own lamps, so its pools and halos are stronger than the garden's (the shop is a pale room).
+  // The bulbs shine by themselves, so they have no shading: cream by day, bright at night.
+  const bulbMat = new T.MeshBasicMaterial({ color: BULB }), BULB_DAY = new T.Color(BULB), BULB_NIGHT = new T.Color('#fff6d8');
+  const bulbs = new T.InstancedMesh(new T.SphereGeometry(.085, 14, 10).translate(0, -.2, 0), bulbMat, SHOP.length); bulbs.frustumCulled = false; scene.add(bulbs);
   const shopPoolMat = poolMat.clone(), shopGlowMat = glowMat.clone();
   const shopPool = new T.InstancedMesh(plane, shopPoolMat, SHOP.length); shopPool.frustumCulled = false;
   const shopGlow = new T.InstancedMesh(plane, shopGlowMat, SHOP.length); shopGlow.frustumCulled = false;
@@ -145,9 +154,9 @@ export function make(ctx) {
     if (pf === shownFloor) return;
     shownFloor = pf; shopVis.length = 0;
     for (const L of SHOP) if (Math.abs(L.f - pf) <= 1) shopVis.push(L);
-    shopVis.forEach((L, i) => { shopBody.setMatrixAt(i, L.body); shopBody.setColorAt(i, L.col); shopPool.setMatrixAt(i, L.pool); });
-    shopBody.count = shopPool.count = shopGlow.count = shopVis.length;
-    shopBody.instanceMatrix.needsUpdate = shopPool.instanceMatrix.needsUpdate = true;
+    shopVis.forEach((L, i) => { shopBody.setMatrixAt(i, L.body); bulbs.setMatrixAt(i, L.body); shopBody.setColorAt(i, L.col); shopPool.setMatrixAt(i, L.pool); });
+    shopBody.count = bulbs.count = shopPool.count = shopGlow.count = shopVis.length;
+    shopBody.instanceMatrix.needsUpdate = bulbs.instanceMatrix.needsUpdate = shopPool.instanceMatrix.needsUpdate = true;
     shopBody.instanceColor.needsUpdate = true;
   }
 
@@ -188,10 +197,10 @@ export function make(ctx) {
       const u = l.userData;
       let target = 0;
       if (u.lamp && top.indexOf(u.lamp) >= 0) target = 1;
-      else if (u.f <= .02 && needed.length) { u.lamp = needed.shift(); l.position.set(u.lamp.x, u.lamp.y, u.lamp.z); target = 1; }
+      else if (u.f <= .02 && needed.length) { u.lamp = needed.shift(); l.position.set(u.lamp.x, u.lamp.y - (u.lamp.low || 0), u.lamp.z); target = 1; }
       const step = dt * 2.5;
       u.f += Math.max(-step, Math.min(step, target - u.f));
-      l.intensity = u.f * sky.night * 9;
+      l.intensity = u.f * sky.night * (u.lamp?.low ? 2.8 : u.lamp?.power || 9); // the shop is pale and its ceiling is close, so a strong light would burn it white
     }
   };
 
@@ -199,12 +208,12 @@ export function make(ctx) {
   return {
     update(dt) {
       const n = sky.night, lit = n > .01;
-      glassMat.color.copy(GLASS_DAY).lerp(GLASS_NIGHT, n);
+      glassMat.color.copy(GLASS_DAY).lerp(GLASS_NIGHT, n); bulbMat.color.copy(BULB_DAY).lerp(BULB_NIGHT, n); shopBody.material.emissive.copy(WARM_C).multiplyScalar(n * .22); // the shades glow a little too
       outPool.visible = outGlow.visible = shopPool.visible = shopGlow.visible = lit;
       arrange(shopFloor());
       if (lit) {
         poolMat.opacity = glowMat.opacity = n * .8;
-        shopPoolMat.opacity = shopGlowMat.opacity = n;
+        shopPoolMat.opacity = n * .5; shopGlowMat.opacity = n * .5;
         billboard(outGlow, GLOWS);
         billboard(shopGlow, shopVis, 1);
       }

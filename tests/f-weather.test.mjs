@@ -108,7 +108,7 @@ test('drops are hidden under the shop, the gallery and the auction house, but no
   assert.equal(R.indoorAt(0, 0), true);
   assert.equal(R.indoorAt(20, 0), true);
   assert.equal(R.indoorAt(-20, 0), true);
-  assert.equal(R.indoorAt(0, -30), false);
+  assert.equal(R.indoorAt(0, -30), false); assert.equal(R.indoorAt(1, -61), true); assert.equal(R.indoorAt(-15, -15), true); assert.equal(R.indoorAt(0, -55), false);
   assert.equal(R.indoorAt(0, 20), false);
 });
 

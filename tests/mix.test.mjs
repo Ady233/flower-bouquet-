@@ -14,6 +14,10 @@ test('only two different normal flowers can be mixed', () => {
   assert.equal(D.mixId('rose', 'rose'), null); assert.equal(D.mixId('rose', 'iris'), 'rose_iris');
 });
 
+test('no garden flower grows in the greenhouse', () => {
+  const [x, z, r] = D.GREENHOUSE; assert.ok(D.SPOTS.every(s => Math.hypot(s.x - x, s.z - z) > r));
+});
+
 test('mixed flowers stay in a save and in a bouquet', () => {
   const S = D.newGame(); S.hand = [{ id: 'rose_iris', src: 'g' }, { id: 'rose_nothing', src: 'g' }]; S.bouquet = { items: [{ id: 'lily_poppy', src: 'g' }, { id: 'tulip', src: 'g' }, { id: 'rose', src: 'g' }], paper: 'mint' };
   for (const T of [D.cleanSave(JSON.parse(JSON.stringify(S))), D.loadGame(JSON.parse(JSON.stringify(S)))]) { assert.deepEqual(T.hand.map(x => x.id), ['rose_iris']); assert.equal(T.bouquet.items.length, 3); assert.ok(D.bouquet(T.bouquet.items).price > 0); }
