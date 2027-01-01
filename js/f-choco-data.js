@@ -101,7 +101,7 @@ export function trayName(tray) {
 
 // Turns an untrusted save into a valid one. Unknown ids and bad numbers are dropped.
 const whole = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.floor(v))) : null;
-const isChoco = id => typeof id === 'string' && !!D.treatParts(id);
+const isChoco = id => typeof id === 'string' && D.treatParts(id)?.[0] === 'choco';
 
 export function clean(raw) {
   const base = fresh();

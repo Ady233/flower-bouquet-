@@ -161,15 +161,16 @@ export function make(ctx) {
     for (let k = 0; k < 4; k++) { const a = k * 1.57 + .3; M.at(blossom, x + Math.cos(a) * .3, y + .04, z + Math.sin(a) * .3, SPOT[k % 3]); }
   };
   const table = ([x0, x1, z0, z1]) => {               // a table: a top and four legs
-    M.box(x0, .82, z0, x1 - x0, .08, z1 - z0, WOOD);
-    for (const x of [x0 + .08, x1 - .08]) for (const z of [z0 + .08, z1 - .08]) M.box(x - .04, 0, z - .04, .08, .82, .08, WOOD);
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0; // box() takes the middle
+    M.box(cx, .82, cz, w + .1, .08, d + .1, WOOD).box(cx, .7, cz, w - .12, .12, d - .12, '#b9854f'); // the top, and a frame under it
+    for (const x of [x0 + .07, x1 - .07]) for (const z of [z0 + .07, z1 - .07]) M.box(x, 0, z, .1, .82, .1, WOOD);
   };
   const GREENS = ['#3f9a45', '#57ad4a', '#7fc35a', '#2f7d3a', '#a6d36b'];  // five greens, used everywhere
   const SPOT = ['#ff8dbb', '#ffd34d', '#ffffff'];                         // pink, yellow and white flowers
   const seedlings = ([x0, x1, z0, z1], y) => {        // a tray of seedlings on a table top, in different greens and sizes
     const z = (z0 + z1) / 2;
-    M.box(x0 + .1, y, z - .27, x1 - x0 - .2, .06, .54, '#a9774b');
-    M.box(x0 + .1, y + .06, z - .27, x1 - x0 - .2, .02, .54, '#33241a');
+    M.box((x0 + x1) / 2, y, z, x1 - x0 - .2, .06, .6, '#a9774b');
+    M.box((x0 + x1) / 2, y + .06, z, x1 - x0 - .28, .02, .52, '#33241a');
     let k = 0;
     for (let x = x0 + .3; x < x1 - .25; x += .27, k++) {
       const h = .14 + (k * 37 % 7) * .025, zz = z - .27 + ((k * 13) % 5) * .1;
@@ -288,6 +289,8 @@ export function make(ctx) {
   }
   // Flora's table: her clipboard, a small pot of seedlings, and her name on the front.
   table(FLORA_TABLE); potAt(-40.3, -25.5, .14, .2, .9);
+  { const [x0, x1, z0, z1] = FLORA_TABLE, zc = (z0 + z1) / 2; M.box(x1 - .03, .12, zc, .05, .7, z1 - z0 - .1, '#d9a86a'); // closed at the front and at both sides, with boards
+    for (let z = z0 + .35; z < z1 - .2; z += .35) M.box(x1, .12, z, .012, .7, .02, '#b9854f'); for (const z of [z0 + .05, z1 - .05]) M.box((x0 + x1) / 2, .12, z, x1 - x0 - .1, .7, .05, '#cf9d60'); }
   M.box(-40.4, .9, -26.7, .3, .02, .22, '#ffffff');
   ctx.colliders.push({ x0: FLORA_TABLE[0], x1: FLORA_TABLE[1], z0: FLORA_TABLE[2], z1: FLORA_TABLE[3], y0: 0, y1: .9 });
   ctx.circles.push([FLORA.x, FLORA.z, .35]);
