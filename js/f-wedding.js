@@ -171,7 +171,25 @@ export function make(ctx) {
     noteTime.textContent = clock(sec); note.classList.toggle('late', r.left < LAST);
   };
 
+  // Hands over one bouquet: yours, or one a helper made. Gives back what it paid.
+  const give = (m, theirs) => {
+    const w = W(), r = w.run; if (!r) return;
+    const bad = wedIssues(m.items, m.paper, r, r.size, ctx.D); if (bad.length) return ctx.no(bad[0]);
+    const pay = wedPay(m.items, ctx.D), last = r.got + 1 === r.n, couple = r.couple;
+    ctx.sold(pay, theirs && m);
+    const bonus = handOver(w, pay);
+    if (!last) ctx.earn(pay, theirs ? `Your florist brought a bouquet for ${couple}` : `Bouquet ready for ${couple}!`);
+    else {
+      ctx.earn(pay, null); ctx.earn(bonus, `Wedding done! Bonus ${ctx.money(bonus)}`);
+      celebrate(); if (!theirs) ctx.ui.close(); ctx.ui.banner('Wedding complete!', `${couple} thank you. Every bouquet is done.`);
+    }
+    ctx.changed(); return pay;
+  };
+
   return {
+    // For helpers, see jobs in main.js.
+    job() { const r = W().run; return r && { kind: 'wedding', i: 0, title: `Wedding: ${r.couple}`, lines: r.lines, size: r.size, paper: r.paper, open: false, ready: true, at: [PLANNER[0], PLANNER[1] + 1.1], more: r.n - r.got }; },
+    finish: m => give(m, true),
     refresh: fillCard,
     update(dt, t, playing) {
       const w = W(); showNote();
@@ -213,20 +231,9 @@ export function make(ctx) {
       },
       later() { if (decline(W())) ctx.ui.close(); ctx.changed(); },
       hand() {
-        const w = W(), s = S();
-        if (!w.run) return;
-        if (!s.bouquet) return ctx.no('Bring a wrapped bouquet first');
-        const r = w.run, bad = wedIssues(s.bouquet.items, s.bouquet.paper, r, r.size, ctx.D);
-        if (bad.length) return ctx.no(bad[0]);
-        const pay = wedPay(s.bouquet.items, ctx.D), last = r.got + 1 === r.n, couple = r.couple;
-        s.bouquet = null; if (s.made[0]) s.made[0].sold = pay; s.stats.sold++; s.stats.orders++; s.stats.best = Math.max(s.stats.best, pay);
-        const bonus = handOver(w, pay);
-        if (!last) ctx.earn(pay, `Bouquet ready for ${couple}!`);
-        else {
-          ctx.earn(pay, null); ctx.earn(bonus, `Wedding done! Bonus ${ctx.money(bonus)}`);
-          celebrate(); ctx.ui.close(); ctx.ui.banner('Wedding complete!', `${couple} thank you. Every bouquet is done.`);
-        }
-        ctx.changed();
+        if (!W().run) return;
+        if (!S().bouquet) return ctx.no('Bring a wrapped bouquet first');
+        give(S().bouquet, false);
       }
     }
   };

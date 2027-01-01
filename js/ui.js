@@ -2,6 +2,7 @@
 import * as D from './data.js';
 import { makeCode, readCode } from './backup.js';
 import { makeViewer } from './viewer.js';
+import { makeDrag } from './drag.js';
 import { shuffleSpots } from './flowers3d.js';
 
 const $ = id => document.getElementById(id);
@@ -57,13 +58,13 @@ export function makeUI(g) {
       const act = held ? (b.n ? btn('wrap', 'Sell your bouquet first', 'main', true) : btn('unwrap', 'Unwrap your bouquet', 'line'))
         : btn('wrap', ok ? `Wrap ${b.name} for ${money(b.price)}` : `Add ${D.WRAP_MIN - b.n} more to wrap`, 'main', !ok);
       const sum = show ? 'You’re already holding this one' : ok ? `${b.garden ? `Garden ${money(b.garden)}, size ×${b.size.toFixed(2)}, mix ×${b.variety.toFixed(2)}` : ''}${b.shop ? `${b.garden ? ', shop ' : 'Shop flowers '}+${money(b.shop * .8)}` : ''}` : '';
-      const row = (name, html) => `<div class="line"><h3>${name}</h3>${html}</div>`;
-      return ['Workbench', `<div class="bench"><div class="side">${show ? picture(held.items, held.paper) : picture(S.bench, S.paper)}<p>${sum}</p>${act}</div><div class="lines">
+      const row = (name, html, zone) => `<div class="line"${zone ? ` data-zone="${zone}"` : ''}><h3>${name}</h3>${html}</div>`;
+      return ['Workbench', `<div class="bench"><div class="side" data-zone="bench">${show ? picture(held.items, held.paper) : picture(S.bench, S.paper)}<p>${sum}</p>${act}</div><div class="lines">
         ${row('Size', `<div><ol class="sizes">${D.SIZES.map(z => { const on = ok && z.id === b.name; return `<li class="${on ? 'on' : ok && b.n >= z.min ? 'got' : ''}"><b>${z.id}</b><span>${on ? '×' + b.size.toFixed(2) : z.min + '+'}</span></li>`; }).join('')}</ol>
           <p>${count(b.n, 'flower')}. ${!ok ? `Size S needs ${D.WRAP_MIN}.` : b.next ? `Add ${b.next.min - b.n} more for ${b.next.id}.` : 'GIGA is the biggest size.'}</p></div>`)}
-        ${row('In it', `<div class="tray">${types.map(id => `<button class="stem" data-a="toHand:${S.bench.findLastIndex(x => x.id === id)}" aria-label="Take back ${D.BY_ID[id].name}">${icon(g, id)}<b>${S.bench.filter(x => x.id === id).length}</b></button>`).join('') || '<p>Tap flowers below to add them.</p>'}</div>`)}
-        ${row('In your hand', `<div class="held">${S.hand.map((x, i) => chip(g, x, 'toBench:' + i, 'Add')).join('') || '<p>Empty. Tap a flower above to take it back.</p>'}${S.hand.length ? btn('allToBench', 'Add all', 'line') : ''}</div>`)}
-        ${row('On the table', `<div class="held"><div class="pile">${kinds.map(({ x, n }) => chip(g, x, `fromTable:${x.id}-${x.src}`, 'Add').replace('</button>', n > 1 ? `<i class="many">${n}</i></button>` : '</button>')).join('') || '<p>Empty. Flowers you buy can wait here.</p>'}</div>${S.table.length ? btn('allFromTable', 'Add all', 'line') : ''}</div>`)}
+        ${row('In it', `<div class="tray">${types.map(id => `<button class="stem" data-a="toHand:${S.bench.findLastIndex(x => x.id === id)}" aria-label="Take back ${D.BY_ID[id].name}">${icon(g, id)}<b>${S.bench.filter(x => x.id === id).length}</b></button>`).join('') || '<p>Tap flowers below to add them.</p>'}</div>`, 'bench')}
+        ${row('In your hand', `<div class="held hand"><div class="pile">${S.hand.map((x, i) => chip(g, x, 'toBench:' + i, 'Add')).join('') || '<p>Empty. Tap a flower above to take it back.</p>'}</div>${S.hand.length ? btn('allToBench', 'Add all', 'line') + btn('handToTable', 'To table', 'line') : ''}</div>`, 'hand')}
+        ${row('On the table', `<div class="held"><div class="pile">${kinds.map(({ x, n }) => chip(g, x, `fromTable:${x.id}-${x.src}`, 'Add').replace('</button>', n > 1 ? `<i class="many">${n}</i></button>` : '</button>')).join('') || '<p>Empty. Drag flowers here to keep them for later.</p>'}</div>${S.table.length ? btn('allFromTable', 'Add all', 'line') : ''}</div>`, 'table')}
         ${row('Paper', `<div class="papers">${D.PAPERS.map(p => `<button class="paper${S.paper === p.id ? ' on' : ''}" data-a="paper:${p.id}" aria-label="${p.name} paper" aria-pressed="${S.paper === p.id}"><img src="${g.paper[p.id]}" alt=""></button>`).join('')}</div>`)}</div></div>`];
     },
     upgrades() {
@@ -178,9 +179,9 @@ export function makeUI(g) {
   new ResizeObserver(() => { if (open) fit(); }).observe(sheet); // not the resize event: iPhones can send it before the new size is known
 
   function render() {
-    const focus = document.activeElement?.dataset?.a, top = body.scrollTop, rows = ['.tray', '.pile', '.papers'], side = rows.map(q => body.querySelector(q)?.scrollLeft); shot = null;
-    const own = g.features?.page(open), [t, h] = own ? own(arg, HELP) : PAGES[open](arg); $('sheet-title').textContent = t; $('sheet-money').textContent = money(g.S.money); body.innerHTML = h; body.scrollTop = top; rows.forEach((q, i) => { const e = body.querySelector(q); if (e && side[i] !== undefined) e.scrollLeft = side[i]; });
-    if (side[2] === undefined) { const on = body.querySelector('.papers .on'); if (on) on.parentElement.scrollLeft = on.offsetLeft - on.parentElement.offsetLeft - 120; } // the chosen paper is in view
+    const focus = document.activeElement?.dataset?.a, top = body.scrollTop, rows = ['.tray', '.hand .pile', '.held:not(.hand) .pile', '.papers'], side = rows.map(q => body.querySelector(q)?.scrollLeft); shot = null;
+    const own = g.features?.page(open), [t, h] = own ? own(arg, HELP) : PAGES[open](arg); $('sheet-title').textContent = t; $('sheet-money').textContent = money(g.S.money); body.innerHTML = h; body.scrollTop = top; rows.forEach((q, i) => { const e = body.querySelector(q); if (e && side[i] !== undefined) e.scrollLeft = side[i]; }); drag.ready();
+    if (side[3] === undefined) { const on = body.querySelector('.papers .on'); if (on) on.parentElement.scrollLeft = on.offsetLeft - on.parentElement.offsetLeft - 120; } // the chosen paper is in view
     const round = ROUND.includes(open), can = open === 'bench' || open === 'exhibit' || open === 'look' && g.S.made.length > 0, b3 = $('sheet-360'), b2 = $('sheet-arrange');
     $('sheet-back').hidden = !round; b3.hidden = !(can || open === 'arrange'); b2.hidden = !(can || open === 'view'); if (!b3.innerHTML) { b3.innerHTML = TURN + '360°'; b3.setAttribute('aria-label', 'See your bouquet in 360 degrees'); b2.innerHTML = MOVE + 'Arrange'; } panel.classList.toggle('viewing', round); panel.classList.toggle('three', round || can);
     viewer?.close(); viewer = round ? makeViewer(body.querySelector('.stage'), seeing.m.items, seeing.m.paper, g.S.set.quality === 'low', open === 'arrange' ? () => { seeing.dirty = true; foot(); } : null) : null;
@@ -189,6 +190,7 @@ export function makeUI(g) {
     if (focus && focus !== 'close') body.querySelector(`[data-a="${focus}"]`)?.focus({ preventScroll: true });
   }
   // Redraws only the buttons under the bouquet, so the picture stays as it is.
+  const drag = makeDrag($('sheet'), body, (from, key, to) => g.A.moveFlower(from, key, to));
   const foot = () => { const t = document.createElement('div'); t.innerHTML = PAGES.arrange()[1]; body.querySelector('.foot').replaceWith(t.querySelector('.foot')); };
   // Leaving with changes asks first. go = where to after that.
   const leaving = go => { if (open === 'arrange' && seeing.dirty && !seeing.leave) { seeing.leave = go; foot(); return true; } return false; };

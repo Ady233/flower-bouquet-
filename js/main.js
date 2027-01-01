@@ -243,6 +243,19 @@ async function start(handed) {
       S.bench.push(...S.hand.splice(i, 1)); play('place'); changed();
     },
     allToBench() { const ok = S.hand.filter(x => x.src !== 'u').slice(0, D.BENCH_MAX - S.bench.length); if (!ok.length) return no(unpaid().length ? 'Pay the cashier for these first' : 'Nothing to place'); S.hand = S.hand.filter(x => !ok.includes(x)); S.bench.push(...ok); play('place'); changed(); },
+    // Everything in your hand that's yours goes on the table, as far as there's room.
+    handToTable() {
+      const ok = S.hand.filter(x => x.src !== 'u').slice(0, D.TABLE_MAX - S.table.length);
+      if (!ok.length) return no(S.table.length >= D.TABLE_MAX ? 'The table is full' : 'Pay the cashier for these first');
+      S.hand = S.hand.filter(x => !ok.includes(x)); S.table.push(...ok.map(x => ({ id: x.id, src: x.src }))); play('place'); changed();
+    },
+    // Dragged from one place at the workbench to another. key is the one in data-a: a number, or the kind for the table.
+    moveFlower(from, key, to) {
+      const at = { hand: S.hand, table: S.table, bench: S.bench }, i = from === 'table' ? S.table.findIndex(x => x.id + '-' + x.src === key) : Number(key), x = at[from][i]; if (!x || !at[to]) return;
+      if (x.src === 'u') return no('Pay the cashier for that one first');
+      if (to === 'hand' && !free()) return no('Your hand is full (5 flowers)'); if (to === 'table' && S.table.length >= D.TABLE_MAX) return no('The table is full'); if (to === 'bench' && S.bench.length >= D.BENCH_MAX) return no(`A bouquet holds up to ${D.BENCH_MAX} flowers`);
+      at[from].splice(i, 1); at[to].push({ id: x.id, src: x.src }); play(to === 'hand' ? 'pick' : 'place'); changed();
+    },
     // Out of the bouquet: into your hand, or onto the table when your hand is full.
     toHand(i) {
       const full = !free(); if (full && S.table.length >= D.TABLE_MAX) return no('Your hand and the table are full');
@@ -288,9 +301,10 @@ async function start(handed) {
     unlock(f) { f = +f; if (f !== S.floors + 1 || !spend(D.FLOOR_COST[f])) return; S.floors = f; gates(); play('up'); ui.close(); ui.banner(`Floor ${f} is open!`, f > 3 ? 'Its flowers now grow in your backyard too' : D.FLOOR_NAMES[f]); changed(); },
     lift(f) { f = +f; if (f > S.floors) return no(`Unlock floor ${f} at the stairs first`); ui.close(); ui.fade(() => { P.y = P.eye = (f - 1) * FH; P.x = 10; P.z = -8.4; P.yaw = Math.PI; P.pitch = -.1; }); },
     accept(i) { const c = customers[i]; if (!c || c.accepted || c.state !== 'wait') return; c.accepted = true; S.orders[i] = { order: c.order, look: c.look }; showOrder(c); play('bell'); if (!S.bouquet || D.orderMissing(c.order, S.bouquet.items).length) ui.close(); ui.toast('Order accepted! They’ll wait here until you bring it'); changed(); },
-    deliver(i) {
-      const c = customers[i]; if (!c || !c.accepted || c.state !== 'wait' || !S.bouquet) return; if (D.orderMissing(c.order, S.bouquet.items).length) return no('Some flowers are missing');
-      const pay = D.orderPay(S.bouquet.items); S.bouquet = null; S.made[0].sold = pay; S.stats.sold++; S.stats.orders++; S.stats.best = Math.max(S.stats.best, pay); S.orders[i] = null; leave(c); ui.close(); earn(pay, 'The customer loves it!'); changed();
+    // theirs = a bouquet a helper made. Without it, it's the one in your hand. The same for ship.
+    deliver(i, theirs) {
+      const c = customers[i], m = theirs || S.bouquet; if (!c || !c.accepted || c.state !== 'wait' || !m) return; if (D.orderMissing(c.order, m.items).length) return no('Some flowers are missing');
+      const pay = D.orderPay(m.items); sold(pay, theirs); S.orders[i] = null; leave(c); if (!theirs) ui.close(); earn(pay, theirs ? 'Your florist brought the customer’s order' : 'The customer loves it!'); changed(); return pay;
     },
     // Online orders: i is the place in the list on the iPad, r is the rider.
     take(i) {
@@ -298,15 +312,37 @@ async function start(handed) {
       S.online.list.splice(i, 1); S.online.riders[r] = { ...o, look: randomLook() }; ships.come(r, S.online.riders[r].look, bubble(o.order, true)); play('bell'); ui.toast(`Accepted! A rider is on the way for ${o.name}’s order`); changed();
     },
     skip(i) { S.online.list.splice(i, 1); play('place'); changed(); },
-    ship(r) {
-      const o = S.online.riders[r]; if (!o || ships.riders[r]?.state !== 'wait' || !S.bouquet) return; if (D.orderMissing(o.order, S.bouquet.items).length) return no('Some flowers are missing');
-      const pay = D.shipPay(S.bouquet.items); S.bouquet = null; S.made[0].sold = pay; S.stats.sold++; S.stats.orders++; S.stats.best = Math.max(S.stats.best, pay); S.online.riders[r] = null; ships.leave(r); play('beep'); ui.close(); earn(pay, `On its way to ${o.name}!`); changed();
+    ship(r, theirs) {
+      const o = S.online.riders[r], m = theirs || S.bouquet; if (!o || ships.riders[r]?.state !== 'wait' || !m) return; if (D.orderMissing(o.order, m.items).length) return no('Some flowers are missing');
+      const pay = D.shipPay(m.items); sold(pay, theirs); S.online.riders[r] = null; ships.leave(r); play('beep'); if (!theirs) ui.close(); earn(pay, `${theirs ? 'Your florist sent it' : 'On its way'} to ${o.name}!`); changed(); return pay;
     },
     decline(i) { const c = customers[i]; if (c && !c.accepted) leave(c); ui.close(); },
     set(k, v) { S.set[k] = v; if (k === 'quality') applyQuality(); audio.sound = S.set.sound; save(); ui.refresh(); },
     // Puts a game from a backup code in place of this one, then opens it.
     restore(saved) { wiped = true; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { wiped = false; return no('This browser doesn’t allow saving, so it can’t be restored here'); } S = D.loadGame(saved); hot?.snapshot?.(() => S); location.reload(); },
     reset() { wiped = true; try { localStorage.removeItem(KEY); } catch { /* nothing saved */ } S = D.newGame(); hot?.snapshot?.(() => S); location.reload(); }
+  };
+  // An order is done: your own bouquet leaves your hand, a helper's one goes straight into the list of what was made.
+  function sold(pay, theirs) {
+    if (theirs) { S.made.splice(S.bouquet ? 1 : 0, 0, { items: theirs.items.map(x => ({ id: x.id, src: x.src })), paper: theirs.paper, sold: pay }); S.made.length = Math.min(S.made.length, D.MADE_MAX); } // the one you hold stays first
+    else { S.bouquet = null; if (S.made[0]) S.made[0].sold = pay; }
+    S.stats.sold++; S.stats.orders++; S.stats.best = Math.max(S.stats.best, pay);
+  }
+  // Every order a helper could do, in one list. kind + i say which one; open = not accepted yet; at = where the bouquet has to go; ready = someone's there to take it.
+  const jobs = {
+    list() {
+      const w = features?.get('wedding')?.job?.();
+      return [...customers.map((c, i) => c && c.state === 'wait' && { kind: 'customer', i, title: 'Customer in the shop', lines: c.order, size: D.WRAP_MIN, paper: null, open: !c.accepted, ready: true, at: [waitSpot[i][0], waitSpot[i][2]] }),
+        ...S.online.riders.map((o, i) => o && { kind: 'online', i, title: `Online: ${o.name}`, lines: o.order, size: D.WRAP_MIN, paper: null, open: false, ready: ships.riders[i]?.state === 'wait', at: ships.SPOTS[i] }),
+        ...S.online.list.map((o, i) => ({ kind: 'list', i, title: `Online: ${o.name}`, lines: o.order, size: D.WRAP_MIN, paper: null, open: true, ready: false, at: null })), w].filter(Boolean);
+    },
+    // Accepts an open order and gives the job back as it is then, or null when that's not possible.
+    take(job) {
+      const key = JSON.stringify(job.lines); if (job.kind === 'customer' && job.open) A.accept(job.i); if (job.kind === 'list') A.take(job.i);
+      return jobs.list().find(j => !j.open && JSON.stringify(j.lines) === key && (j.kind === job.kind && j.i === job.i || job.kind === 'list' && j.kind === 'online')) || null;
+    },
+    // Hands over a finished bouquet { items, paper }. Gives back what it paid, or undefined when nobody took it.
+    finish(job, bouquet) { return job.kind === 'customer' ? A.deliver(job.i, bouquet) : job.kind === 'online' ? A.ship(job.i, bouquet) : features.get('wedding').finish(bouquet); }
   };
   const gates = () => { for (let f = 2; f <= D.FLOORS; f++) { const g = world.gates[f], locked = S.floors < f; g.group.visible = locked; g.col.on = locked; } };
 
@@ -380,7 +416,7 @@ async function start(handed) {
   features = makeFeatures({
     T, scene, camera, renderer, world, D, P, A, ui, life, gallery, auction, ships, customers, person, randomLook, colliders, circles, play, money, icons, papers, touch, lights: { hemi, sun }, canvasTex, sign, flowerMat, bouquetGeo,
     get S() { return S; }, get playing() { return playing; }, get ready() { return S.tut >= TUT.length; }, inShop: () => inShop(P.x, P.z), inHall, inside: () => inShop(P.x, P.z) || inHall(),
-    earn, spend, no, changed, cheer, bubble, leave, redrawGarden: () => { gardenDirty = true; }
+    earn, spend, no, changed, sold, jobs, cheer, bubble, leave, redrawGarden: () => { gardenDirty = true; }
   });
 
   // ---------- controls ----------
