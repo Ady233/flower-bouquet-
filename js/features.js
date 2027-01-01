@@ -5,9 +5,11 @@ import * as wedding from './f-wedding.js';
 import * as helper from './f-helper.js';
 import * as decor from './f-decor.js';
 import * as mix from './f-mix.js';
+import * as farm from './f-farm.js';
+import * as choco from './f-choco.js';
 import * as lamps from './f-lamps.js';
 import { applySky } from './sky.js';
-const ALL = { daynight, weather, wedding, helper, decor, mix, lamps };
+const ALL = { daynight, weather, wedding, helper, decor, mix, farm, choco, lamps };
 
 export function makeFeatures(ctx) {
   const on = Object.entries(ALL).map(([key, f]) => ({ key, f: f.make(ctx) || {} })), style = document.createElement('style'); style.textContent = Object.values(ALL).map(f => f.css).join('\n'); document.head.append(style);

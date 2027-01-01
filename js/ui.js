@@ -24,7 +24,7 @@ const UP_ICON = {
 const PANEL_W = 754, PANEL_H = 386; // the size the menus are drawn at. fit() scales them to the screen.
 
 export function makeUI(g) {
-  g.src = new Proxy(Object.fromEntries(Object.entries(g.icons).map(([k, c]) => [k, c.toDataURL()])), { get: (o, id) => o[id] ||= D.mixParts(id) ? g.photo.flower(id) : undefined });
+  g.src = new Proxy(Object.fromEntries(Object.entries(g.icons).map(([k, c]) => [k, c.toDataURL()])), { get: (o, id) => o[id] ||= D.mixParts(id) || D.treatParts(id) ? g.photo.flower(id) : undefined });
   g.paper = Object.fromEntries(Object.entries(g.papers).map(([k, c]) => [k, c.toDataURL()]));
   const sheet = $('sheet'), panel = $('panel'), body = $('sheet-body'); let open = null, arg = null, timer = 0, bannerTimer = 0, last = {}, sure = false, tab = 0, seen = 0, shot = null;
   const picture = (items, paper) => { shot = [items, paper]; return '<div class="shot"></div>'; };
@@ -57,7 +57,7 @@ export function makeUI(g) {
       const S = g.S, b = D.bouquet(S.bench), ok = b.n >= D.WRAP_MIN, held = S.bouquet, show = held && !b.n, types = [...new Set(S.bench.map(x => x.id))], kinds = [...new Set(S.table.map(x => x.id + '-' + x.src))].map(k => { const l = S.table.filter(x => x.id + '-' + x.src === k); return { x: l[0], n: l.length }; });
       const act = held ? (b.n ? btn('wrap', 'Sell your bouquet first', 'main', true) : btn('unwrap', 'Unwrap your bouquet', 'line'))
         : btn('wrap', ok ? `Wrap ${b.name} for ${money(b.price)}` : `Add ${D.WRAP_MIN - b.n} more to wrap`, 'main', !ok);
-      const sum = show ? 'You’re already holding this one' : ok ? `${b.garden ? `Garden ${money(b.garden)}, size ×${b.size.toFixed(2)}, mix ×${b.variety.toFixed(2)}` : ''}${b.shop ? `${b.garden ? ', shop ' : 'Shop flowers '}+${money(b.shop * .8)}` : ''}` : '';
+      const sum = show ? 'You’re already holding this one' : ok ? `${b.garden ? `Garden ${money(b.garden)}, size ×${b.size.toFixed(2)}, mix ×${b.variety.toFixed(2)}` : ''}${b.bundle ? `${b.garden ? ', ' : ''}bundle ×${D.BUNDLE.bonus}` : ''}${b.shop ? `${b.garden ? ', shop ' : 'Shop flowers '}+${money(b.shop * .8)}` : ''}` : '';
       const row = (name, html, zone) => `<div class="line"${zone ? ` data-zone="${zone}"` : ''}><h3>${name}</h3>${html}</div>`;
       return ['Workbench', `<div class="bench"><div class="side" data-zone="bench">${show ? picture(held.items, held.paper) : picture(S.bench, S.paper)}<p>${sum}</p>${act}</div><div class="lines">
         ${row('Size', `<div><ol class="sizes">${D.SIZES.map(z => { const on = ok && z.id === b.name; return `<li class="${on ? 'on' : ok && b.n >= z.min ? 'got' : ''}"><b>${z.id}</b><span>${on ? '×' + b.size.toFixed(2) : z.min + '+'}</span></li>`; }).join('')}</ol>

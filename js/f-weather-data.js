@@ -1,4 +1,4 @@
-import { GREENHOUSE } from './data.js';
+import { GREENHOUSE, MILL } from './data.js';
 // Weather and seasons: what is saved, and the rules. No drawing in here, so it can be tested without a browser.
 // Seasons last 25 minutes of playing each. The clock only runs while the game is being played.
 
@@ -90,4 +90,4 @@ export function flashAt(e) {
 // Places where nothing can fall through the roof: the shop, the art gallery and the auction house (x0, x1, z0, z1).
 export const INDOOR = [[-12.6, 12.6, -10.6, 10.6], [16.6, 30.4, -6.4, 9.4], [-30.4, -16.6, -6.4, 9.4]];
 // Dry places: the buildings, the greenhouse, and under the round roof of the garden house.
-export const indoorAt = (x, z) => INDOOR.some(([a, b, c, d]) => x > a && x < b && z > c && z < d) || Math.hypot(x, z + 60) < 3.9 || x > GREENHOUSE.x0 && x < GREENHOUSE.x1 && z > GREENHOUSE.z0 && z < GREENHOUSE.z1;
+export const indoorAt = (x, z) => INDOOR.some(([a, b, c, d]) => x > a && x < b && z > c && z < d) || Math.hypot(x, z + 60) < 3.9 || x > GREENHOUSE.x0 && x < GREENHOUSE.x1 && z > GREENHOUSE.z0 && z < GREENHOUSE.z1 || Math.hypot(x - MILL.x, z - MILL.z) < MILL.r;
