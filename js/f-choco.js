@@ -611,7 +611,7 @@ export function make(ctx) {
 
   // ---- the targets: the desk (Make) and the tray (Take) when there are chocolates
   const deskT = {
-    at: [cx, 1.1, cz + .7], r: 2.6,
+    at: [cx, 1.4, cz - .2], r: 3.4, cone: .8, // behind the desk, so it works when you stand right at it and look straight ahead
     get label() { return st().batch ? 'Making' : 'Make'; },
     title: 'Chocolate maker',
     get sub() {
