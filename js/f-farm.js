@@ -24,7 +24,7 @@ const ICON = {
 const SPH = new T.SphereGeometry(1, 10, 7), CYL = new T.CylinderGeometry(1, 1, 1, 7), CONE = new T.ConeGeometry(1, 1, 7);
 // Fewer sides for small and many things, to keep the triangle count down.
 const SPH_LO = new T.SphereGeometry(1, 6, 4), SPH_MID = new T.SphereGeometry(1, 8, 6), CYL_LO = new T.CylinderGeometry(1, 1, 1, 6), CONE_LO = new T.ConeGeometry(1, 1, 6);
-const V = (x, y, z) => new T.Vector3(x, y, z), UP = V(0, 1, 0), ZAX = V(0, 0, 1), ID = new T.Matrix4();
+const V = (x, y, z) => new T.Vector3(x, y, z), UP = V(0, 1, 0), ID = new T.Matrix4();
 // Position, size and turn (radians, x then y then z) in one matrix. Size is the radius for spheres and cylinders.
 const mtx = (x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) => new T.Matrix4().compose(V(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz)), V(sx, sy, sz));
 // A shape from point a up to point b, radius r (the unit-height geometry is stretched along the line).
@@ -33,11 +33,12 @@ const between = (a, b, r) => { const d = V(b[0] - a[0], b[1] - a[1], b[2] - a[2]
 const rnd = i => { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
 // Colours. Pale and warm, like the rest of the game.
-const WOOD = '#a56f3c', WOOD_DARK = '#7d5030', WOOD_LIGHT = '#c8925a', SAND = '#ecd6a4', SAND_DARK = '#dcc38c', GRASS = '#93cf62', STRAW = '#f0cf6a', TIN = '#dfe7ee', RED = '#c0443a', BLUE = '#7cc9f0', PINK = '#f7a3b3', WHITE = '#fbf7ef';
+const WOOD = '#a56f3c', WOOD_DARK = '#7d5030', WOOD_LIGHT = '#c8925a', SAND = '#ecd6a4', SAND_DARK = '#dcc38c', GRASS = '#93cf62', STRAW = '#f0cf6a', STRAW_DEEP = '#e2b44a', TIN = '#dfe7ee', RED = '#c0443a', BLUE = '#7cc9f0', PINK = '#f7a3b3', WHITE = '#fbf7ef', ORANGE = '#f08a24';
 const PLANK = ['#b0774a', '#a56b3f', '#bb8252', '#9c6438', '#b77d4c'];
+const BARN_RED = ['#b0413a', '#9f3a33', '#bb4a40', '#a2372f', '#b54a3f'], ROOF = '#4a4f57';
 const GREENS = ['#86c65a', '#a3d96e', '#7fbf52', '#b4e07a', '#98cc62'];
 
-// A solid of turning from a profile of [radius, height] pairs, bottom first. Used for the eggs and the milk drop.
+// A solid of turning from a profile of [radius, height] pairs, bottom first. Used for the eggs, the milk drop and the cow legs.
 function lathe(pts, seg = 8) {
   const P = [], I = [], n = pts.length;
   for (let j = 0; j <= seg; j++) { const a = j / seg * Math.PI * 2; for (const [r, y] of pts) P.push(r * Math.cos(a), y, r * Math.sin(a)); }
@@ -48,20 +49,24 @@ function lathe(pts, seg = 8) {
 const EGG = lathe(Array.from({ length: 9 }, (_, k) => { const t = k / 8; return [.5 * Math.pow(Math.sin(Math.PI * t), .7) * (1 + .14 * (1 - t)), t - .5]; }), 8);
 // A drop of milk for the floating tokens. Tip up.
 const DROP = lathe([[0, -.14], [.04, -.13], [.08, -.09], [.095, -.01], [.06, .1], [0, .2]], 8);
+// A cow's leg: thick at the top where it flows into the belly, a knee, slimmer below, closed at both ends.
+const LEG = lathe([[0, .08], [.085, .08], [.07, .2], [.062, .3], [.08, .4], [.12, .52], [.2, .7], [.19, .8], [0, .82]], 7);
 
 // The path from the gate to the barn door, as points. Its edges are soft: two strips, and little stones.
-const PATH = [[30.4, -34], [33.2, -33.1], [36.4, -32.2], [39.2, -31.1], [42, -30]];
-// Rough boxes of things on the farm, so that grass, flowers and stones don't grow inside them.
-const BARN = { x0: 42.3, x1: 51.7, z0: -34.1, z1: -25.9 }; // measured in the game; its door faces the garden (-x)
+const PATH = [[30.4, -34], [33.2, -33.3], [36.4, -32.4], [39.2, -31.5], [42, -31]];
+// The barn the cows live in, and the rooms of it. The door is on the garden side (x 42), and the aisle runs from the door.
+const BX0 = 42, BX1 = 56, BZ0 = -37, BZ1 = -25, BZC = -31, DOOR = [-33.2, -28.8], BWALL = 4;
+const BARN_R = { x0: BX0 - .2, x1: BX1 + .2, z0: BZ0 - .2, z1: BZ1 + .2 };
 const HOUSE = { x0: 40.6, x1: 45.2, z0: -22.4, z1: -15.6 }; // the hen house with its nests and ramp
 const inRect = (r, x, z, m) => x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m;
 const distPath = (x, z) => { let best = 99; for (let i = 0; i < PATH.length - 1; i++) { const [ax, az] = PATH[i], [bx, bz] = PATH[i + 1]; const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return best; };
 
-// Things on the farm that a small thing must not be placed on: [x, z, radius] circles and the big rectangles above.
+// Things on the farm that a small thing must not be placed on: [x, z, radius] circles and the rectangles above.
 const BLOCK = [];
-const free = (x, z, m = .3) => x > 30.8 && x < 61.6 && z > -49.5 && z < -14.6 && distPath(x, z) > 1.1 + m && !inRect(BARN, x, z, m) && !inRect(HOUSE, x, z, m) && !inRect({ x0: 44.9, x1: 46.9, z0: -43.9, z1: -43.1 }, x, z, m) && !inRect({ x0: 50.6, x1: 54.4, z0: -44.6, z1: -41.2 }, x, z, m) && BLOCK.every(([a, b, r]) => Math.hypot(a - x, b - z) > r + m);
+const CYL_BASE = new T.CylinderGeometry(1, 1, 1, 6).translate(0, .5, 0); // a unit cylinder that starts at its point, for things that go from a to b
+const free = (x, z, m = .3) => x > 30.8 && x < 61.6 && z > -49.5 && z < -14.6 && distPath(x, z) > 1.1 + m && !inRect(BARN_R, x, z, m) && !inRect(HOUSE, x, z, m) && !inRect({ x0: 44.9, x1: 46.9, z0: -43.9, z1: -43.1 }, x, z, m) && !inRect({ x0: 50.6, x1: 54.4, z0: -44.6, z1: -41.2 }, x, z, m) && BLOCK.every(([a, b, r]) => Math.hypot(a - x, b - z) > r + m);
 
-// The farm's own ground, fences and props: made once, as one mesh (one draw call).
+// The farm's own ground, fences, barn and props: made once, as one mesh (one draw call).
 const S = new Mesher();
 const box = (x, y, z, w, h, d, c, ry = 0) => S.box(x, y, z, w, h, d, c, ry);
 const cyl = (x, y, z, r, h, c, rx = 0, rz = 0) => S.add(CYL, mtx(x, y + h / 2, z, r, h, r, rx, 0, rz), c);
@@ -85,7 +90,7 @@ const tri = (a, b, c, col) => { const g = new T.BufferGeometry(); g.setAttribute
 box(46, 0, -32, 31.6, .02, 36, GRASS);
 for (let i = 0; i < 24; i++) {
   const x = 31.5 + rnd(i * 3) * 29, z = -48.5 + rnd(i * 3 + 1) * 33, w = 2 + rnd(i * 3 + 2) * 2.5, d = 1.6 + rnd(i * 7) * 2.2;
-  if (distPath(x, z) > 1.6 && !inRect(BARN, x, z, .4) && Math.hypot(x - 57.5, z + 40.5) > 4.5) S.add(new T.CylinderGeometry(1, 1, 1, 14), mtx(x, .024 + i * .0006, z, w * .62, .008, d * .62), GREENS[i % GREENS.length]);
+  if (distPath(x, z) > 1.6 && !inRect(BARN_R, x, z, .4) && Math.hypot(x - 57.5, z + 40.5) > 4.5) S.add(new T.CylinderGeometry(1, 1, 1, 14), mtx(x, .024 + i * .0006, z, w * .62, .008, d * .62), GREENS[i % GREENS.length]);
 }
 for (let i = 0; i < PATH.length - 1; i++) { strip(PATH[i], PATH[i + 1], 2.3, .018, SAND_DARK); strip(PATH[i], PATH[i + 1], 1.6, .026, i % 2 ? SAND : '#f0dca9'); }
 for (let i = 0; i < 16; i++) { // stones along the path, a little off the middle
@@ -95,27 +100,111 @@ for (let i = 0; i < 16; i++) { // stones along the path, a little off the middle
 }
 box(46.6, .026, -44.8, 2.2, .01, 1.6, '#7a5a3b'); box(44.9, .027, -45.1, 1.5, .01, 1.2, '#8b6a45'); // mud by the trough
 
-// ---- fences, the gate arch and the arch's sign's post
+// ---- fences and the gate arch
 for (const [a, b] of [[[30.4, -50], [62, -50]], [[62, -50], [62, -14]], [[62, -14], [30.4, -14]]]) fence(a, b);
 const GZ = -34, GX = 30.62;
 for (const z of [GZ - 2.3, GZ + 2.3]) box(GX, 0, z, .26, 2.4, .26, WOOD);
 S.add(new T.TorusGeometry(2.3, .13, 6, 14, Math.PI), mtx(GX, 2.4, GZ, 1, 1, 1, 0, Math.PI / 2, 0), WOOD_DARK);
 
-// ---- the barn's straw and the things along its wall: sunflowers on the north side, pumpkins on the south
-for (let i = 0; i < 12; i++) box(42.6 + rnd(i) * .9, .02, -31.6 + rnd(i + 20) * 2.6, .42, .05, .16, STRAW, rnd(i + 5) * 3);
-for (let i = 0; i < 5; i++) { // sunflowers along the north wall, outside it
-  const x = 43.2 + i * 1.9, z = -35.2 + (i % 2) * .3, h = 1.7 + rnd(i) * .4;
-  cyl(x, 0, z, .03, h, '#6aa84f'); bl(x - .1, .7, z, .2, .06, .07, '#6aa84f'); bl(x + .1, 1.0, z, .22, .06, .07, '#5f9c46'); // stem and leaves
-  S.add(CYL, mtx(x, h + .02, z, .24, .05, .24, Math.PI / 2, 0, 0), '#ffc62e'); // the big yellow head
-  S.add(CYL, mtx(x, h + .02, z - .03, .11, .06, .11, Math.PI / 2, 0, 0), '#6b4a2b'); // the dark middle
-  BLOCK.push([x, z, .3]);
+// ---- the barn. Walls of red planks with windows, a gambrel roof, the two doors folded back, a round window over the door,
+// and inside: an aisle, four stalls with fences, troughs, hay, a ladder, a fork, milk cans and a lantern on the ridge.
+const barnColliders = [];
+const STALLS = [
+  { x: 46.25, fz: -33.6, sz: -35.3, yaw: 0, name: 'Bella' }, { x: 50.75, fz: -33.6, sz: -35.3, yaw: 0, name: 'Cookie' },
+  { x: 46.25, fz: -28.4, sz: -26.7, yaw: Math.PI, name: 'Luna' }, { x: 50.75, fz: -28.4, sz: -26.7, yaw: Math.PI, name: 'Mocha' }
+];
+function barnShell() {
+  for (let x = BX0 + .14; x < BX1; x += .28) { // the long walls (north and south) and the back wall
+    box(x, 0, BZ0 - .025, .26, BWALL, .05, BARN_RED[Math.floor(rnd(x * 31) * 5)]);
+    box(x, 0, BZ1 + .025, .26, BWALL, .05, BARN_RED[Math.floor(rnd(x * 17 + 3) * 5)]);
+  }
+  // The two ends go all the way up under the roof. Above the door the front one starts at 3.2.
+  const roofY = z => { const d = Math.min(z - BZ0, BZ1 - z); return d < 2.6 ? 4 + (d + .4) * 1.9 / 3 : 5.9 + (d - 2.6) * 1.6 / (BZC - BZ0 - 2.6); };
+  for (let k = 0; k < 43; k++) {
+    const z = BZ0 + .14 + k * (BZ1 - BZ0 - .28) / 42, top = roofY(z) - .02, low = z > DOOR[0] && z < DOOR[1] ? 3.2 : 0;
+    box(BX0 - .025, low, z, .05, top - low, .284, BARN_RED[Math.floor(rnd(z * 40) * 5)]); box(BX1 + .025, 0, z, .05, top, .284, BARN_RED[Math.floor(rnd(z * 23) * 5)]);
+  }
+  // a thin dark board behind the planks, so no light comes through between them
+  const DARK = '#7d2a25'; for (const z of [BZ0 + .012, BZ1 - .012]) box((BX0 + BX1) / 2, 0, z, BX1 - BX0, BWALL, .02, DARK);
+  for (const [x, a, b] of [[BX1 - .012, BZ0, BZ1], [BX0 + .012, BZ0, DOOR[0]], [BX0 + .012, DOOR[1], BZ1]]) box(x, 0, (a + b) / 2, .02, BWALL, b - a, DARK);
+  for (const x of [BX0 + .012, BX1 - .012]) for (let k = 0; k < 12; k++) { const z = BZ0 + .5 + k, top = Math.min(roofY(z - .49), roofY(z + .49)); if (top > 4.1) box(x, 4, z, .02, top - 4, 1, DARK); }
+  // White frames: the corners, along the roof's edge, across the front, round the door, and a big cross on the back.
+  const beam = (x, [z0, y0], [z1, y1], w = .2) => S.add(new T.BoxGeometry(1, 1, 1), mtx(x, (y0 + y1) / 2, (z0 + z1) / 2, .07, w, Math.hypot(z1 - z0, y1 - y0) + w * .5, -Math.atan2(y1 - y0, z1 - z0)), WHITE);
+  for (const x of [BX0 - .08, BX1 + .08]) {
+    for (const z of [BZ0 + .1, BZ1 - .1]) beam(x, [z, 0], [z, 4.05]);
+    const E = [[BZ0 - .05, 4.02], [BZ0 + 2.6, 5.72], [BZC, 7.3], [BZ1 - 2.6, 5.72], [BZ1 + .05, 4.02]]; for (let k = 0; k < 4; k++) beam(x, E[k], E[k + 1]);
+    beam(x, [BZ0, 4], [BZ1, 4]);
+  }
+  for (const z of DOOR) beam(BX0 - .09, [z, 0], [z, 3.3]); beam(BX0 - .09, [DOOR[0], 3.3], [DOOR[1], 3.3]);
+  for (const s of [-1, 1]) { beam(BX1 + .09, [BZC + 2.2 * s, .2], [BZC - 2.2 * s, 3.8]); beam(BX1 + .09, [BZC + 2.2 * s, 0], [BZC + 2.2 * s, 4]); }
+  for (const [x, z] of [[BX0, BZ0], [BX0, BZ1], [BX1, BZ0], [BX1, BZ1]]) box(x, 0, z + (z < BZC ? -.06 : .06), .24, 4, .07, WHITE); // the corners seen from the sides
+  for (const x of [45.2, 50.8]) for (const [z, s] of [[BZ0, -1], [BZ1, 1]]) { // windows in the long walls
+    const zf = z + s * .08;
+    box(x, 1.85, zf, 1.4, 1.3, .04, WHITE); box(x, 1.95, zf + s * .02, 1.1, 1.0, .02, '#9fd0ea');
+    box(x, 2.42, zf + s * .03, 1.1, .06, .02, WHITE); box(x, 1.95, zf + s * .03, .06, 1.0, .02, WHITE);
+  }
+  // the two doors, folded back flat against the front wall at each side of the opening, each in a white frame with a cross
+  for (const zc of [DOOR[0] - 1.05, DOOR[1] + 1.05]) {
+    const a = zc - .85, b = zc + .85, x = BX0 - .2; box(BX0 - .14, 0, zc, .06, 3.1, 1.8, BARN_RED[2]);
+    beam(x, [a, .05], [a, 3.05], .16); beam(x, [b, .05], [b, 3.05], .16); beam(x, [a, .1], [b, .1], .16); beam(x, [a, 3], [b, 3], .16); beam(x, [a, .1], [b, 3], .14); beam(x, [b, .1], [a, 3], .14);
+  }
+  // the round window above the door, with a hay bale in it
+  S.add(new T.TorusGeometry(.5, .07, 6, 14), mtx(BX0 - .1, 5.4, BZC, 1.3, 1.3, 1.3, 0, Math.PI / 2, 0), WHITE);
+  S.add(CYL, mtx(BX0 - .08, 5.4, BZC, .6, .04, .6, 0, 0, Math.PI / 2), STRAW);
+  // the gambrel roof: a steep lower slope and a flatter upper one, on both sides
+  const RP = [[BZ0 - .4, 4.0], [BZ0 + 2.6, 5.9], [BZC, 7.5]];
+  for (const mir of [false, true]) for (let i = 0; i < 2; i++) {
+    const a = RP[i], b = RP[i + 1], z0 = mir ? 2 * BZC - a[0] : a[0], z1 = mir ? 2 * BZC - b[0] : b[0];
+    const dz = z1 - z0, dy = b[1] - a[1], L = Math.hypot(dz, dy), phi = Math.atan2(dz, dy);
+    S.add(new T.BoxGeometry(1, 1, 1), mtx((BX0 + BX1) / 2, (a[1] + b[1]) / 2, (z0 + z1) / 2, BX1 - BX0 + .6, L + .1, .14, phi, 0, 0), ROOF);
+  }
+  // the barn's straw outside the door, and the things along its walls
+  for (let i = 0; i < 12; i++) box(39.8 + rnd(i) * 2.1, .02, -36.6 + rnd(i + 20) * .9, .42, .05, .16, STRAW, rnd(i + 5) * 3);
 }
-for (let i = 0; i < 5; i++) { // pumpkins along the south wall
-  const x = 43.5 + i * 1.6 + rnd(i) * .2, z = -24.8 - rnd(i + 4) * .5;
-  ball(x, .2, z, .26, .2, .26, i % 2 ? '#f08a2c' : '#e87a22'); cyl(x, .36, z, .04, .12, '#5d8f3b'); BLOCK.push([x, z, .3]);
+function railRun(x0, x1, z) { // a fence along x from x0 to x1 at z: posts and two rails, solid
+  for (let x = x0; x <= x1 + .01; x += 1) box(x, 0, z, .1, 1.0, .1, WOOD);
+  box((x0 + x1) / 2, .3, z, x1 - x0, .07, .06, WOOD_LIGHT); box((x0 + x1) / 2, .75, z, x1 - x0, .07, .06, WOOD_LIGHT);
+  barnColliders.push({ x0, x1, z0: z - .07, z1: z + .07, y0: 0, y1: 1.2 });
 }
+function railCol(x, z0, z1) { // the same fence going along z, for the stall dividers
+  for (let z = z0; z <= z1 + .01; z += 1) box(x, 0, z, .1, 1.0, .1, WOOD);
+  box(x, .3, (z0 + z1) / 2, .06, .07, z1 - z0, WOOD_LIGHT); box(x, .75, (z0 + z1) / 2, .06, .07, z1 - z0, WOOD_LIGHT);
+  barnColliders.push({ x0: x - .07, x1: x + .07, z0, z1, y0: 0, y1: 1.2 });
+}
+function barnInside() {
+  box((BX0 + BX1) / 2, 0, BZC, BX1 - BX0, .04, BZ1 - BZ0, '#d8b27a'); // the wooden floor
+  box((BX0 + BX1) / 2, .04, BZC, BX1 - BX0 - .4, .02, 5.2, '#efd27a'); // straw in the aisle
+  for (const x of [43.5, 47.5, 52.5, 55]) box(x, 3.9, BZC, .22, .3, BZ1 - BZ0, WOOD_DARK); // tie beams
+  box((BX0 + BX1) / 2, 7.25, BZC, BX1 - BX0, .25, .25, WOOD_DARK); // the ridge beam
+  for (const s of STALLS) {
+    const wallZ = s.fz < BZC ? BZ0 : BZ1, x0 = s.x - 2.25, x1 = s.x + 2.25;
+    box(s.x, .04, (s.fz + wallZ) / 2, x1 - x0 - .2, .16, Math.abs(s.fz - wallZ) - .15, STRAW_DEEP); // deep golden straw
+    const gap = [s.x - .7, s.x + .7];
+    railRun(x0, gap[0], s.fz); railRun(gap[1], x1, s.fz); // the front, with the gate open in the middle
+    const tz = s.fz + (s.fz < BZC ? -.35 : .35); // the trough, just inside the fence
+    box(s.x, 0, tz, 2.0, .4, .4, WOOD); box(s.x, .4, tz, 1.9, .08, .3, STRAW); // with hay in it
+    cyl(s.x + 1.3, 0, tz, .16, .3, TIN); // the water bucket
+    box(s.x, 0, s.fz, .06, 1.0, .06, WOOD_DARK); // a post above the gate
+  }
+  for (const x of [44, 48.5, 53]) { railCol(x, BZ0, -33.6); railCol(x, -28.4, BZ1); } // the dividers between the stalls, on each side of the aisle
+  // hay bales stacked at the back
+  for (const z of [-35.6, -33.8, -32, -30.2, -28.4, -26.6]) box(55, 0, z, 1.1, .6, .85, STRAW);
+  for (const z of [-34.7, -32.9, -31.1, -29.3, -27.5]) box(55, .6, z, 1.1, .6, .85, STRAW_DEEP);
+  // a ladder leaning on the bales, a hay fork on the floor, two milk cans, a lantern from the ridge
+  for (const z of [-36.2, -35.8]) S.add(CYL_BASE, between([53.9, .05, z], [55.7, 3.3, z], .035), WOOD_DARK);
+  for (let k = 1; k < 9; k++) box(53.9 + (55.7 - 53.9) * k / 9, .3 + k * .35, -36.0, .5, .05, .05, WOOD_LIGHT);
+  S.add(CYL_BASE, between([51.6, .08, -31.9], [54.0, .08, -31.9], .03), WOOD_DARK);
+  for (const dz of [-.08, 0, .08]) box(54.25, .0, -31.9 + dz, .05, .02, .05, WOOD_DARK), S.add(CYL_LO, mtx(54.1, .25, -31.9 + dz, .01, .5, .01, 0, 0, .5), WOOD_DARK);
+  for (const [x, z] of [[42.9, -26.7], [43.5, -26.4]]) { cyl(x, 0, z, .17, .5, TIN); cyl(x, .5, z, .12, .04, '#b5c2cc'); }
+  S.add(CYL_LO, mtx(49, 6.1, BZC, .012, 2.4, .012), WOOD_DARK); // the rope of the lantern, from the ridge
+  box(49, 4.35, BZC, .3, .45, .3, '#fff0b8'); S.add(CONE_LO, mtx(49, 4.95, BZC, .26, .18, .26), WOOD_DARK);
+  // the barn's walls for walking: the aisle and the door stay free
+  barnColliders.push({ x0: BX1 - .1, x1: BX1 + .05, z0: BZ0, z1: BZ1, y0: 0, y1: 9 }, { x0: BX0 - .1, x1: BX0 + .05, z0: BZ0, z1: DOOR[0], y0: 0, y1: 9 }, { x0: BX0 - .1, x1: BX0 + .05, z0: DOOR[1], z1: BZ1, y0: 0, y1: 9 });
+  barnColliders.push({ x0: BX0, x1: BX1, z0: BZ0 - .1, z1: BZ0 + .05, y0: 0, y1: 9 }, { x0: BX0, x1: BX1, z0: BZ1 - .05, z1: BZ1 + .1, y0: 0, y1: 9 });
+}
+barnShell(); barnInside();
 
-// ---- life: a wheelbarrow with hay, a milking stool and a bucket, a duck pond with two ducks
+// ---- life: a wheelbarrow with hay, a milking stool and a bucket, a duck pond with two ducks, sunflowers and pumpkins
 box(36.6, .3, -24.8, .9, .3, .62, WOOD_LIGHT); box(36.6, .6, -24.8, .9, .1, .62, STRAW); // the tray and its hay
 box(35.6, .45, -24.8, .08, .06, .06, WOOD_DARK); S.add(CYL, mtx(35.1, .3, -24.8, .05, .95, .05, 0, 0, 1.05), WOOD_DARK); // the handles
 S.add(CYL, mtx(37.1, .2, -24.8, .2, .06, .2, Math.PI / 2, 0, 0), WOOD_DARK); // the wheel
@@ -126,6 +215,17 @@ BLOCK.push([44.1, -40.6, .3], [45.0, -40.0, .2]);
 cyl(57.5, 0, -40.5, 1.6, .03, BLUE); S.add(new T.TorusGeometry(1.6, .07, 5, 18), mtx(57.5, .05, -40.5, 1, 1, 1, Math.PI / 2, 0, 0), '#d9cfbd'); // pond and its stone rim
 for (const [x, z, t] of [[56.8, -40.2, .5], [58.3, -41.0, 2.1]]) { ball(x, .16, z, .2, .14, .28, WHITE, t); ball(x + .12 * Math.sin(t), .3, z + .12 * Math.cos(t), .1, .1, .1, WHITE); S.add(CONE_LO, mtx(x + .2 * Math.sin(t), .3, z + .2 * Math.cos(t), .05, .08, .05, Math.PI / 2, t, 0), '#ffa53b'); }
 BLOCK.push([57.5, -40.5, 1.8]);
+for (let i = 0; i < 4; i++) { // sunflowers along the north wall of the barn, outside it
+  const x = 43.6 + i * 2.6, z = -38.7, h = 1.7 + rnd(i) * .4;
+  cyl(x, 0, z, .03, h, '#6aa84f'); bl(x - .1, .7, z, .2, .06, .07, '#6aa84f'); bl(x + .1, 1.0, z, .22, .06, .07, '#5f9c46'); // stem and leaves
+  S.add(CYL, mtx(x, h + .02, z, .24, .05, .24, Math.PI / 2, 0, 0), '#ffc62e'); // the big yellow head
+  S.add(CYL, mtx(x, h + .02, z - .03, .11, .06, .11, Math.PI / 2, 0, 0), '#6b4a2b'); // the dark middle
+  BLOCK.push([x, z, .3]);
+}
+for (let i = 0; i < 4; i++) { // pumpkins along the south wall of the barn, outside it
+  const x = 43.6 + i * 1.5 + rnd(i) * .2, z = -23.7 - rnd(i + 4) * .3;
+  ball(x, .2, z, .26, .2, .26, i % 2 ? '#f08a2c' : '#e87a22'); cyl(x, .36, z, .04, .12, '#5d8f3b'); BLOCK.push([x, z, .3]);
+}
 
 // ---- the hen house: planks, white corners and window, a round door with a ramp and rungs, a red roof with overhang, a weathercock
 const HX0 = 42.4, HX1 = 44.6, HZ0 = -20.6, HZ1 = -16.4, HY = 1.9;
@@ -136,9 +236,8 @@ for (const x of [HX0, HX1]) for (const z of [HZ0, HZ1]) box(x, 0, z, .14, HY + .
 box(HX0 - .07, 0, -18.5, .04, 1.1, .8, '#4b2f1e'); S.add(new T.TorusGeometry(.4, .05, 5, 12, Math.PI), mtx(HX0 - .07, 1.1, -18.5, 1, 1, 1, 0, Math.PI / 2, 0), WHITE);
 S.add(new T.BoxGeometry(1, 1, 1), mtx(41.3, .16, -18.5, 2.03, .06, .8, 0, 0, .158), WOOD_LIGHT); // ramp
 for (let k = 0; k < 5; k++) { const x = 40.7 + k * .4; box(x, .02 + (x - 40.3) * .158 + .02, -18.5, .05, .04, .9, WOOD_DARK); } // rungs
-// the window on the front, with a red heart in the glass
-box(HX0 - .07, 1.05, -16.9, .04, .5, .5, WHITE); box(HX0 - .09, 1.12, -16.9, .03, .36, .36, '#9fd0ea');
-ball(HX0 - .11, 1.4, -17.03, .08, .08, .04, '#e8473f'); ball(HX0 - .11, 1.4, -16.77, .08, .08, .04, '#e8473f'); S.add(CONE_LO, mtx(HX0 - .11, 1.3, -16.9, .12, .16, .07, 0, 0, Math.PI), '#e8473f'); // a heart: two round lobes and a point
+// the window on the front: a white frame, and the heart picture from the atlas
+box(HX0 - .07, 1.05, -16.9, .04, .5, .5, WHITE);
 // the red roof: two sides that meet at a ridge and overhang the walls, with gable ends
 const RIDGE = [43.5, 2.9], EAVE = [42.05, 1.75];
 const rl = Math.hypot(RIDGE[0] - EAVE[0], RIDGE[1] - EAVE[1]), ra = Math.atan2(RIDGE[1] - EAVE[1], RIDGE[0] - EAVE[0]);
@@ -178,8 +277,11 @@ for (let i = 0; i < 70; i++) {
   else { for (let k = 0; k < 3; k++) bl(x + Math.cos(k * 2.1) * .06, .03, z + Math.sin(k * 2.1) * .06, .05, .025, .05, '#5fae4b'); } // clover
 }
 
-// ---- the sign texture: one canvas holds the store board, the Farm sign and the Cocoa sign. One mesh shows them all.
-const ATLAS = { store: [0, 0, 512, 256], farm: [512, 0, 1024, 160], cocoa: [512, 160, 772, 260] };
+// ---- the sign texture: one canvas holds the store board, the signs and the heart. One mesh shows them all.
+const ATLAS = {
+  store: [0, 0, 512, 256], heart: [0, 256, 128, 384], farm: [512, 0, 1024, 160], cocoa: [512, 160, 772, 260],
+  names: [[0, 384, 256, 448], [256, 384, 512, 448], [512, 384, 768, 448], [768, 384, 1024, 448]] // Bella, Cookie, Luna, Mocha
+};
 function plank(text, w, h) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d');
@@ -190,7 +292,15 @@ function plank(text, w, h) {
   g.fillText(text, w / 2, h / 2 + size * .04);
   return c;
 }
-// The store board on the barn: three pictures with a number each. Drawn again only when a number changes.
+// A red heart on a light blue window picture, drawn as two round lobes and a point.
+function heartCanvas() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#9fd0ea'; g.fillRect(0, 0, 128, 128);
+  g.fillStyle = '#e8473f'; g.beginPath(); g.moveTo(64, 110); g.bezierCurveTo(20, 80, 4, 58, 4, 40); g.bezierCurveTo(4, 20, 20, 8, 38, 8); g.bezierCurveTo(50, 8, 60, 16, 64, 26); g.bezierCurveTo(68, 16, 78, 8, 90, 8); g.bezierCurveTo(108, 8, 124, 20, 124, 40); g.bezierCurveTo(124, 58, 108, 80, 64, 110); g.fill();
+  return c;
+}
+// The store board: three pictures with a number each. Drawn again only when a number changes.
 function storeCanvas(f) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 256;
   const g = c.getContext('2d');
@@ -209,8 +319,9 @@ function storeCanvas(f) {
 }
 const atlasC = document.createElement('canvas'); atlasC.width = 1024; atlasC.height = 512;
 const atlasG = atlasC.getContext('2d');
-atlasG.drawImage(plank('Farm', 512, 160), 512, 0); atlasG.drawImage(plank('Cocoa', 260, 100), 512, 160);
-// One quad for each sign: where it stands, which way it faces (-x, toward the garden), its size and its part of the atlas.
+atlasG.drawImage(plank('Farm', 512, 160), 512, 0); atlasG.drawImage(plank('Cocoa', 260, 100), 512, 160); atlasG.drawImage(heartCanvas(), 0, 256);
+STALLS.forEach((s, i) => atlasG.drawImage(plank(s.name, 256, 64), ATLAS.names[i][0], ATLAS.names[i][1]));
+// One quad for each sign: where it stands, which way it faces, its size and its part of the atlas.
 const signGeo = (() => {
   const P = [], N = [], UV = [], I = [];
   const quad = (x, y, z, ry, w, h, [u0, v0, u1, v1]) => { // v is flipped: canvas row 0 is the top
@@ -221,11 +332,19 @@ const signGeo = (() => {
     I.push(base, base + 1, base + 2, base, base + 2, base + 3);
   };
   const uv = r => [r[0] / 1024, 1 - r[3] / 512, r[2] / 1024, 1 - r[1] / 512];
-  quad(42.25, 2.35, -33, -Math.PI / 2, 2.1, 1.05, uv(ATLAS.store));
-  quad(30.77, 2.95, -34, -Math.PI / 2, 3.2, .9, uv(ATLAS.farm));
-  quad(49.3, 1.35, -23.2, -Math.PI / 2, 1.3, .5, uv(ATLAS.cocoa));
+  quad(41.84, 1.9, -36.05, -Math.PI / 2, 1.5, .75, uv(ATLAS.store));             // the store board, beside the door on the front wall
+  quad(30.77, 2.95, -34, -Math.PI / 2, 3.2, .9, uv(ATLAS.farm));                 // the Farm sign on the gate
+  quad(49.3, 1.35, -23.2, -Math.PI / 2, 1.3, .5, uv(ATLAS.cocoa));              // the Cocoa sign
+  quad(HX0 - .1, 1.3, -16.9, -Math.PI / 2, .36, .36, uv(ATLAS.heart));          // the heart in the hen house window
+  STALLS.forEach((s, i) => quad(s.x, 1.35, s.fz + (s.fz < BZC ? .05 : -.05), s.fz < BZC ? 0 : Math.PI, 1.6, .4, uv(ATLAS.names[i]))); // the name over each stall
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('normal', new T.BufferAttribute(new Float32Array(N), 3)); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(UV), 2)); g.setIndex(I); g.computeBoundingSphere(); return g;
 })();
+
+// ---- the cows: how they walk home and out again
+const WET = ['rain', 'storm', 'snow'];
+const DOOR_Z = -31, OUTSIDE_X = 40.3, AISLE_X = 43.5;
+const homeRoute = (c, s) => [[OUTSIDE_X, -39.5], [OUTSIDE_X, DOOR_Z], [AISLE_X, DOOR_Z], [s.x, DOOR_Z], [s.x, s.fz], [s.x, s.sz]];
+const outRoute = (c, s) => [[s.x, s.fz], [s.x, DOOR_Z], [AISLE_X, DOOR_Z], [OUTSIDE_X, DOOR_Z], [OUTSIDE_X, -39.5], [c.hx, c.hz]];
 
 export function make(ctx) {
   const { scene, camera, P, D, circles, colliders } = ctx;
@@ -233,7 +352,7 @@ export function make(ctx) {
   for (const [x, z] of CACAO) circles.push([x, z, .3]); // the trunks are solid
   for (const [x, z, s] of EDGE_TREES) circles.push([x, z, .45 * s]);
   colliders.push({ x0: 30.4, x1: 62.2, z0: -50.2, z1: -49.8, y0: 0, y1: 2 }, { x0: 61.8, x1: 62.2, z0: -50, z1: -14, y0: 0, y1: 2 }, { x0: 30.4, x1: 62.2, z0: -14.2, z1: -13.8, y0: 0, y1: 2 });
-  colliders.push({ x0: BARN.x0, x1: BARN.x1, z0: BARN.z0, z1: BARN.z1, y0: 0, y1: 9 });
+  colliders.push(...barnColliders);
   for (const z of [GZ - 2.3, GZ + 2.3]) colliders.push({ x0: GX - .13, x1: GX + .13, z0: z - .13, z1: z + .13, y0: 0, y1: 9 });
   colliders.push({ x0: 44.95, x1: 46.85, z0: -43.85, z1: -43.15, y0: 0, y1: 1 }); // the water trough
   colliders.push({ x0: HX0 - .1, x1: HX1 + .1, z0: HZ0 - .1, z1: HZ1 + .1, y0: 0, y1: 3 }); // the hen house
@@ -261,27 +380,16 @@ export function make(ctx) {
   for (let i = 0; i < 8; i++) eggs.setColorAt(i, new T.Color(i % 2 ? '#d9a877' : '#fff3dc'));
   eggs.instanceColor.needsUpdate = true;
 
-  // the night lights: a warm pool on the ground under each lantern, and a glow by the barn door. One mesh, additive.
-  const glowC = document.createElement('canvas'); glowC.width = glowC.height = 64;
-  { const g = glowC.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,230,160,1)'); gr.addColorStop(.25, 'rgba(255,214,140,.9)'); gr.addColorStop(.6, 'rgba(255,190,110,.35)'); gr.addColorStop(1, 'rgba(255,190,110,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }
-  const pools = new T.InstancedMesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: new T.CanvasTexture(glowC), blending: T.AdditiveBlending, transparent: true, depthWrite: false }), 1);
-  pools.frustumCulled = false; scene.add(pools);
-  {
-    const q = new T.Quaternion(), qf = new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 2, 0, 0)), qv = new T.Quaternion().setFromEuler(new T.Euler(0, -Math.PI / 2, 0)), m = new T.Matrix4();
-    m.compose(V(42.0, 2.4, -30), qv, V(3.2, 3.6, 1)); pools.setMatrixAt(0, m);
-    pools.instanceMatrix.needsUpdate = true;
-  }
-
-  // the cows
+  // the cows: each has a body (with legs and spots), a head and a tail, so three meshes a cow
   const cowMat = seasonal(new T.MeshLambertMaterial({ vertexColors: true }));
   const cows = COW_DATA.map((d, i) => {
     const geo = cowGeos(d), g = new T.Group(), head = new T.Group(), tail = new T.Group();
     const body = new T.Mesh(geo.body, cowMat), hm = new T.Mesh(geo.head, cowMat), tm = new T.Mesh(geo.tail, cowMat);
-    head.position.set(0, 1.25, .72); head.add(hm);
-    tail.position.set(0, 1.12, -.82); tail.add(tm);
+    head.position.set(0, 1.26, .72); head.add(hm);
+    tail.position.set(0, 1.1, -.9); tail.add(tm);
     g.add(body, head, tail); scene.add(g);
     const start = [[36.5, -45.5], [39.5, -43], [42, -46.5], [38, -41.5]][i];
-    return { d, i, g, head, tail, x: start[0], z: start[1], yaw: i * 1.7, mode: 'graze', timer: 2 + i, tx: start[0], tz: start[1], hy: 0, hp: .85, nod: 0 };
+    return { d, i, g, head, tail, x: start[0], z: start[1], hx: start[0], hz: start[1], yaw: i * 1.7, mode: 'graze', timer: 2 + i, tx: start[0], tz: start[1], hy: 0, hp: .85, nod: 0, state: 'meadow', route: [], goal: null, wait: 0, lastHome: undefined, fresh: true };
   });
   const COW_BOX = { x0: 35, x1: 43, z0: -47, z1: -41.3 };
 
@@ -403,49 +511,64 @@ export function make(ctx) {
     update(dt, t, playing) {
       const f = save();
       if (!f) return;
-      const nearFarm = near(), night = sky.night > .5;
+      const nearFarm = near(), night = sky.night > .5, homeNow = night || WET.includes(ctx.S.extra.weather?.weather);
       if (playing) F.tick(f, Math.min(dt, .25)); // a long frame in the background counts as a quarter second
       if (!f.seen && playing && P.x > D.FARM.x0 + 1 && P.x < D.FARM.x1 && P.z > D.FARM.z0 && P.z < D.FARM.z1) { f.seen = true; ctx.ui.banner('Your farm!', 'Milk and cocoa make chocolate. The factory is in the windmill'); ctx.changed(); }
-      const cowsSeen = nearFarm && seen(39.5, .8, -44, 9), hensSeen = nearFarm && seen(39.5, .5, -18.5, 7), cocoaSeen = nearFarm && seen(55.5, 1.6, -19.5, 7), tokSeen = nearFarm && seen(41, 1, -27, 18), grassSeen = nearFarm && seen(46, .1, -32, 22);
-          pools.visible = nearFarm && night && seen(42, 2, -30, 12);
+      const cowsSeen = nearFarm, hensSeen = nearFarm && seen(39.5, .5, -18.5, 7), cocoaSeen = nearFarm && seen(55.5, 1.6, -19.5, 7), tokSeen = nearFarm && seen(46, 1, -31, 22), grassSeen = nearFarm && seen(46, .1, -32, 22);
       grass.visible = grassSeen;
       signs.visible = nearFarm || seen(46, 2, -30, 12);
       drawStore(f); drawRow(f); colorPods(f);
       rowPill.classList.toggle('on', nearFarm || (playing && Math.hypot(P.x - D.MILL.x, P.z - D.MILL.z) < 14 && !ctx.inShop()));
 
-      // cows: they graze, walk a little, look at you when close, and keep 2 m apart
+      // cows: in the morning or when it's dry they graze in the meadow; at night, or in rain, storm or snow, they walk home one
+      // after the other, through the door into their own stall, and stay there facing the aisle
       for (const c of cows) {
+        const s = STALLS[c.i], d = Math.hypot(P.x - c.x, P.z - c.z);
         c.g.visible = cowsSeen;
-        if (!cowsSeen) continue;
-        const d = Math.hypot(P.x - c.x, P.z - c.z);
-        if (night) c.mode = 'rest';
-        else if (c.mode === 'walk') {
-          const dx = c.tx - c.x, dz = c.tz - c.z, L = Math.hypot(dx, dz);
-          if (L < .15) { c.mode = 'graze'; c.timer = rr(3, 7); }
-          else { const s = Math.min(L, .5 * dt); c.x += dx / L * s; c.z += dz / L * s; c.yaw = turn(c.yaw, Math.atan2(dx, dz), 3 * dt); }
-        } else if (c.mode === 'graze' || c.mode === 'rest') {
-          c.timer -= dt;
-          if (c.timer <= 0 && !night && d > 2) { c.mode = 'walk'; c.tx = rr(COW_BOX.x0, COW_BOX.x1); c.tz = rr(COW_BOX.z0, COW_BOX.z1); }
-          else if (c.timer <= 0 && !night) c.timer = rr(3, 6);
+        if (c.fresh) { // a game loaded at night: the cows are already at home
+          c.fresh = false;
+          if (homeNow) { c.state = 'in'; c.x = s.x; c.z = s.sz; c.yaw = s.yaw; }
         }
-        c.x = Math.min(COW_BOX.x1, Math.max(COW_BOX.x0, c.x)); c.z = Math.min(COW_BOX.z1, Math.max(COW_BOX.z0, c.z));
+        if (homeNow !== c.lastHome) { c.lastHome = homeNow; c.wait = (homeNow ? 2.5 : 3.5) * c.i; } // one after the other
+        let walking = false;
+        if (c.route.length) { // follow the waypoints; they keep the cow out of the walls
+          const w = c.route[0], dx = w[0] - c.x, dz = w[1] - c.z, L = Math.hypot(dx, dz);
+          if (L < .3) c.route.shift();
+          else { const k = Math.min(L, .7 * dt); c.x += dx / L * k; c.z += dz / L * k; c.yaw = turn(c.yaw, Math.atan2(dx, dz), 4 * dt); walking = true; }
+          if (!c.route.length) { c.state = c.goal; c.goal = null; c.mode = c.state === 'in' ? 'stall' : 'graze'; c.timer = rr(2, 4); if (c.state === 'in') { c.x = s.x; c.z = s.sz; c.yaw = s.yaw; } }
+        } else if (c.state === 'meadow' && homeNow) { c.wait -= dt; if (c.wait <= 0) { c.route = homeRoute(c, s); c.goal = 'in'; } }
+        else if (c.state === 'in' && !homeNow) { c.wait -= dt; if (c.wait <= 0) { c.route = outRoute(c, s); c.goal = 'meadow'; } }
+        else if (c.state === 'meadow') { // grazing and wandering in the meadow
+          if (c.mode === 'walk') {
+            const dx = c.tx - c.x, dz = c.tz - c.z, L = Math.hypot(dx, dz);
+            if (L < .15) { c.mode = 'graze'; c.timer = rr(3, 7); }
+            else { const k = Math.min(L, .5 * dt); c.x += dx / L * k; c.z += dz / L * k; c.yaw = turn(c.yaw, Math.atan2(dx, dz), 3 * dt); walking = true; }
+          } else {
+            c.timer -= dt;
+            if (c.timer <= 0 && d > 2) { c.mode = 'walk'; c.tx = rr(COW_BOX.x0, COW_BOX.x1); c.tz = rr(COW_BOX.z0, COW_BOX.z1); }
+            else if (c.timer <= 0) c.timer = rr(3, 6);
+          }
+          c.x = Math.min(COW_BOX.x1, Math.max(COW_BOX.x0, c.x)); c.z = Math.min(COW_BOX.z1, Math.max(COW_BOX.z0, c.z));
+        }
         c.g.position.set(c.x, 0, c.z); c.g.rotation.y = c.yaw; cowT[c.i].at[0] = c.x; cowT[c.i].at[2] = c.z;
-        // head: down when grazing or resting, up and turned to you when close
-        let ty = c.mode === 'rest' || c.mode === 'graze' ? .85 : .05, tyaw = 0;
-        if (d < 9 && c.mode !== 'rest') { tyaw = Math.atan2(P.x - c.x, P.z - c.z) - c.yaw; tyaw = Math.atan2(Math.sin(tyaw), Math.cos(tyaw)); ty = .05; }
-        if (c.mode === 'rest') ty = 1.05;
+        // head: up when walking, down at the grass or at the trough, down and low at night, up and turned to you when close
+        const resting = c.state === 'in' && night;
+        let ty = walking ? .05 : resting ? 1.0 : c.state === 'in' || c.mode === 'graze' ? .8 : .05, tyaw = 0;
+        if (d < 9 && !resting && !walking) { tyaw = Math.atan2(P.x - c.x, P.z - c.z) - c.yaw; tyaw = Math.atan2(Math.sin(tyaw), Math.cos(tyaw)); ty = .05; }
         c.hp = lerp(c.hp, ty, 4 * dt); c.hy = lerp(c.hy, Math.max(-1.1, Math.min(1.1, tyaw)), 4 * dt);
         c.nod = Math.max(0, c.nod - dt);
         const nodAmt = c.nod > 0 ? Math.sin(c.nod * 18) * .22 : 0;
         c.head.rotation.set(c.hp + nodAmt, c.hy, 0, 'YXZ');
         c.tail.rotation.set(-.25, 0, Math.sin(t * 2.2 + c.i) * .35);
         const ready = F.cowReady(f, c.i);
-        const sc = ready ? .9 : 0;
+        const sc = ready && cowsSeen ? .9 : 0;
         tmpP.set(c.x, 2.12 + Math.sin(t * 3 + c.i) * .06, c.z); tmpS.set(sc, sc, sc);
         tmpM.compose(tmpP, tmpQ.identity(), tmpS); toks.setMatrixAt(c.i, tmpM);
       }
-      for (let i = 0; i < cows.length; i++) for (let j = i + 1; j < cows.length; j++) { // keep 2 m apart
-        const a = cows[i], b = cows[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
+      for (let i = 0; i < cows.length; i++) for (let j = i + 1; j < cows.length; j++) { // keep 2 m apart in the meadow
+        const a = cows[i], b = cows[j];
+        if (a.state !== 'meadow' || b.state !== 'meadow' || a.route.length || b.route.length) continue; // only the cows grazing keep apart
+        const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
         if (d < 2 && d > 0) { const k = (2 - d) / 2 / d; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k; }
       }
       if (!cowsSeen) for (let i = 0; i < 4; i++) toks.setMatrixAt(i, hideM);
@@ -454,30 +577,31 @@ export function make(ctx) {
       // eggs: two a nest when it has them, none when it doesn't (or the hens are out of view)
       NESTS.forEach(([x, z], i) => {
         for (let k = 0; k < 2; k++) {
-          const has = f.hens.nests[i] && hensSeen, big = k === 0, s = big ? .075 : .064;
+          const has = f.hens.nests[i] && hensSeen, big = k === 0, sz = big ? .075 : .064;
           if (!has) { eggs.setMatrixAt(i * 2 + k, hideM); continue; }
           tmpP.set(x + (big ? -.07 : .08), .3, z + (big ? .05 : -.06)); tmpQ.setFromEuler(tmpE.set(0, k * 1.3, Math.PI / 2));
-          tmpS.set(s, big ? .17 : .14, s); tmpM.compose(tmpP, tmpQ, tmpS); eggs.setMatrixAt(i * 2 + k, tmpM);
+          tmpS.set(sz, big ? .17 : .14, sz); tmpM.compose(tmpP, tmpQ, tmpS); eggs.setMatrixAt(i * 2 + k, tmpM);
         }
       });
       eggs.instanceMatrix.needsUpdate = true; eggs.visible = hensSeen;
 
-      // hens: they walk, peck and flutter, and at night they stand in front of the house
+      // hens: they walk (with a little bob on their legs), peck and flutter, and at night they stand in front of the house
       hensBody.visible = hensTrim.visible = hensSeen;
       if (hensSeen) for (const h of hens) {
         const dp = Math.hypot(P.x - h.x, P.z - h.z);
         if (night && h.mode !== 'rest' && h.mode !== 'walk') { h.mode = 'walk'; h.tx = h.rest[0]; h.tz = h.rest[1]; }
         if (!night && h.mode === 'rest') { h.mode = 'walk'; h.tx = rr(HEN_BOX.x0, HEN_BOX.x1); h.tz = rr(HEN_BOX.z0, HEN_BOX.z1); }
+        let bob = 0;
         if (h.mode === 'walk') {
           const dx = h.tx - h.x, dz = h.tz - h.z, L = Math.hypot(dx, dz), sp = (dp < 3.5 ? 1.2 : .45) * h.s;
           if (L < .15) { h.mode = night ? 'rest' : 'peck'; h.timer = rr(1, 3); }
-          else { const s = Math.min(L, sp * dt); h.x += dx / L * s; h.z += dz / L * s; h.h = turn(h.h, Math.atan2(dx, dz), 4 * dt); }
+          else { const k = Math.min(L, sp * dt); h.x += dx / L * k; h.z += dz / L * k; h.h = turn(h.h, Math.atan2(dx, dz), 4 * dt); bob = Math.abs(Math.sin(t * 14 + h.i)) * .02; }
         } else if (h.mode === 'peck') {
           h.timer -= dt; if (h.timer <= 0) { h.mode = 'walk'; h.tx = rr(HEN_BOX.x0, HEN_BOX.x1); h.tz = rr(HEN_BOX.z0, HEN_BOX.z1); }
         }
         h.x = Math.min(HEN_BOX.x1 + .6, Math.max(HEN_BOX.x0 - .6, h.x)); h.z = Math.min(HEN_BOX.z1 + .4, Math.max(HEN_BOX.z0 - .4, h.z));
         h.flutter = dp < 3.5 ? Math.min(1, h.flutter + dt * 4) : Math.max(0, h.flutter - dt * 2);
-        const pitch = h.mode === 'peck' ? .55 + .25 * Math.sin(t * 14 + h.i) : 0, hop = h.flutter > 0 ? Math.abs(Math.sin(t * 16 + h.i)) * .25 * h.flutter : 0;
+        const pitch = h.mode === 'peck' ? .55 + .25 * Math.sin(t * 14 + h.i) : 0, hop = bob + (h.flutter > 0 ? Math.abs(Math.sin(t * 16 + h.i)) * .25 * h.flutter : 0);
         tmpP.set(h.x, hop, h.z); tmpQ.setFromEuler(tmpE.set(pitch, h.h, 0, 'YXZ')); tmpS.set(h.s, h.s, h.s);
         tmpM.compose(tmpP, tmpQ, tmpS); hensBody.setMatrixAt(h.i, tmpM); hensTrim.setMatrixAt(h.i, tmpM);
       }
@@ -500,21 +624,25 @@ export function make(ctx) {
 // ---------- the animals and the trees: shapes ----------
 // The cows. Each has a body (with legs and spots), a head and a tail, so three meshes a cow.
 const COW_DATA = [
-  { name: 'Bella', base: '#fffaf2', spot: '#2d2825', spots: [[1, .3, .2, .24], [-1, .1, -.3, .2], [.3, 1, -.1, .2], [.5, .2, -.9, .16], [-.2, .3, .95, .14], [-.8, .6, .5, .15]] },
-  { name: 'Cookie', base: '#fffaf2', spot: '#c98a4b', spots: [[1, -.1, -.4, .2], [-.9, .3, .3, .26], [.1, .95, .3, .22], [.6, .4, .7, .14], [-.3, .1, -.9, .18]] },
-  { name: 'Luna', base: '#fffaf2', spot: '#6d4326', spots: [[.95, .5, -.2, .18], [-1, -.1, .2, .28], [.2, 1, .4, .15], [.4, .3, .95, .13], [-.2, .8, -.7, .17], [.6, -.4, -.7, .12]] },
-  { name: 'Mocha', base: '#f3e6d3', spot: '#7b4a2a', spots: [[1, .2, .3, .12], [.9, .5, -.4, .1], [-1, .25, -.3, .12], [-.85, .6, .4, .1], [.1, 1, .1, .12], [.5, 1, -.6, .1], [-.4, .9, -.6, .11], [.3, .3, 1, .1], [-.5, .3, 1, .11]] }
+  { name: 'Bella', base: '#fffaf2', spot: '#2d2825', legSpot: [2], spots: [[1, .3, .2, .24], [-1, .1, -.3, .2], [.3, 1, -.1, .2], [.5, .2, -.9, .16], [-.2, .3, .95, .14], [-.8, .6, .5, .15]] },
+  { name: 'Cookie', base: '#fffaf2', spot: '#c98a4b', legSpot: [0, 1], spots: [[1, -.1, -.4, .2], [-.9, .3, .3, .26], [.1, .95, .3, .22], [.6, .4, .7, .14], [-.3, .1, -.9, .18]] },
+  { name: 'Luna', base: '#fffaf2', spot: '#6d4326', legSpot: [3], spots: [[.95, .5, -.2, .18], [-1, -.1, .2, .28], [.2, 1, .4, .15], [.4, .3, .95, .13], [-.2, .8, -.7, .17], [.6, -.4, -.7, .12]] },
+  { name: 'Mocha', base: '#f3e6d3', spot: '#7b4a2a', legSpot: [1], spots: [[1, .2, .3, .12], [.9, .5, -.4, .1], [-1, .25, -.3, .12], [-.85, .6, .4, .1], [.1, 1, .1, .12], [.5, 1, -.6, .1], [-.4, .9, -.6, .11], [.3, .3, 1, .1], [-.5, .3, 1, .11]] }
 ];
-const RADII = [.46, .48, .82], BODY_C = [0, 1, 0]; // the body is an ellipsoid with these half sizes, centred here
+const RADII = [.46, .42, .92], BODY_C = [0, .92, 0]; // the body is an ellipsoid with these half sizes, centred here: a bit longer and lower than before
+const LEG_XZ = [[.3, .55], [-.3, .55], [.3, -.55], [-.3, -.55]]; // front left, front right, back left, back right
 
 function cowGeos(d) {
   const B = new Mesher(), H = new Mesher(), Tl = new Mesher(), { base, spot } = d;
-  // Body: torso, four legs with hooves, the udder and its teats, and the spots on the torso.
-  B.add(SPH_MID, mtx(0, 1, 0, .46, .48, .82), base);
+  // Body: torso, four legs that flow into the belly, hooves, the udder and its teats, and the spots on the torso.
+  B.add(SPH_MID, mtx(BODY_C[0], BODY_C[1], BODY_C[2], RADII[0], RADII[1], RADII[2]), base);
   for (const u of d.spots) { const L = Math.hypot(u[0], u[1], u[2]), k = u.slice(0, 3).map(x => x / L); B.add(SPH_MID, mtx(BODY_C[0] + RADII[0] * k[0], BODY_C[1] + RADII[1] * k[1], BODY_C[2] + RADII[2] * k[2], u[3], u[3] * .7, u[3] * .9), spot); }
-  for (const [x, z] of [[.3, .55], [-.3, .55], [.3, -.55], [-.3, -.55]]) { B.add(CYL_LO, mtx(x, .31, z, .1, .62, .1), base); B.add(CYL_LO, mtx(x, .05, z, .115, .1, .115), '#3a2d28'); }
-  B.add(SPH_MID, mtx(0, .64, -.32, .2, .14, .2), PINK);
-  for (const x of [-.08, .08]) B.add(CYL_LO, mtx(x, .46, -.32, .03, .1, .03), PINK);
+  LEG_XZ.forEach(([x, z], i) => {
+    B.add(LEG, mtx(x, 0, z, 1, 1, 1), d.legSpot.includes(i) ? spot : base); // one or two legs have the spot colour
+    B.add(CYL_LO, mtx(x, .05, z, .105, .1, .105), '#3a2d28'); // a dark hoof
+  });
+  B.add(SPH_MID, mtx(0, .6, -.36, .2, .13, .2), PINK);
+  for (const x of [-.08, .08]) B.add(CYL_LO, mtx(x, .47, -.36, .03, .1, .03), PINK);
   // Head: a big round face with a soft pale muzzle, pink nose, eyes with a shine, ears, and small horns.
   H.add(SPH_MID, mtx(0, -.08, .28, .34, .33, .36), base);
   H.add(SPH_MID, mtx(0, -.1, .27, .3, .3, .3), spot); // patch on the top of the face
@@ -532,25 +660,32 @@ function cowGeos(d) {
   return { body: B.build(), head: H.build(), tail: Tl.build() };
 }
 
-// Chicken body: white, the colour comes from each hen. Wings and tail are part of it.
+// Chicken body: white, the colour comes from each hen. Wings and tail are part of it. The body is lifted so the legs show.
 function henBodyGeo() {
   const M = new Mesher();
-  M.add(SPH_LO, mtx(0, .34, 0, .2, .2, .27), '#ffffff');
-  M.add(SPH_LO, mtx(0, .6, .15, .12, .12, .12), '#ffffff');
-  for (const s of [-1, 1]) M.add(SPH_LO, mtx(.2 * s, .33, -.02, .04, .14, .17), '#ffffff');
-  M.add(CONE_LO, mtx(0, .42, -.27, .12, .18, .1, -.9, 0, 0), '#ffffff');
+  M.add(SPH_LO, mtx(0, .36, 0, .2, .2, .27), '#ffffff');
+  M.add(SPH_LO, mtx(0, .62, .15, .12, .12, .12), '#ffffff');
+  for (const s of [-1, 1]) M.add(SPH_LO, mtx(.2 * s, .35, -.02, .04, .14, .17), '#ffffff');
+  M.add(CONE_LO, mtx(0, .44, -.27, .12, .18, .1, -.9, 0, 0), '#ffffff');
   return M.build();
 }
-// Comb, beak, wattle and legs: the same on every hen, so they keep their own colours.
+// Comb, beak, wattle, and the two orange legs with three toes in front and one behind. Same on every hen.
 function henTrimGeo() {
   const M = new Mesher();
-  M.add(SPH_LO, mtx(0, .73, .14, .03, .06, .05), '#e23b3b');
-  M.add(SPH_LO, mtx(0, .6, .26, .03, .05, .03), '#e23b3b');
-  M.add(CONE_LO, mtx(0, .6, .28, .05, .1, .05, Math.PI / 2, 0, 0), '#ffb23b');
-  for (const s of [-1, 1]) M.add(CYL_LO, mtx(.07 * s, .09, 0, .015, .18, .015), '#f2b33d');
+  M.add(SPH_LO, mtx(0, .75, .14, .03, .06, .05), '#e23b3b');
+  M.add(SPH_LO, mtx(0, .62, .26, .03, .05, .03), '#e23b3b');
+  M.add(CONE_LO, mtx(0, .62, .28, .05, .1, .05, Math.PI / 2, 0, 0), '#ffb23b');
+  for (const s of [-1, 1]) {
+    const lx = .06 * s;
+    M.box(lx, 0, 0, .05, .16, .05, ORANGE); // the leg, from the ground up into the body
+    for (const dx of [-.03, 0, .03]) M.box(lx + dx, 0, .045, .022, .02, .07, ORANGE); // three toes in front
+    M.box(lx, 0, -.04, .024, .02, .05, ORANGE); // one behind
+  }
   return M.build();
 }
 
+// A flat leaf for the cocoa trees, long along its own z: a dark diamond with a ridge, 8 triangles.
+// (The cocoa crown comes from trees.js.)
 // One cocoa tree: a bare trunk with three branches, and a full round crown.
 function cocoaGeo() {
   const M = new Mesher();
