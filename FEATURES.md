@@ -31,6 +31,10 @@ They are listed in `js/features-data.js` and `js/features.js`.
 
 `D.mixId('rose', 'iris')` is `'rose_iris'`: the shape of a rose in the colours of an iris (null when they can't be mixed). `D.BY_ID`, the 3D shapes, icons and saves all know such an id, so use it like any other flower. `D.mixNames[id]` is the name the player gave it. Only normal flowers can be mixed, not mixed ones and not the daisy.
 
+## Orders
+
+`ctx.jobs.list()` gives every order that could be done now: `{ kind, i, title, lines, size, paper, open, ready, at, more }`. `lines` is what has to be in it (`D.orderMissing(lines, items)` says what's missing), `size` the smallest number of flowers, `paper` null or the paper they want, `open` not accepted yet, `ready` someone is there to take it, `at` [x, z] where to bring it, `more` how many bouquets a wedding still needs. `ctx.jobs.take(job)` accepts an open one and gives the job back (or null). `ctx.jobs.finish(job, { items, paper })` hands over a bouquet a helper made, pays the player and gives back how much (undefined when it didn't work).
+
 ## Sky, light and garden
 
 - `sky` in `js/sky.js`: set `night`, `dusk`, `cloud`, `snow`, `flash` (0 to 1). It works out the light.
