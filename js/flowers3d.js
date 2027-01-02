@@ -403,7 +403,7 @@ const box1 = new T.BoxGeometry(1, 1, 1), drizzle = (h, c, w, y) => { for (let i 
 const BAKE = { // cup or sponge, its second colour, top, cream, topping
   'muffin.vanilla': ['#ffd9a0', '#fff1d6', '#e9b765', '#fff6e2', 'sprinkles'], 'muffin.choco': ['#8a5636', '#b98258', '#5b3222', '#7b4a31', 'chips'], 'muffin.blueberry': ['#8fa8ea', '#dbe4ff', '#e3b874', '#b9a5ee', 'blueberry'], 'muffin.strawberry': ['#ff9db8', '#ffe3ea', '#ecb98a', '#ffb6ca', 'strawberry'],
   'cake.strawberry': ['#f7d9a8', '#ff8fae', '#ffc4d3', '#ffffff', 'strawberry'], 'cake.choco': ['#6b3d28', '#f3dfc4', '#4a281b', '#8d5a3c', 'chips'], 'cake.lemon': ['#ffe9a3', '#fff8dc', '#ffd84a', '#fffbe6', 'lemon'], 'cake.rainbow': ['#ff7d8f', '#ffd25a', '#8fd8ff', '#ffffff', 'sprinkles'],
-  'pastry.croissant': ['#e2a24e'], 'pastry.cinnamon': ['#d9a066'], 'pastry.donut': ['#e0a85c'], 'pastry.cookie': ['#c98d4f']
+  'pastry.croissant': ['#f0b458', '#ffd98a', '#c8772c'], 'pastry.cinnamon': ['#f2c684', '#8c4a22', '#fffaf0'], 'pastry.donut': ['#e9a55c', '#d62a4f', '#fff8ee'], 'pastry.cookie': ['#efc07e', '#c98a44', '#4b2616']
 };
 const swirl3 = (h, y, r, c) => { for (const [k, q] of [[0, 1], [.032, .72], [.06, .42]]) h.put(HI ? fatRing : fatFar, M4(0, y + k, 0, 0, k * 30, 0, r * q * .62, r * .36, r * q * .62), c); dotAt(h, [0, y + .085, 0], r * .2, c); };
 const topping = (h, k, y, r) => {
@@ -412,8 +412,51 @@ const topping = (h, k, y, r) => {
   if (k === 'lemon') h.put(new T.CylinderGeometry(.055, .055, .014, HI ? 16 : 8), M4(0, y + .115, 0, 1.2), '#ffe23d');
   const n = HI ? 16 : 7, C = k === 'chips' ? ['#3b1f15', '#f3dfc4'] : ['#ff5d8f', '#ffe23d', '#5fd0ff', '#8fe07a', '#a56bff']; if (k === 'chips' || k === 'sprinkles') for (let i = 0; i < n; i++) { const a = i * GA, t = i / n, q = r * (.72 - t * .5); h.put(box1, M4(Math.cos(a) * q, y + .02 + t * .075, Math.sin(a) * q, a, a * 2, 0, .022, .009, .009), C[i % C.length]); }
 };
+// The pastries: a croissant, a cinnamon roll, a jam donut and a cookie. Each is a few smooth surfaces and small balls.
+// surf: a smooth surface over a grid. fn(u, v) is the point and cf(u, v) its colour; u goes round, v along the shape.
+const surf = (nu, nv, fn, cf) => { const P = [], C = [], I = []; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { P.push(...fn(i / nu, j / nv)); const c = cf(i / nu, j / nv); C.push(c.r, c.g, c.b); if (i && j) { const o = j * (nu + 1) + i; I.push(o - nu - 2, o - nu - 1, o - 1, o - nu - 1, o, o - 1); } } const g = solidGeo(P, C, I); g.computeVertexNormals(); return g; };
+// tubeOf: a tube along path(v), v from 0 to 1, as thick as rad(v) and flat times as high as it is wide.
+const tubeOf = (nu, nv, path, rad, flat, cf) => surf(nu, nv, (u, v) => {
+  const p = path(v), q = path(Math.min(1, v + .01)), r = path(Math.max(0, v - .01)), t = new T.Vector3(q[0] - r[0], q[1] - r[1], q[2] - r[2]).normalize(), s = new T.Vector3().crossVectors(t, new T.Vector3(0, 1, 0)).normalize(), up = new T.Vector3().crossVectors(s, t);
+  const a = u * Math.PI * 2, k = rad(v), x = Math.cos(a) * k, y = Math.sin(a) * k * flat;
+  return [p[0] + s.x * x + up.x * y, p[1] + s.y * x + up.y * y, p[2] + s.z * x + up.z * y];
+}, cf);
+const mixc = (a, b, t) => new T.Color().lerpColors(col(a), col(b), t);
+const PASTRY = {
+  // Seven pieces along an arch, the middle one the lightest and the ends the darkest, with darker ridges between them.
+  croissant(h, [a, b, c]) {
+    const R = .14, cy = -.06;
+    for (let i = 0; i < 7; i++) { const t = (i - 3) / 3, ph = t * .95, k = 1 - .55 * Math.abs(t) ** 1.6; egg(h, [R * Math.sin(ph), cy + R * Math.cos(ph), 0], [.055 * k + .012, .045 * k + .01, .045 * k + .012], Math.abs(t) > .6 ? c : Math.abs(t) > .3 ? a : b, -ph); }
+    for (let i = 0; i < 6; i++) { const ph = ((i - 2.5) / 3) * .95, q = (r, z) => [r * Math.sin(ph), cy + r * Math.cos(ph), z]; link(h, q(R - .022, .03), q(R + .024, .03), .0045, c); } // a thin dark ridge where two pieces meet
+  },
+  // A soft dough dome, a cinnamon swirl on top, white icing round the edge and dripping down.
+  cinnamon(h, [a, b, c]) {
+    const top = r => .06 + .06 * Math.sqrt(Math.max(0, 1 - (r / .12) ** 2));
+    egg(h, [0, .06, 0], [.12, .06, .12], a);
+    // one continuous spiral ribbon of 2.5 turns, lying just above the dough
+    h.put(tubeOf(HI ? 6 : 4, HI ? 60 : 30, v => { const th = v * 2.5 * 6.2832, r = .03 + .08 * v; return [r * Math.cos(th), top(r) + .009, r * Math.sin(th)]; }, v => .0105 * (1 - .15 * v), .7, () => col(b)), M4(0, 0, 0));
+    // the icing rim, round the edge
+    h.put(tubeOf(HI ? 6 : 3, HI ? 36 : 16, v => { const th = v * 6.2832; return [.115 * Math.cos(th), top(.115) + .001, .115 * Math.sin(th)]; }, () => .012, .45, () => col(c)), M4(0, 0, 0));
+    const drips = HI ? 6 : 3; for (let k = 0; k < drips; k++) { const th = k * 6.2832 / drips + .4; egg(h, [.116 * Math.cos(th), .05, .116 * Math.sin(th)], [.014, .038, .014], c); }
+  },
+  // A plump round one with no hole, sugar on it and a red jam spot on top.
+  donut(h, [a, b, c]) {
+    h.put(surf(HI ? 24 : 12, HI ? 12 : 6, (u, v) => { const p = v * Math.PI, th = u * 6.2832; return [.125 * Math.sin(p) * Math.cos(th), .07 + .07 * Math.cos(p), .125 * Math.sin(p) * Math.sin(th)]; }, () => col(a)), M4(0, 0, 0));
+    const n = HI ? 20 : 8; for (let i = 0; i < n; i++) { const f = (i + .5) / n, ph = .45 + f, al = i * 2.39996, sp = Math.sin(ph), cp = Math.cos(ph); dotAt(h, [.125 * sp * Math.cos(al), .07 + .07 * cp, .125 * sp * Math.sin(al)], .0058, c); }
+    egg(h, [0, .134, 0], [.052, .016, .052], b); dotAt(h, [-.016, .146, .016], .011, '#ffb3c4');
+  },
+  // Round, with an uneven edge, chocolate chips on top and a few cracks.
+  cookie(h, [a, b, c]) {
+    const rr = t => .125 * (1 + .05 * Math.sin(3 * t + .7) + .035 * Math.sin(5 * t + 1.3) + .02 * Math.cos(7 * t));
+    // one pass over the top (s from 0 to 1), the rim (1 to 2) and the underside (2 to 3)
+    const at = (u, s) => { const t = u * 6.2832, rho = s < 1 ? s : s < 2 ? 1 : 3 - s, y = s < 1 ? .05 - .016 * s * s : s < 2 ? .034 - (s - 1) * .028 : .006 * rho, q = rho * rr(t); return [q * Math.cos(t), y, q * Math.sin(t)]; };
+    h.put(surf(HI ? 28 : 10, HI ? 12 : 6, (u, v) => at(u, v * 3), (u, v) => { const s = v * 3; return s < 1 ? mixc(a, b, s * s * .9) : s < 2 ? mixc(b, c, .3) : mixc(b, a, .5); }), M4(0, 0, 0));
+    const n = HI ? 9 : 5; for (let i = 0; i < n; i++) { const rho = .3 + .5 * ((i * .618) % 1), t = i * 2.39996 + .5, q = rho * rr(t); egg(h, [q * Math.cos(t), .05 - .016 * rho * rho - .002, q * Math.sin(t)], [.016, .008, .013], c, i); }
+    for (const t of [1.9, 4.2]) { const p = r => [r * rr(t) * Math.cos(t), .05 - .016 * r * r + .002, r * rr(t) * Math.sin(t)]; link(h, p(.35), p(.78), .0028, c); }
+  }
+};
 const BAKE_SHAPE = {
-  pastry(h, [a]) { egg(h, [0, .07, 0], [.13, .07, .1], a); },
+  pastry(h, cols, id) { PASTRY[id.split('.')[1]](h, cols); },
   muffin(h, [a, b, c, d, top]) { bucket(h, .098, .07, .1, [a, b], 16); egg(h, [0, .1, 0], [.112, .05, .112], c); swirl3(h, .13, .115, d); topping(h, top, .14, .115); },
   cake(h, [a, b, c, d, top], id) { const q = (y, hh, r, k) => h.put(new T.CylinderGeometry(r, r, hh, HI ? 22 : 11), M4(0, y + hh / 2, 0), k); q(0, .045, .125, a); q(.045, .016, .128, b); q(.061, .045, .125, id === 'cake.rainbow' ? '#9fe08a' : a); q(.106, .02, .13, c); for (let i = 0; i < 8; i++) { const t = i * .785; egg(h, [Math.cos(t) * .122, .1 - (i % 2) * .012, Math.sin(t) * .122], [.02, .026 + (i % 3) * .006, .016], c); if (i % 2) dotAt(h, [Math.cos(t) * .095, .14, Math.sin(t) * .095], .019, d); } swirl3(h, .13, .07, d); topping(h, top, .125, .09); }
 };

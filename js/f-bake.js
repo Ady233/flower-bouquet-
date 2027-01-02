@@ -124,9 +124,11 @@ export function sweetGeo(id) {
   if (sweetCache[id]) return sweetCache[id];
   const g = GEO_FAR[id], P = g.attributes.position.array, N = g.attributes.normal.array, C = g.attributes.color.array, I = g.index.array;
   const map = new Map(), pos = [], nor = [], col = [], idx = [];
+  const head = g.userData.head; // the stick's vertices come after the head's, so a triangle from there is stick
   for (let t = 0; t < I.length; t += 3) {
-    const top = Math.max(P[I[t] * 3 + 1], P[I[t + 1] * 3 + 1], P[I[t + 2] * 3 + 1]);
+    const top = Math.max(P[I[t] * 3 + 1], P[I[t + 1] * 3 + 1], P[I[t + 2] * 3 + 1]), low = Math.min(P[I[t] * 3 + 1], P[I[t + 1] * 3 + 1], P[I[t + 2] * 3 + 1]);
     if (top < .458) continue;
+    if (I[t] >= head && low < .458) continue; // stick that reaches below the cut: gone, so no stub under the plate
     for (let k = 0; k < 3; k++) {
       const v = I[t + k];
       let m = map.get(v);
@@ -134,6 +136,8 @@ export function sweetGeo(id) {
       idx.push(m);
     }
   }
+  // The head leans, so its lowest edge may be under the cut: lift the whole sweet so that edge rests on the plate.
+  let low = Infinity; for (let i = 1; i < pos.length; i += 3) low = Math.min(low, pos[i]); for (let i = 1; i < pos.length; i += 3) pos[i] -= low;
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.BufferAttribute(new Float32Array(pos), 3)); geo.setAttribute('normal', new T.BufferAttribute(new Float32Array(nor), 3));
   geo.setAttribute('color', new T.BufferAttribute(new Float32Array(col), 3)); geo.setIndex(idx);
