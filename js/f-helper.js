@@ -209,7 +209,7 @@ export function make(ctx) {
     const S = ctx.S, ids = l => l.map(x => x.id).join(), k = S.made.find(x => !x.sold && !x.shown && ids(x.items) === ids(m.items));
     if (k) k.sold = price;
     S.stats.sold++; S.stats.best = Math.max(S.stats.best, price);
-    return true;
+    ctx.changed(); return true;
   };
   const removeWalker = () => {
     const w = walker; walker = null;
@@ -369,7 +369,7 @@ export function make(ctx) {
   const collect = () => {
     const h = H();
     if (h.cash <= 0) return;
-    const n = h.cash; h.cash = 0; ctx.earn(n, 'Your seller gave you the cash box');
+    const n = h.cash; h.cash = 0; ctx.earn(n, 'Your seller gave you the cash box'); ctx.changed(); // shows the new money and saves it
   };
 
   // --- the florist: makes the bouquet for one order the player chooses, then takes it to the customer, rider or planner ---
@@ -571,7 +571,7 @@ export function make(ctx) {
         if (S.bouquet) return ctx.no('Your hands are full. Put the bouquet down first');
         h.stand.splice(Number(i), 1); S.bouquet = { items: m.items.map(x => ({ id: x.id, src: x.src })), paper: m.paper }; ctx.play('pick'); ctx.ui.close(); ctx.changed();
       },
-      collect() { collect(); ctx.changed(); },
+      collect() { collect(); },
       // The florist: choose an order, stop, and the page's tabs.
       choose(key) { flChoose(key); },
       stop() { flStop(); },
