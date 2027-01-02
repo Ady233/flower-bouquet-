@@ -1,5 +1,5 @@
 // The café's building: the outside (powder-blue walls, a teal roof, striped awnings, a terrace with parasols, fences and
-// string lights) and the inside (wood floor, counter, coffee machine, glass case, menu board, tables and chairs).
+// string lights) and the inside (wood floor, tiled counter wall, coffee machine, glass case, menu board, tables and chairs).
 // The rules are in f-cafe-data.js. Everything is made here, in a few meshes, so the room stays cheap to draw.
 import * as T from '../vendor/three.js';
 import { Mesher } from './mesher.js';
@@ -8,13 +8,13 @@ import * as D from './data.js';
 import * as F from './f-cafe-data.js';
 import { sky, isNight } from './sky.js';
 
-export const MACHINE = [-3.4, 1.2, -87], CASE = [1.5, 1.2, -87]; // the coffee machine and the glass case, both on the counter at the back
+export const MACHINE = [-3.55, 1.2, -87], CASE = [1.5, 1.2, -87]; // the coffee machine and the glass case, both on the counter at the back
 
 // ---- the building. X0..Z1 are the outside of the walls; the inside faces are IX0..IZ1; the front wall is the one at Z1, facing the garden
 const { x0: X0, x1: X1, z0: Z0, z1: Z1 } = D.CAFE;        // -7, 5, -88, -79
 const W = .35, FZ = Z1 - W / 2, RX = X1 - W / 2;         // wall thickness; the middle of the front wall; the middle of the right wall
 const IX0 = X0 + W, IX1 = X1 - W, IZ0 = Z0 + W, IZ1 = Z1 - W; // the inside faces
-const H = 3.8, CEIL = 3.6;                                // wall height, and the ceiling inside
+const H = 3.8, CEIL = 3.75;                               // wall height, and the ceiling inside
 const EF = Z1 + .6, EB = Z0 - .6, RZ = (EF + EB) / 2;     // the roof's eaves stick out 60 cm; the ridge is in the middle
 const EAVE = 3.85, RIDGE = 6.25;                          // the roof's height at the eaves and at the ridge
 const LW = { x0: -6.3, x1: -3, y0: .9, y1: 2.6 }, RW = { x0: 1, x1: 4.3, y0: .9, y1: 2.6 }; // the two big windows at the front
@@ -22,16 +22,18 @@ const DOOR = { x0: D.CAFE.door[0], x1: D.CAFE.door[1], h: 2.6 };
 const SIDE = { z0: -83.4, z1: -81.8, y0: 1, y1: 2.3 };    // the small window on the right wall
 const LAND = D.CAFE_LAND, CX = (X0 + X1) / 2, CXM = [CX, -83.5]; // the middle of the building
 const CASE_X0 = .3, CASE_X1 = 2.7, CASE_Z0 = -87.3, CASE_Z1 = -86.7; // the inside of the glass case
+const CASE_C = [(CASE_X0 + CASE_X1) / 2, (CASE_Z0 + CASE_Z1) / 2];  // its middle
+const LEVEL_Y = [1.1, 1.6, 2.1], ROW_Z = [-87.14, -86.86], PASTRY_S = .9; // the three shelves of the case, the two rows, the size of a sweet
 
 // ---- colours: powder-blue boards with white trim, a teal roof, coral and white stripes, pastel inside
 const BLUE = '#bfe0f0', WHITE = '#ffffff', TEAL = '#4fa8a0', TEAL_D = '#2f7f78', TEAL_L = '#66bdb4', CORAL = '#ff8a7a';
-const GRASS = '#9ad66b', GROUT = '#d8c9ae', STONE = '#f4ecdc', STONE2 = '#e9dcc4', GLASS = '#e2f6ff', WARM = '#ffd28a';
+const GRASS = '#9ad66b', GROUT = '#d8c9ae', STONE = '#f4ecdc', STONE2 = '#e9dcc4', GLASS = '#e2f6ff', WARM = '#ffe3a3';
 const WOOD = '#d9a56a', WOOD_D = '#a87445', WOOD_L = '#f0d3a0', PINK = '#f7a8c4', PINK_L = '#ffd9e6', MINT = '#a9dcc6', CREAM = '#fff1e1';
-const CREAM2 = '#fff8f0', POT = '#d9825a', LEAF = '#5fae4c', LEAF_D = '#4a8f3f', BROWN = '#7a4a2a', DARK = '#6b5a4a', STEEL = '#e3e9ee';
+const CREAM2 = '#fff8f0', POT = '#d9825a', LEAF = '#5fae4c', LEAF_D = '#4a8f3f', BROWN = '#7a4a2a', DARK = '#6b5a4a', STEEL = '#dfe8ee';
+const RED = '#d0394a', BLACK = '#2b2b33', HEARTS = ['#ff8dbb', '#ffd34d', '#b9a6ff', '#8fd8b5', '#ff9d6b'], PENNANT = [CORAL, MINT, '#ffd34d', PINK, '#b9a6ff'];
 
 // ---- shared shapes and materials
-const BOX = new T.BoxGeometry(1, 1, 1), BALL = new T.IcosahedronGeometry(1, 0), TORUS = new T.TorusGeometry(1, .16, 6, 12);
-const CYL12 = new T.CylinderGeometry(1, 1, 1, 12);
+const BOX = new T.BoxGeometry(1, 1, 1), BALL = new T.IcosahedronGeometry(1, 0), TORUS = new T.TorusGeometry(1, .16, 6, 12), CYL12 = new T.CylinderGeometry(1, 1, 1, 12), CYL24 = new T.CylinderGeometry(1, 1, 1, 24);
 const M4 = (x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) => new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz)), new T.Vector3(sx, sy, sz));
 // A box by its middle (x, y, z), with its size and its turn in radians
 const cb = (M, x, y, z, w, h, d, c, rx = 0, ry = 0, rz = 0) => M.add(BOX, M4(x, y, z, w, h, d, rx, ry, rz), c);
@@ -46,7 +48,7 @@ const rod = (M, a, b, th, c) => {
   const q = new T.Quaternion().setFromUnitVectors(new T.Vector3(1, 0, 0), d.clone().normalize());
   M.add(BOX, new T.Matrix4().compose(new T.Vector3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), q, new T.Vector3(len, th, th)), c);
 };
-// A flat shape from points (a fan from the first point), made on both sides so it shows from either side: gables, canopies, glass, lamp shades
+// A flat shape from points (a fan from the first point), made on both sides so it shows from either side: gables, canopies, glass, pennants
 function face(M, pts, c) {
   const g = new T.BufferGeometry(), p = [], idx = [];
   for (const q of pts) p.push(...q);
@@ -84,45 +86,22 @@ class Quads {
   }
 }
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-
-// A sweet made light for the case: its points are merged on a grid of 5 cm, so a cake has about 300 triangles instead of 1,200.
-// Made once per sweet.
-const lowCache = {};
-function lowSweet(id) {
-  if (lowCache[id]) return lowCache[id];
-  const g = sweetGeo(id), P = g.attributes.position.array, N = g.attributes.normal.array, C = g.attributes.color.array, I = g.index.array, CELL = .05;
-  const cells = new Map(), vid = new Uint32Array(P.length / 3), acc = [];
-  for (let v = 0; v < vid.length; v++) {
-    const k = Math.floor(P[v * 3] / CELL) + ',' + Math.floor(P[v * 3 + 1] / CELL) + ',' + Math.floor(P[v * 3 + 2] / CELL);
-    let c = cells.get(k); if (c === undefined) { c = acc.length; cells.set(k, c); acc.push([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]); }
-    vid[v] = c; const a = acc[c];
-    for (let q = 0; q < 3; q++) { a[q] += P[v * 3 + q]; a[3 + q] += N[v * 3 + q]; a[6 + q] += C[v * 3 + q]; }
-    a[9]++;
-  }
-  const pos = [], nor = [], col = [], idx = [];
-  for (const a of acc) {
-    const n = a[9], l = Math.hypot(a[3], a[4], a[5]) || 1;
-    pos.push(a[0] / n, a[1] / n, a[2] / n); nor.push(a[3] / l, a[4] / l, a[5] / l); col.push(a[6] / n, a[7] / n, a[8] / n);
-  }
-  // the stick left over from the flower (it stays thin, close to the middle) is left out: the sweet is the head alone
-  const thin = v => Math.hypot(P[v * 3], P[v * 3 + 2]) < .05;
-  for (let t = 0; t < I.length; t += 3) {
-    if (thin(I[t]) && thin(I[t + 1]) && thin(I[t + 2])) continue;
-    const a = vid[I[t]], b = vid[I[t + 1]], c = vid[I[t + 2]]; if (a !== b && b !== c && a !== c) idx.push(a, b, c);
-  }
-  const geo = new T.BufferGeometry();
-  geo.setAttribute('position', new T.BufferAttribute(new Float32Array(pos), 3)); geo.setAttribute('normal', new T.BufferAttribute(new Float32Array(nor), 3));
-  geo.setAttribute('color', new T.BufferAttribute(new Float32Array(col), 3)); geo.setIndex(idx);
-  return lowCache[id] = geo;
+// a heart drawn on a canvas, for the menu board
+function heart(g, x, y, s, c) {
+  g.fillStyle = c; g.beginPath(); g.moveTo(x, y + s * .35);
+  g.bezierCurveTo(x - s * .9, y - s * .15, x - s * .5, y - s * .8, x, y - s * .25);
+  g.bezierCurveTo(x + s * .5, y - s * .8, x + s * .9, y - s * .15, x, y + s * .35); g.fill();
 }
 
 export function makeRoom(ctx, root) {
   const { colliders, circles, P } = ctx;
-  const O = new Mesher(), GL = new Mesher(), GLOW = new Mesher(), IN = new Mesher(), DR = new Mesher();
+  const O = new Mesher(), GL = new Mesher(), GLOW = new Mesher(), GLOWIN = new Mesher(), IN = new Mesher(), DR = new Mesher(), TR = new Mesher();
   const vcMat = new T.MeshLambertMaterial({ vertexColors: true });
-  const glassMat = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: .3, depthWrite: false, side: T.DoubleSide });
+  const glassMat = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: .12, depthWrite: false, side: T.DoubleSide });
   const inMat = new T.MeshLambertMaterial({ vertexColors: true, emissive: new T.Color(0, 0, 0) }); // the inside glows warm at night, once the café is open
-  const glowMat = new T.MeshBasicMaterial({ vertexColors: true });
+  const glowMat = new T.MeshBasicMaterial({ vertexColors: true });   // lit by itself: the bulbs and the windows at night
+  // a soft warm glow (a sprite, drawn over the sign at night)
+  const glowTex = (() => { const c = canvas(128, 128), g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,227,163,.9)'); gr.addColorStop(.5, 'rgba(255,200,120,.25)'); gr.addColorStop(1, 'rgba(255,200,120,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return ctx.canvasTex(c); })();
 
   // ================= THE OUTSIDE
   // the front wall: piers, the two windows, and the door opening (the lintel is above it)
@@ -138,7 +117,7 @@ export function makeRoom(ctx, root) {
   const yF = EAVE + (EF - Z1) * (RIDGE - EAVE) / (EF - RZ), yB = EAVE + (Z0 - EB) * (RIDGE - EAVE) / (RZ - EB);
   for (const x of [X0, X1]) two(O, [[x, H, Z1], [x, yF, Z1], [x, RIDGE, RZ], [x, yB, Z0], [x, H, Z0]], BLUE);
 
-  // the two big windows: white frames, a cross of bars, the glass (by day) and a warm glow (at night, inside)
+  // the two big windows: white frames, a cross of bars, the glass, and a warm pane at night
   for (const w of [LW, RW]) {
     const mx = (w.x0 + w.x1) / 2, my = (w.y0 + w.y1) / 2;
     bx(O, w.x0 - .06, w.x1 + .06, w.y1, w.y1 + .1, Z1, Z1 + .08, WHITE);      // top
@@ -147,18 +126,18 @@ export function makeRoom(ctx, root) {
     bx(O, mx - .03, mx + .03, w.y0, w.y1, Z1, Z1 + .05, WHITE);               // the upright bar
     bx(O, w.x0, w.x1, my - .03, my + .03, Z1, Z1 + .05, WHITE);               // the cross bar
     two(GL, [[w.x0, w.y0, FZ], [w.x1, w.y0, FZ], [w.x1, w.y1, FZ], [w.x0, w.y1, FZ]], GLASS);
-    two(GLOW, [[w.x0, w.y0, IZ1 - .03], [w.x1, w.y0, IZ1 - .03], [w.x1, w.y1, IZ1 - .03], [w.x0, w.y1, IZ1 - .03]], WARM);
+    two(GLOW, [[w.x0, w.y0, FZ], [w.x1, w.y0, FZ], [w.x1, w.y1, FZ], [w.x0, w.y1, FZ]], WARM); // the warm pane, seen from outside at night
     // a flower box under the window, with a row of flowers. It stands in front of the wall, so the player can't walk into it
     bx(O, w.x0 - .05, w.x1 + .05, .62, .86, Z1 + .08, Z1 + .36, WOOD_D);
     for (let i = 0; i < 9; i++) ball(O, w.x0 + .2 + i * (w.x1 - w.x0 - .4) / 8, .98 + (i % 2) * .05, Z1 + .22, .1, ['#ff8dbb', '#ffffff', '#ffd34d', '#b9a6ff', '#ff9d6b'][i % 5]);
     colliders.push({ x0: w.x0 - .05, x1: w.x1 + .05, z0: Z1 + .08, z1: Z1 + .36, y0: 0, y1: 1.05 });
   }
-  // the small window on the right wall: white frame, glass, and a warm glow inside
+  // the small window on the right wall: white frame, glass, and a warm pane at night
   bx(O, X1 - .02, X1 + .08, SIDE.y1, SIDE.y1 + .1, SIDE.z0 - .06, SIDE.z1 + .06, WHITE);
   bx(O, X1 - .02, X1 + .08, SIDE.y0 - .1, SIDE.y0, SIDE.z0 - .06, SIDE.z1 + .06, WHITE);
   for (const z of [SIDE.z0 - .06, SIDE.z1]) bx(O, X1 - .02, X1 + .08, SIDE.y0 - .1, SIDE.y1 + .1, z, z + .06, WHITE);
   two(GL, [[RX, SIDE.y0, SIDE.z0], [RX, SIDE.y0, SIDE.z1], [RX, SIDE.y1, SIDE.z1], [RX, SIDE.y1, SIDE.z0]], GLASS);
-  two(GLOW, [[IX1 - .03, SIDE.y0, SIDE.z0], [IX1 - .03, SIDE.y0, SIDE.z1], [IX1 - .03, SIDE.y1, SIDE.z1], [IX1 - .03, SIDE.y1, SIDE.z0]], WARM);
+  two(GLOW, [[RX, SIDE.y0, SIDE.z0], [RX, SIDE.y0, SIDE.z1], [RX, SIDE.y1, SIDE.z1], [RX, SIDE.y1, SIDE.z0]], WARM);
   // the frame of the door, and the step in front of it
   bx(O, DOOR.x0 - .1, DOOR.x0, 0, DOOR.h + .05, Z1, Z1 + .08, WHITE); bx(O, DOOR.x1, DOOR.x1 + .1, 0, DOOR.h + .05, Z1, Z1 + .08, WHITE);
   bx(O, DOOR.x0 - .1, DOOR.x1 + .1, DOOR.h, DOOR.h + .12, Z1, Z1 + .08, WHITE);
@@ -184,10 +163,12 @@ export function makeRoom(ctx, root) {
   cy(O, 1.9, 7.2, RZ, .46, .02, BROWN); O.add(TORUS, M4(2.42, 6.8, RZ, .24, .24, .24, 0, Math.PI / 2, 0), WHITE);
   ball(O, 1.9, 7.62, RZ, .16, PINK); ball(O, 1.95, 7.95, RZ + .06, .1, PINK_L);
 
-  // the big sign on the fascia, and the round sign with a coffee cup hanging from the wall by the corner
-  const cafeSign = ctx.sign('Café', 5.2, .6, '#fff8ef', BROWN);
+  // the big 'Café' sign on the fascia (twice the size), with a coffee cup on each side
+  const cafeSign = ctx.sign('Café', 10.4, 1.2, '#fff8ef', BROWN);
   cafeSign.position.set(CX, 3.95, EF + .13); root.add(cafeSign);
-  bx(O, 4.74, 4.86, 2.93, 2.99, Z1, Z1 + .3, WHITE);                       // the arm, from the pier out to the sign
+  const glowSign = new T.Sprite(new T.SpriteMaterial({ map: glowTex, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: .22 }));
+  glowSign.scale.set(12, 4.2, 1); glowSign.position.set(CX, 3.95, EF + .3); root.add(glowSign);
+  // the cup canvas: a pink cup with a white rim, coffee and steam (used by the round sign and the two cups on the fascia)
   const rs = canvas(256, 256), rg = rs.getContext('2d');
   rg.fillStyle = '#bfe8d6'; rg.fillRect(0, 0, 256, 256); rg.fillStyle = WHITE; rg.beginPath(); rg.arc(128, 128, 118, 0, 7); rg.fill();
   rg.fillStyle = '#ff8dbb'; rg.beginPath(); rg.ellipse(116, 184, 74, 12, 0, 0, 7); rg.fill();         // the saucer
@@ -197,7 +178,14 @@ export function makeRoom(ctx, root) {
   rg.fillStyle = BROWN; rg.beginPath(); rg.ellipse(116, 101, 38, 7, 0, 0, 7); rg.fill();              // the coffee
   rg.strokeStyle = WHITE; rg.lineWidth = 7; rg.lineCap = 'round';                                       // steam: three wiggles
   for (const x of [96, 116, 136]) { rg.beginPath(); rg.moveTo(x, 78); rg.quadraticCurveTo(x + 10, 66, x, 52); rg.stroke(); }
-  const roundSign = new T.Mesh(new T.CylinderGeometry(.42, .42, .05, 24).rotateX(Math.PI / 2), new T.MeshLambertMaterial({ map: ctx.canvasTex(rs) }));
+  const cupTex = ctx.canvasTex(rs);
+  for (const x of [CX - 5.75, CX + 5.75]) {
+    const plaque = new T.Mesh(new T.CylinderGeometry(.35, .35, .05, 24).rotateX(Math.PI / 2), new T.MeshLambertMaterial({ map: cupTex }));
+    plaque.position.set(x, 3.95, EF + .13); root.add(plaque);
+  }
+  // the round sign hanging from the wall by the corner
+  bx(O, 4.74, 4.86, 2.93, 2.99, Z1, Z1 + .3, WHITE);                       // the arm, from the pier out to the sign
+  const roundSign = new T.Mesh(new T.CylinderGeometry(.42, .42, .05, 24).rotateX(Math.PI / 2), new T.MeshLambertMaterial({ map: cupTex }));
   roundSign.position.set(4.8, 2.45, Z1 + .3); root.add(roundSign);
   rod(O, [4.8, 2.93, Z1 + .3], [4.8, 2.87, Z1 + .3], .02, DARK);
 
@@ -214,11 +202,12 @@ export function makeRoom(ctx, root) {
   aboard.position.set(-8.3, .62, -76.4); aboard.rotation.x = -.12; root.add(aboard);
   circles.push([-8.3, -76.4, .3]);
   for (const [x, z] of [[-9.2, -71.9], [7.2, -71.9], [-9.2, -78.7], [7.2, -78.7]]) { bx(O, x - .04, x + .04, 0, 2.9, z - .04, z + .04, WOOD_D); circles.push([x, z, .15]); }
-  const string = (a, b, sag) => {             // wire between two posts, sagging a little, with a bulb under each point
+  // the string lights: wire in the dark, and the bulbs in the glow mesh (lit at night, whether the café is open or not)
+  const string = (a, b, sag) => {
     const N = 8, pts = [];
     for (let i = 0; i <= N; i++) { const t = i / N; pts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t]); }
     for (let i = 0; i < N; i++) rod(O, pts[i], pts[i + 1], .02, DARK);
-    for (const p of pts) ball(O, p[0], p[1] - .08, p[2], .06, '#fff1b0');
+    for (const p of pts) ball(GLOW, p[0], p[1] - .08, p[2], .08, WARM);
   };
   string([-9.2, 2.9, -71.9], [7.2, 2.9, -71.9], .5); string([-9.2, 2.9, -71.9], [-9.2, 2.9, -78.7], .35); string([7.2, 2.9, -71.9], [7.2, 2.9, -78.7], .35);
 
@@ -227,8 +216,8 @@ export function makeRoom(ctx, root) {
     const px = q.x, pz = q.z + .75, R = 1.5, TAU = Math.PI * 2;
     bx(O, px - .04, px + .04, 0, 2.15, pz - .04, pz + .04, STEEL);
     cy(O, px, 0, pz, .3, .04, STEEL);
-    for (let k = 0; k < 10; k++) {
-      const a0 = k / 10 * TAU, a1 = (k + 1) / 10 * TAU;
+    for (let k = 0; k < 24; k++) {
+      const a0 = k / 24 * TAU, a1 = (k + 1) / 24 * TAU;
       two(O, [[px, 2.55, pz], [px + R * Math.cos(a0), 2.15, pz + R * Math.sin(a0)], [px + R * Math.cos(a1), 2.15, pz + R * Math.sin(a1)]], k % 2 ? WHITE : CORAL);
     }
     circles.push([px, pz, .12]);
@@ -261,10 +250,11 @@ export function makeRoom(ctx, root) {
   // ================= THE DOOR (hidden once the café is open)
   const mid = (DOOR.x0 + DOOR.x1) / 2;
   for (const [a, b] of [[DOOR.x0, mid], [mid, DOOR.x1]]) {
-    bx(DR, a + .02, b - .02, .02, DOOR.h - .02, FZ - .06, FZ + .06, PINK);
+    bx(DR, a + .003, b - .003, .005, DOOR.h - .005, FZ - .06, FZ + .06, PINK);
     bx(DR, a + .15, b - .15, 1.35, 2.15, FZ + .06, FZ + .09, '#d9f3ff');     // a panel of glass
     bx(DR, a + .1, b - .1, .05, .3, FZ + .06, FZ + .08, PINK_L);
   }
+  bx(DR, mid - .012, mid + .012, .005, DOOR.h - .005, FZ + .06, FZ + .066, "#c9628a"); // the line between the doors
   ball(DR, mid - .12, 1.1, FZ + .12, .04, WHITE); ball(DR, mid + .12, 1.1, FZ + .12, .04, WHITE);
   const doorG = new T.Group(); root.add(doorG);
   doorG.add(new T.Mesh(DR.build(), vcMat));
@@ -296,6 +286,11 @@ export function makeRoom(ctx, root) {
   wallPiece('x', DOOR.x1, RW.x0, 0, CEIL, IZ1, -1);
   wallPiece('x', RW.x0, RW.x1, 0, RW.y0, IZ1, -1); wallPiece('x', RW.x0, RW.x1, RW.y1, CEIL, IZ1, -1);
   wallPiece('x', RW.x1, IX1, 0, CEIL, IZ1, -1);
+  // the back wall: a wallpaper of mint and cream stripes, behind everything (the board and the tiles are in front of it)
+  const sc = canvas(64, 64), sg = sc.getContext('2d'); sg.fillStyle = CREAM2; sg.fillRect(0, 0, 64, 64); sg.fillStyle = '#d3eee3'; sg.fillRect(0, 0, 32, 64);
+  const stripeTex = ctx.canvasTex(sc); stripeTex.wrapS = stripeTex.wrapT = 1000; stripeTex.repeat.set((IX1 - IX0) / .5, 1);
+  const stripes = new T.Mesh(new T.PlaneGeometry(IX1 - IX0, CEIL), new T.MeshLambertMaterial({ map: stripeTex }));
+  stripes.position.set((IX0 + IX1) / 2, CEIL / 2, IZ0 + .021);
   // the ceiling and two beams
   bx(IN, IX0, IX1, CEIL, CEIL + .02, IZ0, IZ1, CREAM2);
   for (const x of [-2.2, 1.6]) bx(IN, x - .12, x + .12, CEIL - .22, CEIL, IZ0, IZ1, WOOD_D);
@@ -304,25 +299,63 @@ export function makeRoom(ctx, root) {
     bx(IN, w.x0 - .1, w.x1 + .1, w.y0, w.y0 + .05, IZ1 - .35, IZ1 - .02, WOOD_L);
     for (const x of [w.x0 + .5, w.x1 - .5]) { cy(IN, x, w.y0 + .05, IZ1 - .2, .08, .12, POT); ball(IN, x, w.y0 + .28, IZ1 - .2, .1, PINK); }
   }
+  // hanging plants from the ceiling, by the two front windows
+  const hang = (x, z) => { rod(IN, [x, CEIL, z], [x, 2.62, z], .015, DARK); cy(IN, x, 2.5, z, .13, .12, POT); ball(IN, x, 2.45, z, .18, LEAF, .8); ball(IN, x + .1, 2.35, z + .05, .12, LEAF_D); ball(IN, x - .1, 2.33, z - .06, .12, LEAF); };
+  hang(-5.4, -79.9); hang(2.6, -79.9);
+  // the bunting: a string of pennants along the top of the left and right walls
+  const bunt = (x, z0, z1) => {
+    const y = CEIL - .07, N = 9;
+    rod(IN, [x, y, z0], [x, y, z1], .015, DARK);
+    for (let i = 0; i < N; i++) { const zc = z0 + (i + .5) * (z1 - z0) / N, w = (z1 - z0) / N * .8; two(IN, [[x, y, zc - w / 2], [x, y, zc + w / 2], [x, y - .2, zc]], PENNANT[i % 5]); }
+  };
+  bunt(IX0 + .04, -87.4, -79.7); bunt(IX1 - .04, -87.4, -79.7);
+
   // the counter, from x -5.2 to 3.2 at the back, with a pink band on the front
   bx(IN, -5.2, 3.2, 0, 1.0, -87.45, -86.55, WOOD);
   bx(IN, -5.25, 3.25, 1.0, 1.05, -87.5, -86.5, WHITE);
   bx(IN, -5.2, 3.2, .42, .52, -86.55, -86.53, PINK);
   colliders.push({ x0: -5.2, x1: 3.2, z0: -87.45, z1: -86.55, y0: 0, y1: 1.1 });
-  // the coffee machine: a cream body with a chrome top, a pink band, two group heads and a pilot light
-  bx(IN, -3.85, -2.95, 1.05, 1.58, -87.3, -86.7, '#fdfcf8'); bx(IN, -3.9, -2.9, 1.58, 1.64, -87.35, -86.65, STEEL);
-  cy(IN, -3.75, 1.64, -87.1, .1, .24, STEEL); cy(IN, -3.05, 1.64, -87.1, .1, .24, STEEL);  // two chrome boilers at the back
-  bx(IN, -3.7, -3.1, 1.64, 1.72, -86.95, -86.75, STEEL); cy(IN, -3.4, 1.72, -86.85, .05, .06, PINK); // the cup warmer
-  bx(IN, -3.8, -3.0, 1.18, 1.3, -86.72, -86.68, PINK);
-  for (const x of [-3.7, -3.1]) bx(IN, x - .1, x + .1, 1.2, 1.3, -86.88, -86.7, STEEL);
-  rod(IN, [-3.4, 1.62, -86.8], [-3.4, 1.35, -86.62], .02, STEEL);
-  // the cups by the machine: a tower of three on a saucer, and a pink one beside it
-  cy(IN, -4.6, 1.05, -87.1, .11, .02, WHITE);
-  for (let k = 0; k < 3; k++) cy(IN, -4.6, 1.07 + k * .1, -87.1, .06, .1, WHITE);
-  cy(IN, -4.6, 1.05, -86.9, .1, .02, PINK); cy(IN, -4.6, 1.07, -86.9, .06, .1, PINK);
-  // the glass case: a wood base, two shelves, white corner posts. The sweets are made in the pastry mesh (show)
+  // the tiles behind the counter, from the counter top to the menu board (a tile picture on one thin plane)
+  const tc = canvas(840, 80), tg2 = tc.getContext('2d');
+  for (let c = 0; c < 42; c++) for (let r = 0; r < 4; r++) { tg2.fillStyle = (c + r) % 2 ? MINT : WHITE; tg2.fillRect(c * 20, r * 20, 20, 20); }
+  tg2.strokeStyle = '#e8efe9'; tg2.lineWidth = 2; for (let c = 0; c <= 42; c++) { tg2.beginPath(); tg2.moveTo(c * 20, 0); tg2.lineTo(c * 20, 80); tg2.stroke(); }
+  const tiles2 = new T.Mesh(new T.PlaneGeometry(8.4, .73), new T.MeshLambertMaterial({ map: ctx.canvasTex(tc) }));
+  tiles2.position.set(-1, 1.435, IZ0 + .065); tiles2.rotation.y = 0;
+
+  // the coffee machine, 1.3 m wide and cherry red, with a chrome top rail, two group heads, a steam wand, a drip tray and a gauge.
+  // Its corners are round (posts at each corner). A small grinder with a bean hopper stands beside it, on the left.
+  const MX0 = -4.2, MX1 = -2.9, MZ0 = -87.28, MZ1 = -86.8, R = .07;
+  bx(IN, MX0, MX1, 1.05, 1.62, MZ0 + R, MZ1 - R, RED); bx(IN, MX0 + R, MX1 - R, 1.05, 1.62, MZ0, MZ1, RED);
+  for (const x of [MX0 + R, MX1 - R]) for (const z of [MZ0 + R, MZ1 - R]) cy(IN, x, 1.05, z, R, .57, RED);
+  bx(IN, MX0 - .02, MX1 + .02, 1.62, 1.68, MZ0, MZ1, STEEL);                                       // the chrome top
+  rod(IN, [MX0, 1.8, MZ0 + .08], [MX1, 1.8, MZ0 + .08], .03, STEEL);                               // the rail at the back of the top
+  for (const x of [MX0 + .05, MX1 - .05]) rod(IN, [x, 1.68, MZ0 + .08], [x, 1.8, MZ0 + .08], .03, STEEL);
+  cy(IN, -3.95, 1.68, -87.0, .07, .12, WHITE); cy(IN, -3.45, 1.68, -87.0, .07, .12, WHITE);      // two cups on the top
+  cy(IN, -3.95, 1.68, -87.0, .08, .01, PINK); cy(IN, -3.45, 1.68, -87.0, .08, .01, PINK);
+  for (const gx of [-3.9, -3.45]) {
+    bx(IN, gx - .08, gx + .08, 1.3, 1.42, MZ1, MZ1 + .14, STEEL);                                  // the group head
+    rod(IN, [gx, 1.36, MZ1 + .14], [gx, 1.36, MZ1 + .26], .03, BLACK);                           // the black handle
+    rod(IN, [gx - .1, 1.36, MZ1 + .26], [gx + .1, 1.36, MZ1 + .26], .035, BLACK);
+  }
+  bx(IN, MX0 + .15, MX1 - .15, 1.05, 1.1, MZ1, MZ1 + .16, '#3a3a44');                             // the drip tray on the counter
+  IN.add(CYL12, M4(-3.05, 1.5, MZ1 + .01, .085, .03, .085, Math.PI / 2, 0, 0), WHITE);              // the pressure gauge
+  IN.add(CYL12, M4(-3.05, 1.5, MZ1 + .02, .095, .01, .095, Math.PI / 2, 0, 0), BLACK);
+  rod(IN, [-3.05, 1.5, MZ1 + .03], [-3.01, 1.54, MZ1 + .03], .012, RED);
+  rod(IN, [MX0 - .02, 1.35, MZ0 + .25], [MX0 - .14, 1.35, MZ0 + .25], .025, STEEL);                // the steam wand, on the left side
+  rod(IN, [MX0 - .14, 1.35, MZ0 + .25], [MX0 - .14, 1.12, MZ0 + .25], .025, STEEL);
+  // the grinder beside the machine: a dark base, a bean hopper of pale glass and a red lid
+  cy(IN, -4.75, 1.05, -87.0, .14, .32, '#3a3a44'); cy(IN, -4.75, 1.37, -87.0, .1, .3, '#bfe6dc'); cy(IN, -4.75, 1.67, -87.0, .12, .04, RED);
+  ball(IN, -4.75, 1.5, -87.0, .05, '#7a4a2a');
+  // the cake stand with a glass dome (the dome is glass), a cookie jar, a tip jar and a small plant on the counter
+  cy(IN, -1.95, 1.05, -87.0, .2, .02, STEEL, CYL24); cy(IN, -1.95, 1.07, -87.0, .03, .06, STEEL); cy(IN, -1.95, 1.13, -87.0, .2, .02, STEEL, CYL24);
+  cy(IN, -1.95, 1.15, -87.0, .15, .07, PINK, CYL24); cy(IN, -1.95, 1.22, -87.0, .1, .07, BROWN, CYL24);
+  cy(IN, -1.1, 1.05, -87.0, .12, .26, '#ffd34d'); cy(IN, -1.1, 1.31, -87.0, .13, .04, WHITE); ball(IN, -1.1, 1.38, -87.0, .05, PINK);
+  cy(IN, -0.3, 1.05, -87.0, .09, .16, '#cfeee0'); cy(IN, -0.3, 1.21, -87.0, .075, .03, '#ffd34d');
+  cy(IN, 2.95, 1.05, -86.6, .09, .08, POT); ball(IN, 2.95, 1.2, -86.6, .12, LEAF, .8); ball(IN, 3.03, 1.28, -86.58, .07, LEAF_D);
+  ball(GL, -1.95, 1.13, -87.0, .24, GLASS, .9);                                                   // the glass dome over the cake stand
+  // the glass case: a wood base, two shelves, white corner posts. The sweets are made in show()
   bx(IN, CASE_X0, CASE_X1, 1.05, 1.1, CASE_Z0, CASE_Z1, WOOD_L);
-  bx(IN, CASE_X0, CASE_X1, 1.72, 1.75, CASE_Z0 + .02, CASE_Z1 - .02, WOOD_L);
+  for (const y of LEVEL_Y.slice(1)) bx(IN, CASE_X0, CASE_X1, y - .04, y, CASE_Z0 + .02, CASE_Z1 - .02, WOOD_L);
   for (const x of [CASE_X0, CASE_X1]) for (const z of [CASE_Z0, CASE_Z1]) bx(IN, x - .03, x + .03, 1.05, 2.47, z - .03, z + .03, WHITE);
   bx(IN, CASE_X0, CASE_X1, 2.43, 2.47, CASE_Z0, CASE_Z1, WHITE);
   const gl = (pts) => two(GL, pts, GLASS);
@@ -333,31 +366,64 @@ export function makeRoom(ctx, root) {
   gl([[CASE_X0, 2.43, CASE_Z0], [CASE_X1, 2.43, CASE_Z0], [CASE_X1, 2.43, CASE_Z1], [CASE_X0, 2.43, CASE_Z1]]);
   // the till on the right end of the counter
   bx(IN, 2.85, 3.15, 1.05, 1.12, -87.15, -86.8, '#8fa7b5'); bx(IN, 2.88, 3.12, 1.12, 1.36, -87.02, -86.98, '#2f3b45');
-  // the menu board on the back wall, over the counter (its picture is drawn in show)
-  bx(IN, -5.95, -1.45, 2.05, 3.45, IZ0 + .02, IZ0 + .04, WOOD_D);
-  const chalk = new T.Mesh(new T.PlaneGeometry(4.4, 1.3), new T.MeshBasicMaterial({}));
-  chalk.position.set(-3.7, 2.75, IZ0 + .06);
-  // the sign next to the counter: 'Earned back' and a bar (or a gold plaque once it is paid back)
-  const earn = new T.Mesh(new T.PlaneGeometry(1.2, 1), new T.MeshBasicMaterial({}));
-  earn.position.set(3.9, 1.85, IZ0 + .05);
-  // the clock above the sign: a white disc on the wall, with two hands
-  IN.add(CYL12, M4(3.9, 2.85, IZ0 + .03, .26, .04, .26, Math.PI / 2, 0, 0), WHITE);
-  rod(IN, [3.9, 2.85, IZ0 + .06], [3.9, 3.05, IZ0 + .06], .02, BROWN); rod(IN, [3.9, 2.85, IZ0 + .06], [4.05, 2.85, IZ0 + .06], .02, BROWN);
-  // the left wall: shelves with jars, cups and a jar of cookies; the right wall: a picture
+  // the menu board on the back wall, over the counter, 3.6 by 1.9 m (its picture is drawn in show)
+  const BD = { x0: -5.1, x1: -1.5, y0: 1.85, y1: 3.7 }, BZ = IZ0 + .05;
+  bx(IN, BD.x0 - .05, BD.x1 + .05, BD.y0 - .05, BD.y1 + .05, IZ0 + .02, IZ0 + .04, WOOD_D);
+  const chalk = new T.Mesh(new T.PlaneGeometry(BD.x1 - BD.x0, BD.y1 - BD.y0), new T.MeshBasicMaterial({}));
+  chalk.position.set((BD.x0 + BD.x1) / 2, (BD.y0 + BD.y1) / 2, BZ + .01);
+  // the 'Earned back' sign, 1.8 by 1.5 m, on the back wall above the case (its picture is drawn in show)
+  const EA = { x0: 2.7, x1: 4.5, y0: 1.95, y1: 3.45 };
+  bx(IN, EA.x0 - .05, EA.x1 + .05, EA.y0 - .05, EA.y1 + .05, IZ0 + .02, IZ0 + .04, WOOD_D);
+  const earn = new T.Mesh(new T.PlaneGeometry(EA.x1 - EA.x0, EA.y1 - EA.y0), new T.MeshBasicMaterial({}));
+  earn.position.set((EA.x0 + EA.x1) / 2, (EA.y0 + EA.y1) / 2, BZ);
+  // the clock, a white disc on the wall, with two hands
+  IN.add(CYL12, M4(-0.6, 3.05, IZ0 + .03, .26, .04, .26, Math.PI / 2, 0, 0), WHITE);
+  rod(IN, [-0.6, 3.05, IZ0 + .06], [-0.6, 3.22, IZ0 + .06], .02, BROWN); rod(IN, [-0.6, 3.05, IZ0 + .06], [-0.45, 3.05, IZ0 + .06], .02, BROWN);
+  // a shelf with three cups, left of the board, on the back wall
+  bx(IN, -6.6, -5.3, 2.3, 2.34, IZ0 + .02, IZ0 + .35, WOOD_L);
+  for (const [x, c] of [[-6.4, WHITE], [-6.0, PINK_L], [-5.6, MINT]]) { cy(IN, x, 2.34, -87.45, .08, .12, c); }
+  // the left wall: shelves with jars, cups and a jar of cookies
   const jarC = [PINK, '#b9a6ff', '#ffd34d', '#8fd8b5'];
   for (const y of [1.3, 1.85, 2.4]) {
     bx(IN, IX0, IX0 + .32, y, y + .03, -86.9, -85.4, WOOD_L);
     for (let k = 0; k < 3; k++) { const z = -86.6 + k * .5; if (k === 1) cy(IN, IX0 + .16, y + .03, z, .05, .1, WHITE); else cy(IN, IX0 + .16, y + .03, z, .07, .16, jarC[(k + Math.round(y * 3)) % 4]); }
   }
-  bx(IN, IX0 + .02, IX0 + .04, 2.7, 3.3, -86.4, -85.3, WOOD_D);            // a small picture on the left wall, above the shelves
-  bx(IN, IX0 + .05, IX0 + .06, 2.76, 3.24, -86.34, -85.36, MINT);
-  ball(IN, IX0 + .06, 3.0, -85.85, .12, '#ffd34d');
-  bx(IN, IX1 - .04, IX1 - .02, 1.8, 2.6, -86.1, -84.9, WOOD_D);
-  bx(IN, IX1 - .06, IX1 - .04, 1.88, 2.52, -86.02, -84.98, PINK_L);
-  ball(IN, IX1 - .07, 2.3, -85.5, .12, '#ffd34d'); bx(IN, IX1 - .07, IX1 - .05, 1.9, 2.05, -85.9, -85.1, MINT);
-  // plants: a pot and three leaf balls, at the front corners
-  const plant = (x, z) => { cy(IN, x, 0, z, .2, .3, POT); ball(IN, x, .55, z, .2, LEAF, .9); ball(IN, x + .12, .7, z + .05, .14, LEAF_D); ball(IN, x - .1, .62, z - .1, .13, LEAF); circles.push([x, z, .25]); };
+  // the pictures: a painted landscape on the left wall, a bigger one on the right wall, each in a wood frame
+  const painting = (w, h, k) => {
+    const c = canvas(w * 100, h * 100), g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, c.height);
+    gr.addColorStop(0, ['#cfeefa', '#ffe9d6', '#e6dcff'][k]); gr.addColorStop(1, '#fff6ec'); g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#ffd34d'; g.beginPath(); g.arc(c.width * .75, c.height * .3, c.height * .16, 0, 7); g.fill();
+    g.fillStyle = '#9ad66b'; g.beginPath(); g.moveTo(0, c.height); g.quadraticCurveTo(c.width * .3, c.height * .35, c.width * .6, c.height * .7); g.quadraticCurveTo(c.width * .8, c.height * .5, c.width, c.height * .65); g.lineTo(c.width, c.height); g.closePath(); g.fill();
+    for (let i = 0; i < 5; i++) { g.fillStyle = HEARTS[(i + k) % 5]; g.beginPath(); g.arc(c.width * (.15 + i * .15), c.height * .82, c.height * .06, 0, 7); g.fill(); }
+    return new T.MeshBasicMaterial({ map: ctx.canvasTex(c) });
+  };
+  const LP = { z0: -86.7, z1: -85.2, y0: 2.7, y1: 3.35 }, RP = { z0: -86.6, z1: -84.6, y0: 1.75, y1: 2.75 };
+  bx(IN, IX0 + .02, IX0 + .05, LP.y0 - .05, LP.y1 + .05, LP.z0 - .05, LP.z1 + .05, WOOD_D);
+  const lp = new T.Mesh(new T.PlaneGeometry(LP.z1 - LP.z0, LP.y1 - LP.y0), painting(LP.z1 - LP.z0, LP.y1 - LP.y0, 0));
+  lp.position.set(IX0 + .06, (LP.y0 + LP.y1) / 2, (LP.z0 + LP.z1) / 2); lp.rotation.y = Math.PI / 2;
+  bx(IN, IX1 - .05, IX1 - .02, RP.y0 - .05, RP.y1 + .05, RP.z0 - .05, RP.z1 + .05, WOOD_D);
+  const rp = new T.Mesh(new T.PlaneGeometry(RP.z1 - RP.z0, RP.y1 - RP.y0), painting(RP.z1 - RP.z0, RP.y1 - RP.y0, 1));
+  rp.position.set(IX1 - .06, (RP.y0 + RP.y1) / 2, (RP.z0 + RP.z1) / 2); rp.rotation.y = -Math.PI / 2;
+  // a small bookshelf on the left wall, by the front, with books; the lane in front of the counter stays clear
+  const BS = { x0: IX0, x1: IX0 + .38, z0: -84.9, z1: -83.3, y1: 1.9 }, shelves = [0, .5, 1.0, 1.5, BS.y1];
+  bx(IN, BS.x0, BS.x0 + .03, 0, BS.y1, BS.z0, BS.z1, WOOD_D);
+  bx(IN, BS.x0, BS.x1, 0, BS.y1, BS.z0, BS.z0 + .03, WOOD_D); bx(IN, BS.x0, BS.x1, 0, BS.y1, BS.z1 - .03, BS.z1, WOOD_D);
+  for (const y of shelves) bx(IN, BS.x0, BS.x1, y, y + .03, BS.z0, BS.z1, WOOD_D);
+  const bookC = [PINK, '#b9a6ff', '#ffd34d', '#8fd8b5', CORAL, MINT];
+  for (let i = 0; i < 4; i++) {
+    const y0 = shelves[i] + .03, top = shelves[i + 1] - .03;
+    for (let b = 0; b < 4; b++) { const z = BS.z0 + .06 + b * .085, hgt = top - y0 - .06 - (b % 2) * .08; bx(IN, BS.x0 + .05, BS.x0 + .27, y0, y0 + hgt, z, z + .07, bookC[(i + b) % 6]); }
+  }
+  colliders.push({ x0: BS.x0, x1: BS.x1, z0: BS.z0, z1: BS.z1, y0: 0, y1: BS.y1 });
+  // a coat rack by the back right corner
+  cy(IN, 4.35, 0, -86.9, .2, .03, WOOD_D); cy(IN, 4.35, 0, -86.9, .025, 1.85, WOOD_D);
+  rod(IN, [4.35, 1.85, -86.9], [4.5, 1.8, -86.9], .02, WOOD_D); rod(IN, [4.35, 1.85, -86.9], [4.2, 1.8, -86.9], .02, WOOD_D);
+  bx(IN, 4.25, 4.45, 1.2, 1.7, -86.98, -86.82, MINT); ball(IN, 4.35, 1.8, -86.9, .08, PINK);
+  circles.push([4.35, -86.9, .22]);
+  // a rug at the door, and a small plant by the right window
+  bx(IN, -2.6, .6, .035, .05, -80.1, -79.45, '#f6c9d9'); bx(IN, -2.4, .4, .05, .055, -79.95, -79.6, '#ffeaf2');
   plant(-6.3, -80.3); plant(4.4, -80.3);
+  function plant(x, z) { cy(IN, x, 0, z, .2, .3, POT); ball(IN, x, .55, z, .2, LEAF, .9); ball(IN, x + .12, .7, z + .05, .14, LEAF_D); ball(IN, x - .1, .62, z - .1, .13, LEAF); circles.push([x, z, .25]); }
 
   // the tables: a round table, with an empty top and a small doily in the middle; two chairs on either side
   const chair = (M, x, z, tx, c, legC) => {
@@ -368,15 +434,15 @@ export function makeRoom(ctx, root) {
     circles.push([x, z, .28]);
   };
   const table = (M, q, topC, legC, chairC) => {
-    cy(M, q.x, F.TABLE_H - .06, q.z, F.TABLE_R, .06, topC);
+    cy(M, q.x, F.TABLE_H - .06, q.z, F.TABLE_R, .06, topC, CYL24);                                // the top, 24 sides
     cy(M, q.x, 0, q.z, .07, F.TABLE_H - .06, legC, CYL12); cy(M, q.x, 0, q.z, .3, .04, legC);
-    cy(M, q.x, F.TABLE_H, q.z, .2, .01, PINK_L, CYL12);                                           // the doily
+    cy(M, q.x, F.TABLE_H, q.z, .2, .01, PINK_L, CYL24);                                           // the doily
     for (const s of [-1, 1]) chair(M, q.x + s * F.SEAT, q.z, q.x, chairC, legC);
     circles.push([q.x, q.z, F.TABLE_R]);
   };
   for (const q of F.TABLES) if (!q.out) {
     table(IN, q, WOOD_L, WOOD_D, PINK);
-    // a pendant lamp over the table: a bell of pink glass on a rod, and a bulb that glows at night
+    // a pendant lamp over the table: a bell of pink glass on a rod, and a bulb that glows when the café is open at night
     rod(IN, [q.x, CEIL, q.z], [q.x, 2.98, q.z], .025, DARK);
     const r0 = .16, r1 = .3, h = .26, y0 = 2.72, ring = (r, y) => Array.from({ length: 13 }, (_, k) => [q.x + r * Math.cos(k / 12 * Math.PI * 2), y, q.z + r * Math.sin(k / 12 * Math.PI * 2)]);
     for (let k = 0; k < 12; k++) {
@@ -384,47 +450,71 @@ export function makeRoom(ctx, root) {
       two(IN, [[q.x + r1 * Math.cos(a0), y0, q.z + r1 * Math.sin(a0)], [q.x + r1 * Math.cos(a1), y0, q.z + r1 * Math.sin(a1)], [q.x + r0 * Math.cos(a1), y0 + h, q.z + r0 * Math.sin(a1)], [q.x + r0 * Math.cos(a0), y0 + h, q.z + r0 * Math.sin(a0)]], PINK);
     }
     two(IN, [[q.x, y0 + h, q.z], ...ring(r0, y0 + h)], PINK);
-    ball(GLOW, q.x, y0 + .02, q.z, .1, '#ffe9b0');
+    ball(GLOWIN, q.x, y0 + .02, q.z, .1, WARM);
   }
   for (const q of F.TABLES) if (q.out) table(O, q, WHITE, WHITE, MINT);
 
   // ================= THE MESHES
   const mk = (M, mat) => new T.Mesh(M.build(), mat);
   root.add(mk(O, vcMat)); root.add(mk(GL, glassMat));
-  const glowMesh = mk(GLOW, glowMat); root.add(glowMesh);  // the warm windows and lamps: only shown at night
+
+  const glowMesh = mk(GLOW, glowMat); root.add(glowMesh);  // the string lights, the warm panes of the windows: lit at night
+  const glowIn = mk(GLOWIN, glowMat); root.add(glowIn);    // the pendant bulbs: lit at night, once the café is open
   const IG = new T.Group(); IG.name = 'cafe-inside'; root.add(IG);
   IG.add(mk(IN, inMat));
+  IG.add(tiles2, lp, rp, stripes);
 
-  // the sweets in the case, and the menu board and the earned sign: rebuilt in show()
-  const pastries = new T.Mesh(new T.BufferGeometry(), vcMat); pastries.visible = false; IG.add(pastries);
+  // the sweets in the case: one instanced mesh per kind of sweet (their own geometry), and one tray mesh for the trays under them
+  const PG = new T.Group(); IG.add(PG);                   // the sweets and their trays: only drawn when the player is near the case
+  const trayMesh = new T.Mesh(new T.BufferGeometry(), vcMat); trayMesh.visible = false; PG.add(trayMesh);
+  const sweetMesh = {};
+  for (const id of F.pastryIds()) {
+    const im = new T.InstancedMesh(sweetGeo(id), vcMat, F.CASE_MAX);
+    im.count = 0; im.frustumCulled = false; im.visible = false; PG.add(im); sweetMesh[id] = im;
+  }
   IG.add(chalk); IG.add(earn);
   // the steam of the coffee machine: a few soft puffs, one instanced mesh, shown while brewing
   const STEAM = 7, steam = new T.InstancedMesh(BALL, new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .5, depthWrite: false }), STEAM);
-  steam.visible = false; root.add(steam);
+  steam.visible = false; steam.frustumCulled = false; root.add(steam);
   const sm = new T.Matrix4(), sp = new T.Vector3(), ss = new T.Vector3(), sq = new T.Quaternion();
-  const pilot = new T.Mesh(BALL, new T.MeshBasicMaterial({ color: DARK })); pilot.scale.setScalar(.03); pilot.position.set(-3.4, 1.5, -86.66); root.add(pilot);
+  const pilot = new T.Mesh(BALL, new T.MeshBasicMaterial({ color: DARK })); pilot.scale.setScalar(.03); pilot.position.set(-3.5, 1.58, -86.76); root.add(pilot);
+  const glowSpr = glowSign;
   let isOpen = false, brewing = false;                     // the state of the café, kept for update()
 
   // ================= WHAT CHANGES WITH THE SAVE
-  // the sweets in the case: up to 30, two levels of two rows of eight
   function setMesh(mesh, M) { mesh.geometry.dispose(); mesh.geometry = M.build(); mesh.visible = M.p.length > 0; }
+  function setTex(mesh, cv) { const t = ctx.canvasTex(cv), old = mesh.material.map; mesh.material.map = t; mesh.material.needsUpdate = true; old?.dispose(); }
   function show(c) {
+    // the sweets: up to 30, on three shelves of two rows of five, kinds grouped, each on a white tray
     const list = []; for (const id of F.pastryIds()) for (let k = 0; k < (c.stock[id] || 0) && list.length < F.CASE_MAX; k++) list.push(id);
-    const PM = new Mesher();
+    const per = {}, runs = [];
     list.forEach((id, s) => {
-      const level = Math.floor(s / 16), w = s % 16, row = Math.floor(w / 8), col = w % 8;
-      PM.add(lowSweet(id), M4(CASE_X0 + .16 + col * .29, [1.1, 1.75][level], row ? -86.86 : -87.14, 1, 1, 1, 0, (s * 2.4) % 6.3, 0));
+      const level = Math.floor(s / 10), w = s % 10, row = Math.floor(w / 5), col = w % 5;
+      const x = CASE_X0 + .26 + col * .47, z = ROW_Z[row];
+      (per[id] ||= []).push(M4(x, LEVEL_Y[level] + .02, z, PASTRY_S, PASTRY_S, PASTRY_S, 0, ((s * 7) % 5 - 2) * .12, 0));
+      const last = runs[runs.length - 1];
+      if (last && last.id === id && last.level === level && last.row === row) last.to = x;
+      else runs.push({ id, level, row, from: x, to: x });
     });
-    setMesh(pastries, PM);
-    // the menu board: the pastries and the drinks that are on the menu, in two columns, with their prices
-    const cv = canvas(1760, 560), g = cv.getContext('2d');
-    g.fillStyle = '#2f4a40'; g.beginPath(); g.roundRect(0, 0, 1760, 560, 40); g.fill();
-    g.fillStyle = '#ffc2dc'; g.font = '700 96px Fredoka, "Trebuchet MS", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Menu', 880, 88);
+    const TRAY = new Mesher();
+    for (const r of runs) bx(TRAY, r.from - .2, r.to + .2, LEVEL_Y[r.level], LEVEL_Y[r.level] + .02, ROW_Z[r.row] - .12, ROW_Z[r.row] + .12, WHITE);
+    setMesh(trayMesh, TRAY);
+    for (const id of F.pastryIds()) {
+      const im = sweetMesh[id], mats = per[id] || [];
+      im.count = mats.length; im.visible = mats.length > 0;
+      mats.forEach((m, j) => im.setMatrixAt(j, m));
+      im.instanceMatrix.needsUpdate = true;
+    }
+    // the menu board: the pastries and the drinks on the menu, in two columns, with a heart and the price
+    const cv = canvas(1520, 800), g = cv.getContext('2d');
+    g.fillStyle = '#2f4a40'; g.beginPath(); g.roundRect(0, 0, 1520, 800, 50); g.fill();
+    g.fillStyle = '#ffc2dc'; g.font = '700 150px Fredoka, "Trebuchet MS", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Menu', 760, 105);
     const items = [...F.pastryIds(), ...Object.keys(F.DRINKS)].filter(id => F.onMenu(c, id));
     items.forEach((id, i) => {
-      const x = 110 + (i < 8 ? 0 : 860), y = 200 + (i % 8) * 46;
-      g.textAlign = 'left'; g.fillStyle = '#fff6e0'; g.font = '600 38px Fredoka, "Trebuchet MS", sans-serif'; g.fillText(F.nameOf(id), x, y);
-      g.textAlign = 'right'; g.fillStyle = '#ffd34d'; g.fillText(ctx.money(F.priceOf(id)), x + 720, y);
+      const col = i < 8 ? 0 : 1, row = i % 8, x = 60 + col * 720, y = 275 + row * 66;
+      heart(g, x + 24, y, 34, HEARTS[i % 5]);
+      g.textAlign = 'left'; g.fillStyle = '#fff6e0'; g.font = '600 52px Fredoka, "Trebuchet MS", sans-serif'; g.fillText(F.nameOf(id), x + 62, y);
+      g.textAlign = "right"; g.fillStyle = "#ffd34d"; g.fillText(ctx.money(F.priceOf(id)), x + 690, y);
     });
     setTex(chalk, cv);
     // the sign: the money earned against the price, or a gold plaque once the café has paid itself back
@@ -444,7 +534,6 @@ export function makeRoom(ctx, root) {
     }
     setTex(earn, ec);
   }
-  function setTex(mesh, cv) { const t = ctx.canvasTex(cv), old = mesh.material.map; mesh.material.map = t; mesh.material.needsUpdate = true; old?.dispose(); }
 
   // ================= WHAT YOU CAN DO
   function open(on) { isOpen = !!on; doorC.on = !on; doorG.visible = !on; }
@@ -452,16 +541,18 @@ export function makeRoom(ctx, root) {
 
   // ================= EVERY FRAME
   function update(dt, t) {
-    const nt = Math.max(0, Math.min(1, sky.night));                         // 0 day, 1 night
-    IG.visible = Math.hypot(P.x - CXM[0], P.z - CXM[1]) < 24;            // the inside is hidden when you're far away
-    closed.visible = isNight();                                              // 'Closed' hangs at the door at night
-    glowMesh.visible = isOpen && nt > .2;                                    // the warm windows and lamps, once open and dark
-    const e = isOpen ? .05 + .12 * nt : 0;                                   // the inside: dim by day, warm light when open at night
+    const nt = Math.max(0, Math.min(1, sky.night)), night = nt > .2;      // 0 day, 1 night
+    IG.visible = Math.hypot(P.x - CXM[0], P.z - CXM[1]) < 24;             // the inside is hidden when you're far away
+    PG.visible = Math.hypot(P.x - CASE_C[0], P.z - CASE_C[1]) < 12;       // the sweets are drawn only when the player is near the case
+    closed.visible = isNight();                                            // 'Closed' hangs at the door at night
+    glowMesh.visible = night; glowSpr.visible = night;                     // the string lights, the windows and the sign glow at night, open or not
+    glowIn.visible = isOpen && night;                                      // the pendant bulbs, once open and dark
+    const e = isOpen ? .05 + .12 * nt : 0;                                 // the inside: dim by day, warm light when open at night
     inMat.emissive.setRGB(e, e * .7, e * .4);
     if (brewing) {
       for (let i = 0; i < STEAM; i++) {
-        const f = (t * .35 + i / STEAM) % 1;                                  // each puff rises, grows, and starts again
-        sp.set(-3.4 + Math.sin(i * 2.1 + t) * .05, 1.8 + f * .45, -86.9); const s = .05 + f * .1; ss.set(s, s * 1.1, s);
+        const f = (t * .35 + i / STEAM) % 1;                                // each puff rises, grows, and starts again
+        sp.set(-3.6 + Math.sin(i * 2.1 + t) * .05, 1.9 + f * .45, -86.75); const s = .05 + f * .1; ss.set(s, s * 1.1, s);
         steam.setMatrixAt(i, sm.compose(sp, sq, ss));
       }
       steam.instanceMatrix.needsUpdate = true;

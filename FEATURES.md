@@ -39,6 +39,13 @@ They are listed in `js/features-data.js` and `js/features.js`.
 
 - From the bakery: `'muffin.blueberry'`, `'cake.lemon'` (`D.BAKES`: two sorts with four kinds each), used the same way. `D.TREATS[id]` has the name and the price of every sweet. With chocolate and something from the bakery in it, a bundle sells for `D.BUNDLE.full`.
 - `D.BAKERY`: where the bakery stands (x0, x1, z0, z1) with `gate`, the opening in the back fence (x). `D.BAKERY_LAND`: the land round it.
+- `'pastry.croissant'` (cinnamon, donut, cookie) is the third sort in `D.BAKES`. `sweetGeo(id)` in `f-bake.js` is any sweet without its stick, standing on y 0.
+
+## The café
+
+- `D.CAFE`: where the café stands (x0, x1, z0, z1), with `gate`, the opening in the back fence, and `door` (both x). `D.CAFE_LAND`: the land round it.
+- Files: `f-cafe-data.js` (prices, orders, tips, tables), `f-cafe.js` (what happens when), `cafe-room.js` (the building), `cafe-guests.js` (guests, dishes, vases, tray), `cafe-pages.js` (the two pages and the drawings of the drinks).
+- The store is `S.extra.cafe`: `open`, `earned`, `gold` (it has paid itself back), `stock` (the glass case, `{ id: count }`), `choco` (the jar for hot chocolate), `vases` (one per table, null or `{ items, paper, left }`).
 
 ## Orders
 

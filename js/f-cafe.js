@@ -72,7 +72,7 @@ export function make(ctx) {
   };
 
   // ---------- targets ----------
-  const buyT = { at: [-1, 1.5, D.CAFE.z1], r: 4, cone: .6, label: 'Buy', title: 'Café', sub: 'Guests eat your pastries, and it pays itself back', price: ctx.money(F.COST), act: actions.buy };
+  const buyT = { at: [-1, 1.5, D.CAFE.z1], r: 4, cone: .6, label: 'Buy', title: 'Café', sub: 'Guests eat your pastries', price: ctx.money(F.COST), act: actions.buy };
   const caseT = { at: CASE, r: 2.8, cone: .7, label: 'Menu', title: 'Glass case and menu', get sub() { const n = F.stockCount(st()); return n ? `${n} pastries in the case` : 'Empty. Put your pastries in'; }, act: () => ctx.ui.open('cafe') };
   const makeT = { at: MACHINE, r: 2.8, cone: .7, label: 'Make', title: 'Coffee machine', get sub() { const w = by('wait').length; return by('brew').length ? 'Making it…' : by('tray').length >= TRAY_MAX ? 'Your tray is full' : w ? `${w} ${w === 1 ? 'table is' : 'tables are'} waiting` : 'Nobody is waiting'; }, act: actions.brew };
   const tableT = F.TABLES.map((q, i) => ({
