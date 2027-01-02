@@ -14,8 +14,8 @@ export const css = `
 .bk-row span { display: flex; align-items: center; gap: 4px; }
 .bk-row svg { width: 20px; height: 20px; }
 .bk { display: grid; gap: 8px; width: 100%; max-width: 860px; margin: 0 auto; text-align: left; }
-.bk-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.bk-tab { font: inherit; font-size: 24px; font-weight: 800; padding: 8px; border-radius: 16px; border: 3px solid #f4c6d8; background: #fff; color: #7a3b5a; }
+.bk-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.bk-tab { font: inherit; font-size: 22px; font-weight: 800; padding: 8px 2px; border-radius: 16px; border: 3px solid #f4c6d8; background: #fff; color: #7a3b5a; }
 .bk-tab.on { background: #f7a8c4; border-color: #e98ab0; color: #fff; }
 .bk-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 8px; align-items: start; }
 .bk-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
@@ -61,7 +61,7 @@ const MILK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6v3l
 const CHOCO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="#7b4a2a"/><path d="M4 12h16M12 4v16" stroke="#5a3420" stroke-width="1.4"/></svg>';
 const ICON_OF = { flour: FLOUR_SVG, eggs: EGG_SVG, milk: MILK_SVG, choco: CHOCO_SVG };
 const WORDS = { flour: 'Flour', eggs: 'Eggs', milk: 'Milk', choco: 'Chocolates' };
-const SORT_NAME = { muffin: 'Muffins', cake: 'Cakes' };
+const SORT_NAME = { muffin: 'Muffins', cake: 'Cakes', pastry: 'Pastries' };
 const secs = t => `${Math.max(0, Math.ceil(t))} s`;
 
 // ---- the shapes, made once. Each one is put in a mesh with a matrix and a colour.
@@ -120,7 +120,7 @@ function picketLine(M, x0, z0, x1, z1) {
 // A sweet without its stick: the stick is the part of the flower below its head (under 0.458 m), so those triangles are dropped.
 // The head then stands on y 0, so a cake can sit on a shelf. Made once per sweet.
 const sweetCache = {};
-function sweetGeo(id) {
+export function sweetGeo(id) {
   if (sweetCache[id]) return sweetCache[id];
   const g = GEO_FAR[id], P = g.attributes.position.array, N = g.attributes.normal.array, C = g.attributes.color.array, I = g.index.array;
   const map = new Map(), pos = [], nor = [], col = [], idx = [];
@@ -680,7 +680,7 @@ export function make(ctx) {
     const S = st(), farm = farmOf(), hand = ctx.S.hand, table = ctx.S.table;
     const sort = S.sort, kind = S.kind, id = `${sort}.${kind}`, R = F.RECIPE[sort], n = F.needs(S, farm, hand, table);
     const bad = F.problem(S, farm, hand, table), busy = !!S.batch;
-    const tabs = F.SORTS.map(s => `<button class="bk-tab${s === sort ? ' on' : ''}" data-a="bake.sort:${s}" aria-pressed="${s === sort}">${ { muffin: 'Muffins', cake: 'Cakes' }[s] }</button>`).join('');
+    const tabs = F.SORTS.map(s => `<button class="bk-tab${s === sort ? ' on' : ''}" data-a="bake.sort:${s}" aria-pressed="${s === sort}">${SORT_NAME[s]}</button>`).join('');
     const kinds = F.kindsOf(sort).map(k => { const on = k === id; return `<button class="bk-kind${on ? ' on' : ''}" data-a="bake.kind:${k.split('.')[1]}" aria-pressed="${on}">${h.icon(k)}<b>${D.TREATS[k].name}</b><span>${h.money(D.TREATS[k].value)}</span></button>`; }).join('');
     const row = (key, need, have, ok) => `<div class="bk-need ${ok ? 'ok' : 'no'}">${ICON_OF[key].replace('<svg', '<svg class="bk-ic"')}<span><b>${need}</b> ${WORDS[key].toLowerCase()} <small>you have ${have}</small></span></div>`;
     const needRows = row('flour', n.flour.need, n.flour.have, n.flour.ok) + row('eggs', n.eggs.need, n.eggs.have, n.eggs.ok) + row('milk', n.milk.need, n.milk.have, n.milk.ok)
@@ -693,7 +693,7 @@ export function make(ctx) {
         <p><span data-bk="step">${F.STEPS[F.stepIndex(S.batch.t)]}</span> · <span data-bk="secs">${secs(S.batch.t)}</span> to go</p></div>`;
     const tray = S.tray ? `<section class="box bk-busy"><h3>On the tray</h3><div class="bk-tray">${Array.from({ length: S.tray.n }, () => h.icon(S.tray.id)).join('')}</div>
         <p>${S.tray.n} ${h.esc(F.trayName(S.tray))} ready</p>
-        <div class="acts">${h.btn('bake.take', 'Take them', 'main')}${h.btn('bake.table', 'Send to the workbench', 'line')}</div></section>` : '';
+        <div class="acts">${h.btn('bake.take', 'Take them', 'main')}${h.btn('bake.table', 'Send to the workbench', 'line')}${ctx.S.extra.cafe?.open ? h.btn('cafe.fromTray', 'Send to the café', 'line') : ''}</div></section>` : '';
     return `<div class="bk">
       <div class="bk-tabs" role="group" aria-label="What to bake">${tabs}</div>
       <div class="bk-grid">

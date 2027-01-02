@@ -5,7 +5,7 @@ import { GEO_FAR } from './flowers3d.js';
 import { leafBall, crown, treeGeo } from './trees.js';
 import { seasonal } from './sky.js';
 import { PROPS } from './props.js';
-import { FLOWERS, shopPrice, FLOOR_COST, FLOOR_NAMES, FLOORS as NF, YARD, POND, FOUNTAIN, GAZEBO, BLANKET, HIVES, TREES, GREENHOUSE, FARM, MILL, BAKERY, SPOTS, pathX } from './data.js';
+import { FLOWERS, shopPrice, FLOOR_COST, FLOOR_NAMES, FLOORS as NF, YARD, POND, FOUNTAIN, GAZEBO, BLANKET, HIVES, TREES, GREENHOUSE, FARM, MILL, BAKERY, CAFE, SPOTS, pathX } from './data.js';
 
 export const FH = 4.5; // floor height
 export const colliders = []; // { x0,x1,y0,y1,z0,z1, on? }
@@ -336,21 +336,22 @@ export function buildWorld(scene) {
   /* the barn is in f-farm.js */ /* the windmill is in f-choco.js */
   // fence and hedges
   const pick = (x, z, along) => { box(x, 0, z, along ? .34 : .08, 1.2, along ? .08 : .34, '#ffffff'); };
-  for (let x = -YARD.x; x <= YARD.x; x += .75) if (![MILL.gate, BAKERY.gate].some(([a, b]) => x > a - .1 && x < b + .1)) pick(x, YARD.far, true);
-  const { door, x0: gx } = GREENHOUSE, within = ([a, b], q) => q > a - .1 && q < b + .1, { gate } = FARM, back = [...BAKERY.gate, ...MILL.gate]; // the ways into the greenhouse, the farm, the bakery and the windmill
+  for (let x = -YARD.x; x <= YARD.x; x += .75) if (![MILL.gate, BAKERY.gate, CAFE.gate].some(([a, b]) => x > a - .1 && x < b + .1)) pick(x, YARD.far, true);
+  const { door, x0: gx } = GREENHOUSE, within = ([a, b], q) => q > a - .1 && q < b + .1, { gate } = FARM, back = [...BAKERY.gate, ...CAFE.gate, ...MILL.gate]; // the ways into the greenhouse, the farm, the bakery, the café and the windmill
   for (let z = YARD.far; z <= -11.2; z += .75) { if (!within(door, z)) pick(-YARD.x, z); if (!within(gate, z)) pick(YARD.x, z); }
-  for (const h of [.35, .85]) { for (const [a, b] of [[-YARD.x, back[0]], [back[1], back[2]], [back[3], YARD.x]]) box((a + b) / 2, h, YARD.far + .06, b - a, .12, .06, '#f1e6e9'); for (const [a, b] of [[midZ - depth / 2, gate[0]], [gate[1], midZ + depth / 2]]) box(YARD.x - .06, h, (a + b) / 2, .06, .12, b - a, '#f1e6e9'); for (const [a, b] of [[midZ - depth / 2, door[0]], [door[1], midZ + depth / 2]]) box(.06 - YARD.x, h, (a + b) / 2, .06, .12, b - a, '#f1e6e9'); }
+  for (const h of [.35, .85]) { for (const [a, b] of [[-YARD.x, back[0]], [back[1], back[2]], [back[3], back[4]], [back[5], YARD.x]]) box((a + b) / 2, h, YARD.far + .06, b - a, .12, .06, '#f1e6e9'); for (const [a, b] of [[midZ - depth / 2, gate[0]], [gate[1], midZ + depth / 2]]) box(YARD.x - .06, h, (a + b) / 2, .06, .12, b - a, '#f1e6e9'); for (const [a, b] of [[midZ - depth / 2, door[0]], [door[1], midZ + depth / 2]]) box(.06 - YARD.x, h, (a + b) / 2, .06, .12, b - a, '#f1e6e9'); }
   for (const [x, w] of [[-28.2, 4.2], [-16.68, 8.76], [16.68, 8.76], [28.2, 4.2]]) { box(x, 0, -10.8, w, 1.7, .8, '#4c9a4a'); box(x, 1.7, -10.8, w - .2, .2, .6, '#6cc05a'); solid(x, -10.8, w, .8, 0, 9); } // with a gap for each building
   for (const [a, b] of [[midZ - depth / 2 - 1, gate[0]], [gate[1], midZ + depth / 2 + 1]]) solid(YARD.x + .2, (a + b) / 2, .8, b - a, 0, 9); for (const [a, b] of [[midZ - depth / 2 - 1, door[0]], [door[1], midZ + depth / 2 + 1]]) solid(-YARD.x - .2, (a + b) / 2, .8, b - a, 0, 9);
   // stepping stones from the path to the greenhouse
   for (let i = 0; i < 24; i++) { const t = i / 23, x = -1.6 - t * 27.6, z = -19 - Math.sin(t * 1.57) * 2.6 - t * t * 4.4; if (!SPOTS.some(s => Math.hypot(s.x - x, s.z - z) < .75)) slab(x, .03, z, .5 + rnd(i) * .12, .44 + rnd(i + 5) * .1, i % 2 ? '#e6dfd4' : '#d9d1c4', .05); }
-  for (const [a, b] of [[-YARD.x - 1, back[0]], [back[1], back[2]], [back[3], YARD.x + 1]]) solid((a + b) / 2, YARD.far - .2, b - a, .8, 0, 9);
+  for (const [a, b] of [[-YARD.x - 1, back[0]], [back[1], back[2]], [back[3], back[4]], [back[5], YARD.x + 1]]) solid((a + b) / 2, YARD.far - .2, b - a, .8, 0, 9);
   // stepping stones to the farm and to the windmill
   const stone = (x, z, i) => { if (!SPOTS.some(s => Math.hypot(s.x - x, s.z - z) < .75)) slab(x, .03, z, .5 + rnd(i) * .12, .44 + rnd(i + 5) * .1, i % 2 ? '#e6dfd4' : '#d9d1c4', .05); };
   for (let i = 0; i < 24; i++) { const t = i / 23; stone(pathX(-36) + 1.6 + t * (27.6 - pathX(-36)), -36.5 + t * 2.5 + Math.sin(t * 6.3) * .6, i); } for (let i = 0; i < 17; i++) { const t = i / 16; stone(-5.2 - t * 14.8, -61.6 - t * 7.9 + Math.sin(t * 3.14) * 1.2, i + 60); stone(5.2 + t * 10.8, -61 - t * 8.6 + Math.sin(t * 3.14) * 1.6, i + 40); }
+  for (let i = 0; i < 5; i++) stone(-.3 - i * .17, -65.2 - i * 1.15, i + 80); // from the garden house to the café
   // trees inside and all around
   TREES.forEach(([x, z, s], i) => { tree(x, z, s, i % 3 === 1 ? 'pink' : i % 3 ? 'fresh' : 'green'); circles.push([x, z, .32 * s]); });
-  for (let i = 0; i < 26; i++) { if (i > 7 && i < 13 || i > 14 && i < 21 || i === 22 || i === 23) continue; /* room for the farm, the bakery and the windmill */ const a = i < 8 ? [(i < 4 ? gx - 5 : -35) - rnd(i) * 4, -14 - i * 8] : i < 16 ? [35 + rnd(i) * 4, -14 - (i - 8) * 8] : [-34 + (i - 16) * 7.5, -76 - rnd(i) * 4]; tree(a[0], a[1], 1.3 + rnd(i + 3) * .5, i % 5 ? 'greenFar' : 'pinkFar'); }
+  for (let i = 0; i < 26; i++) { if (i > 7 && i < 13 || i > 14 && i < 21 || i > 20 && i < 24) continue; /* room for the farm, the bakery, the café and the windmill */ const a = i < 8 ? [(i < 4 ? gx - 5 : -35) - rnd(i) * 4, -14 - i * 8] : i < 16 ? [35 + rnd(i) * 4, -14 - (i - 8) * 8] : [-34 + (i - 16) * 7.5, -76 - rnd(i) * 4]; tree(a[0], a[1], 1.3 + rnd(i + 3) * .5, i % 5 ? 'greenFar' : 'pinkFar'); }
   { // tyre swing on the big tree
     const [x, z] = TREES[0]; box(x - 1.7, 3.5, z + .9, 3.4, .16, .16, '#8a5a3b', .5); for (const s of [-.35, .35]) box(x - 2.7 + s, .75, z + 1.45, .03, 2.8, .03, '#e9d7b5'); box(x - 2.7, .7, z + 1.45, .95, .08, .4, '#e8638f'); }
   // pond with lily pads

@@ -402,7 +402,8 @@ const box1 = new T.BoxGeometry(1, 1, 1), drizzle = (h, c, w, y) => { for (let i 
 // Muffins and little cakes on a stick: a paper cup or two layers of sponge, a swirl of cream, and what belongs on top.
 const BAKE = { // cup or sponge, its second colour, top, cream, topping
   'muffin.vanilla': ['#ffd9a0', '#fff1d6', '#e9b765', '#fff6e2', 'sprinkles'], 'muffin.choco': ['#8a5636', '#b98258', '#5b3222', '#7b4a31', 'chips'], 'muffin.blueberry': ['#8fa8ea', '#dbe4ff', '#e3b874', '#b9a5ee', 'blueberry'], 'muffin.strawberry': ['#ff9db8', '#ffe3ea', '#ecb98a', '#ffb6ca', 'strawberry'],
-  'cake.strawberry': ['#f7d9a8', '#ff8fae', '#ffc4d3', '#ffffff', 'strawberry'], 'cake.choco': ['#6b3d28', '#f3dfc4', '#4a281b', '#8d5a3c', 'chips'], 'cake.lemon': ['#ffe9a3', '#fff8dc', '#ffd84a', '#fffbe6', 'lemon'], 'cake.rainbow': ['#ff7d8f', '#ffd25a', '#8fd8ff', '#ffffff', 'sprinkles']
+  'cake.strawberry': ['#f7d9a8', '#ff8fae', '#ffc4d3', '#ffffff', 'strawberry'], 'cake.choco': ['#6b3d28', '#f3dfc4', '#4a281b', '#8d5a3c', 'chips'], 'cake.lemon': ['#ffe9a3', '#fff8dc', '#ffd84a', '#fffbe6', 'lemon'], 'cake.rainbow': ['#ff7d8f', '#ffd25a', '#8fd8ff', '#ffffff', 'sprinkles'],
+  'pastry.croissant': ['#e2a24e'], 'pastry.cinnamon': ['#d9a066'], 'pastry.donut': ['#e0a85c'], 'pastry.cookie': ['#c98d4f']
 };
 const swirl3 = (h, y, r, c) => { for (const [k, q] of [[0, 1], [.032, .72], [.06, .42]]) h.put(HI ? fatRing : fatFar, M4(0, y + k, 0, 0, k * 30, 0, r * q * .62, r * .36, r * q * .62), c); dotAt(h, [0, y + .085, 0], r * .2, c); };
 const topping = (h, k, y, r) => {
@@ -412,6 +413,7 @@ const topping = (h, k, y, r) => {
   const n = HI ? 16 : 7, C = k === 'chips' ? ['#3b1f15', '#f3dfc4'] : ['#ff5d8f', '#ffe23d', '#5fd0ff', '#8fe07a', '#a56bff']; if (k === 'chips' || k === 'sprinkles') for (let i = 0; i < n; i++) { const a = i * GA, t = i / n, q = r * (.72 - t * .5); h.put(box1, M4(Math.cos(a) * q, y + .02 + t * .075, Math.sin(a) * q, a, a * 2, 0, .022, .009, .009), C[i % C.length]); }
 };
 const BAKE_SHAPE = {
+  pastry(h, [a]) { egg(h, [0, .07, 0], [.13, .07, .1], a); },
   muffin(h, [a, b, c, d, top]) { bucket(h, .098, .07, .1, [a, b], 16); egg(h, [0, .1, 0], [.112, .05, .112], c); swirl3(h, .13, .115, d); topping(h, top, .14, .115); },
   cake(h, [a, b, c, d, top], id) { const q = (y, hh, r, k) => h.put(new T.CylinderGeometry(r, r, hh, HI ? 22 : 11), M4(0, y + hh / 2, 0), k); q(0, .045, .125, a); q(.045, .016, .128, b); q(.061, .045, .125, id === 'cake.rainbow' ? '#9fe08a' : a); q(.106, .02, .13, c); for (let i = 0; i < 8; i++) { const t = i * .785; egg(h, [Math.cos(t) * .122, .1 - (i % 2) * .012, Math.sin(t) * .122], [.02, .026 + (i % 3) * .006, .016], c); if (i % 2) dotAt(h, [Math.cos(t) * .095, .14, Math.sin(t) * .095], .019, d); } swirl3(h, .13, .07, d); topping(h, top, .125, .09); }
 };

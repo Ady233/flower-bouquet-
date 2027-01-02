@@ -2,10 +2,11 @@
 // Pure code, no drawing, so the tests can check it. See FEATURES.md.
 import * as D from './data.js';
 
-export const SORTS = ['muffin', 'cake'];                 // the two tabs on the page
+export const SORTS = ['muffin', 'cake', 'pastry'];       // the tabs on the page
 export const RECIPE = {                                   // what one batch needs, and how many it makes
   muffin: { n: 6, flour: 2, eggs: 2, milk: 2 },
-  cake: { n: 4, flour: 3, eggs: 3, milk: 3 }
+  cake: { n: 4, flour: 3, eggs: 3, milk: 3 },
+  pastry: { n: 6, flour: 3, eggs: 1, milk: 2 }
 };
 export const CHOCO_NEED = 2;                              // the chocolate kinds need this many chocolates, from the hand or the table
 export const STEPS = ['Mixing', 'Baking', 'Decorating']; // each one takes a third of the time

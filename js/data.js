@@ -133,9 +133,10 @@ for (const k in CHOCO) for (const s in SHAPES) { const name = `${CHOCO[k].name} 
 // From the bakery: muffins and little cakes, 'muffin.blueberry' or 'cake.lemon'. choco = it needs chocolate from the factory.
 export const BAKES = {
   muffin: { name: 'muffin', many: 'muffins', value: 95, kinds: { vanilla: 'Vanilla', choco: 'Chocolate', blueberry: 'Blueberry', strawberry: 'Strawberry' } },
-  cake: { name: 'cake', many: 'cakes', value: 140, kinds: { strawberry: 'Strawberry', choco: 'Chocolate', lemon: 'Lemon', rainbow: 'Rainbow' } }
+  cake: { name: 'cake', many: 'cakes', value: 140, kinds: { strawberry: 'Strawberry', choco: 'Chocolate', lemon: 'Lemon', rainbow: 'Rainbow' } },
+  pastry: { name: 'pastry', many: 'pastries', value: 110, own: true, kinds: { croissant: 'Croissant', cinnamon: 'Cinnamon roll', donut: 'Jam donut', cookie: 'Cookie' } } // own = the kind is the whole name
 };
-for (const k in BAKES) for (const s in BAKES[k].kinds) { const b = BAKES[k], name = `${b.kinds[s]} ${b.name}`, id = `${k}.${s}`; TREATS[id] = { id, name, many: `${b.kinds[s].toLowerCase()} ${b.many}`, rarity: s === 'rainbow' ? 3 : 2, value: b.value + (s === 'choco' ? 25 : s === 'rainbow' ? 40 : 0), floor: 1, color: 'brown', treat: [k, s] }; }
+for (const k in BAKES) for (const s in BAKES[k].kinds) { const b = BAKES[k], name = b.own ? b.kinds[s] : `${b.kinds[s]} ${b.name}`, id = `${k}.${s}`; TREATS[id] = { id, name, many: b.own ? b.kinds[s].toLowerCase() + 's' : `${b.kinds[s].toLowerCase()} ${b.many}`, rarity: s === 'rainbow' ? 3 : 2, value: b.value + (s === 'choco' ? 25 : s === 'rainbow' ? 40 : 0), floor: 1, color: 'brown', treat: [k, s] }; }
 export const treatParts = id => typeof id === 'string' && TREATS[id]?.treat || null;
 // From this much cocoa on, in percent.
 export const chocoKind = cocoa => cocoa >= 60 ? 'dark' : cocoa >= 30 ? 'milk' : 'white';
@@ -203,6 +204,8 @@ export const FARM = { x0: 30.4, x1: 62, z0: -50, z1: -14, gate: [-36, -32], barn
 export const MILL = { x: 16, z: -83, r: 7.5, gate: [14, 18] };
 // The bakery behind the back fence on the left, with its own gate (x) and a field for the wheat: everything fits in BAKERY_LAND.
 export const BAKERY = { x0: -26, x1: -14, z0: -88, z1: -78, gate: [-22, -18] }, BAKERY_LAND = { x0: -38, x1: -10, z0: -91, z1: -70 };
+// The café, between the bakery and the windmill. door = the opening in its front wall (x, at z1).
+export const CAFE = { x0: -7, x1: 5, z0: -88, z1: -79, gate: [-3, 1], door: [-2.3, .3] }, CAFE_LAND = { x0: -10, x1: 7.65, z0: -91, z1: -70 };
 export const TREES = [[17, -28, 1.7], [-25, -19, 1.1], [26, -18, 1.2], [-26, -45, 1.3], [25, -52, 1.2], [18, -65, 1.25], [-14, -66, 1.15], [-9, -47, .95], [8, -20, .85]];
 const maxSpots = 210;
 export const spotCount = up => Math.min(maxSpots, 90 + 30 * up.plots);
@@ -360,7 +363,7 @@ export function newGame() {
 }
 
 // Where you put a flower in a bouquet: at = [x, z], how far it leans right and to the front. 0 = the middle, 1 = the edge.
-const tidy = v => Math.round(v * 100) / 100, goodSpot = at => Array.isArray(at) && at.length === 2 && at.every(Number.isFinite) && Math.hypot(...at) <= 1.02;
+export const tidy = v => Math.round(v * 100) / 100, goodSpot = at => Array.isArray(at) && at.length === 2 && at.every(Number.isFinite) && Math.hypot(...at) <= 1.02;
 export const place = (items, spots) => items.map((x, i) => ({ ...x, at: spots[i].map(tidy) }));
 // A bouquet that was being auctioned when the game closed.
 const lotOf = (raw, m) => { if (!m) return null; const worth = bouquet(m.items).price, f = raw.final; return { ...m, worth, final: Number.isFinite(f) ? Math.min(Math.floor(worth * AUCTION_HIGH), Math.max(Math.ceil(worth * AUCTION_LOW), Math.floor(f))) : worth }; };

@@ -112,7 +112,7 @@ export function make(ctx) {
     const L = { x, y: y + .33 * s, z, f: -1, floor, power, wide }; OUT.push(L); POOLS.push(L); GLOWS.push({ x, y: L.y, z, s: 1.4 * s });
   }
 
-  for (const [x, z] of [[D.MILL.x - 2.6, D.MILL.z + .8], [D.MILL.x + 2.6, D.MILL.z - .8], [46, -31], [52, -31], [-22.5, -83], [-17.5, -83]]) OUT.push({ x, y: 3.3, z, f: -1, power: 7 }); // light inside the chocolate factory and the barn, which have their own lamps
+  for (const [x, z] of [[D.MILL.x - 2.6, D.MILL.z + .8], [D.MILL.x + 2.6, D.MILL.z - .8], [46, -31], [52, -31], [-22.5, -83], [-17.5, -83], [-4, -83.5], [2, -83.5]]) OUT.push({ x, y: 3.3, z, f: -1, power: 7 }); // light inside the chocolate factory, the café and the barn, which have their own lamps
 
   const outBody = inPieces(M.build(), new T.MeshLambertMaterial({ vertexColors: true }), 22);
   const glassMat = new T.MeshBasicMaterial({ color: GLASS_DAY.clone() }); // colour changes with the night
