@@ -145,7 +145,7 @@ export const BY_ID = new Proxy(PURE, { get: (o, id) => Object.hasOwn(o, id) ? o[
 export const HAND_MAX = 5;
 export const BENCH_MAX = 40, TABLE_MAX = 60; // flowers in one bouquet, and loose flowers waiting on the table
 export const WRAP_MIN = 3;
-export const FLOOR_COST = [0, 0, 600, 5000, 15000, 40000, 100000, 250000, 500000, 1000000]; // index = floor number
+export const FLOOR_COST = [0, 0, 600, 5000, 15000, 40000, 100000, 200000, 400000, 750000]; // index = floor number
 export const FLOOR_NAMES = ['', 'Everyday flowers', 'Garden favourites', 'Rare flowers', 'Cottage garden', 'Tropical flowers', 'Magic flowers', 'Ocean flowers', 'Sweet flowers', 'Space flowers'];
 export const FLOORS = FLOOR_NAMES.length - 1;
 export const START_MONEY = 40;
