@@ -79,7 +79,7 @@ export const PLACES = {
 export function buildWorld(scene) {
   // M is everything with light on it. The parts of the shop go into one mesh for each floor, so far-off floors needn't be drawn.
   const M = new Mesher(), storeys = Array.from({ length: NF + 1 }, () => new Mesher()), fluff = new Mesher(), G = new Mesher(); // G is unlit: lamps, clouds
-  const tags = [], tag = (o, f) => { tags.push([o, f * FH]); scene.add(o); }; // signs inside the shop, only drawn on the floors near you
+  const tags = [], tag = (o, f) => { tags.push([o, f * FH]); scene.add(o); }; // signs inside the shop, only drawn on the floors near you and not from the back of the garden
   // low = plants at street level. They have their own mesh, because you can't see them from the floors above.
   const low = new Mesher(), plants = new Set([...Object.values(GEO_FAR), ...['green', 'fresh', 'pink'].flatMap(k => [leafBall(k), crown(k)])]);
   M.add = (geo, m, ...rest) => { const [x, y, z] = m.elements.slice(12); if (y < 4 && plants.has(geo)) { low.add(geo, m, ...rest); return M; } const f = Math.abs(x) < 13 && Math.abs(z) < 11.2 ? Math.max(0, Math.min(NF, Math.floor((y + .35) / FH))) : 0; storeys[f].add(geo, m, ...rest); return M; };
@@ -301,7 +301,7 @@ export function buildWorld(scene) {
     const x = PLACES.gates[f][0], y = (f - 2) * FH, g = new T.Group(), mm = new Mesher();
     mm.box(0, 0, 0, .16, 1.5, .16, DEEP).box(-1.4, 0, 0, .14, 1.5, .14, DEEP).box(1.4, 0, 0, .14, 1.5, .14, DEEP); for (const h of [.35, .8, 1.25]) mm.box(0, h, 0, 2.9, .14, .1, '#ffffff');
     g.add(new T.Mesh(mm.build(), new T.MeshLambertMaterial({ vertexColors: true })));
-    const s = sign(`Unlock floor ${f}`, 2.5, .8, '#ffd34d', '#4a2140', `$${FLOOR_COST[f].toLocaleString('en-US')}`); s.position.set(0, 1.95, .02); g.add(s);
+    const s = sign(`Unlock floor ${f}`, 2.5, .8, '#ffd34d', '#4a2140', `$${FLOOR_COST[f].toLocaleString('en-US')}`); s.position.set(0, 1.95, .02); g.add(s); for (const o of g.children) tags.push([o, y]);
     g.position.set(x, y, 5.25); scene.add(g);
     gates[f] = { group: g, col: solid(x, 5.25, 3, .2, y, y + 4) };
   }
