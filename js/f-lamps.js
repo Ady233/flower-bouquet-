@@ -2,7 +2,7 @@
 // At night they glow: a pool of light on the ground, a soft halo, and three real lights that follow the player.
 // See FEATURES.md for what a feature can do.
 import * as T from '../vendor/three.js';
-import { Mesher } from './mesher.js';
+import { Mesher, inPieces } from './mesher.js';
 import { sky } from './sky.js';
 
 const FH = 4.5, NF = 9; // floor height and number of floors, the same as world.js
@@ -114,7 +114,7 @@ export function make(ctx) {
 
   for (const [x, z] of [[D.MILL.x - 2.6, D.MILL.z + .8], [D.MILL.x + 2.6, D.MILL.z - .8], [46, -31], [52, -31], [-22.5, -83], [-17.5, -83]]) OUT.push({ x, y: 3.3, z, f: -1, power: 7 }); // light inside the chocolate factory and the barn, which have their own lamps
 
-  const outBody = new T.Mesh(M.build(), new T.MeshLambertMaterial({ vertexColors: true }));
+  const outBody = inPieces(M.build(), new T.MeshLambertMaterial({ vertexColors: true }), 22);
   const glassMat = new T.MeshBasicMaterial({ color: GLASS_DAY.clone() }); // colour changes with the night
   const outGlass = new T.Mesh(G.build(), glassMat);
   scene.add(outBody, outGlass);

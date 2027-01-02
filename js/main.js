@@ -76,7 +76,7 @@ async function start(handed) {
   const beam = new T.Mesh(new T.CylinderGeometry(.35, .5, 20, 16, 1, true), new T.MeshBasicMaterial({ color: '#ffcf3a', transparent: true, opacity: .32, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending, fog: false }));
   scene.add(beam);
   const ringCol = D.RARITY.map(r => new T.Color(r.color));
-  let gardenDirty = true, target = null, drawnX = 0, drawnZ = 0;
+  let gardenDirty = true, target = null, drawnX = 0, drawnZ = 0, drawnYaw = 0;
   const upload = (a, n) => { a.clearUpdateRanges(); a.addUpdateRange(0, n); a.needsUpdate = true; };
 
   // Flowers turn to face you, so you never look at the back of one. facing = where each spot's flower looks now, near = the ones close enough to turn smoothly.
@@ -91,10 +91,11 @@ async function start(handed) {
   }
 
   function drawGarden(now) {
-    near.length = 0; let k = 0, daisy = null, moving = false; drawnX = P.x; drawnZ = P.z;
+    near.length = 0; let k = 0, daisy = null, moving = false; drawnX = P.x; drawnZ = P.z; drawnYaw = P.yaw; const seen = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) + .5;
     for (const set of [yardNear, yardFar]) for (const id in set) set[id].count = 0;
     for (const g of S.garden) {
-      const s = SPOTS[g.spot], age = g.born ? (now - g.born) / 900 : 1, close = Math.hypot(s.x - P.x, s.z - P.z) < 8, m = (close ? yardNear : yardFar)[g.id];
+      const s = SPOTS[g.spot], age = g.born ? (now - g.born) / 900 : 1, close = Math.hypot(s.x - P.x, s.z - P.z) < 8; if (!close && Math.abs(P.pitch) < .7 && D.BY_ID[g.id].rarity < 4 && Math.abs(wrap(angleTo(s.x, s.z) - P.yaw)) > seen) continue; // out of view
+      const m = (close ? yardNear : yardFar)[g.id];
       if (age < 1) moving = true;
       const grow = age < 1 ? Math.sin(Math.min(1, age) * 1.9) / Math.sin(1.9) : 1;
       const size = Math.max(.01, grow) * (target?.g === g ? 1.95 : 1.65); if (!close || facing[g.spot] === undefined) facing[g.spot] = angleTo(s.x, s.z) + swing(g.spot);
@@ -538,8 +539,8 @@ async function start(handed) {
     // Everything has to be there while the shadows are made. With low graphics there are no shadows, and they'd stay due forever.
     const shadowsDue = renderer.shadowMap.needsUpdate && sun.castShadow;
     const seeYard = P.z < 9.9 && P.eye < 10 && !(P.z > -15 && Math.cos(P.yaw) < -.84 && Math.abs(P.pitch) < .5) && !(inHall() && P.z > -1);
-    for (const set of [yardNear, yardFar]) for (const id in set) set[id].visible = seeYard && set[id].count > 0; rings.visible = seeYard && rings.count > 0; world.yard.visible = P.z < 11 || Math.abs(P.x) > 14; /* seen through the halls */ { const cur = Math.round(P.eye / FH), all = !inShop(P.x, P.z) || cur < 1 || shadowsDue, halls = !(inShop(P.x, P.z) && P.z > -8.5) || shadowsDue; const art = inHall() && P.z > -5.2 && !shadowsDue; gallery.show(halls && (shadowsDue || !art || P.x > 0)); auction.show(halls && (shadowsDue || !art || P.x < 0)); world.low.visible = P.eye < 6 && !art || shadowsDue; world.floors.forEach((o, f) => { o.visible = art ? f === 0 : all || f === 0 || Math.abs(f - cur) <= 1; }); } for (const f in world.middles) world.middles[f].visible = Math.abs(P.eye - (f - 1) * FH) < 3.4;
-    if (P.z < -9 && Math.hypot(P.x - drawnX, P.z - drawnZ) > 1.2) gardenDirty = true;
+    for (const set of [yardNear, yardFar]) for (const id in set) set[id].visible = seeYard && set[id].count > 0; rings.visible = seeYard && rings.count > 0; world.yard.visible = P.z < 11 || Math.abs(P.x) > 14; /* seen through the halls */ { const cur = Math.round(P.eye / FH), all = !inShop(P.x, P.z) || cur < 1 || shadowsDue, halls = !(inShop(P.x, P.z) && P.z > -8.5) || shadowsDue; const art = inHall() && P.z > -5.2 && !shadowsDue; gallery.show(halls && (shadowsDue || !art || P.x > 0)); auction.show(halls && (shadowsDue || !art || P.x < 0)); world.low.visible = P.eye < 6 && !art || shadowsDue; world.floors.forEach((o, f) => { o.visible = art ? f === 0 : all || f === 0 || Math.abs(f - cur) <= 1; }); } for (const [o, y] of world.tags) o.visible = Math.abs(P.eye - y) < 5; for (const f in world.middles) world.middles[f].visible = Math.abs(P.eye - (f - 1) * FH) < 3.4;
+    if (seeYard && (Math.hypot(P.x - drawnX, P.z - drawnZ) > 1.2 || Math.abs(wrap(P.yaw - drawnYaw)) > .25)) gardenDirty = true; world.thin(P.x, P.z, shadowsDue);
     const hidden = Math.abs(P.eye) > 2 || Math.hypot(P.x + 11.8, P.z + 7) > 6 || !inShop(P.x, P.z);
     world.mirror.visible = !hidden && level >= 2; world.dull.visible = !world.mirror.visible;
     me.visible = world.mirror.visible; if (me.visible) { me.position.set(P.x, P.y, P.z); me.rotation.y = P.yaw + Math.PI; me.userData.pose(t, moving, meHold.visible); }
@@ -554,7 +555,7 @@ async function start(handed) {
     ui.goal(goal());
 
     if ((saveIn -= dt) <= 0) { saveIn = 5; if (playing) save(); }
-    if (!ui.viewer || ++resting % 20 === 0) renderer.render(scene, camera); // the 360° view covers the shop, so let the phone work on that
+    if (++resting % (ui.viewer ? 20 : ui.isOpen() ? 2 : 1) === 0) renderer.render(scene, camera); // the 360° view covers the shop, so let the phone work on that. Behind a page, half as often saves battery
 
     // Lower the graphics quickly when the game isn't smooth. If that doesn't help, the graphics card isn't the problem, so go back.
     if (raw < .5 && t > 2.5 && playing && S.set.quality === 'auto') { frames++; spent += raw; }

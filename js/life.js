@@ -94,7 +94,7 @@ export function makeLife(scene, P, S, say) {
       if (d > .3) b.ry = Math.atan2(dx, dz);
       bees.setMatrixAt(i, m4.compose(v.set(b.x + Math.sin(t * 2 + i) * .25, b.y + Math.sin(t * 5 + i * 2) * .09, b.z + Math.cos(t * 1.7 + i) * .25), q.setFromEuler(e.set(0, b.ry || 0, Math.sin(t * 40 + i) * .22)), one));
     });
-    bees.instanceMatrix.needsUpdate = true;
+    bees.visible = buzz.some(b => Math.hypot(b.x - P.x, b.z - P.z) < 22); bees.instanceMatrix.needsUpdate = true; // too small to see from further away
   }
 
   // ---------- traffic: cars stop when you stand in the road ----------
@@ -134,8 +134,8 @@ export function makeLife(scene, P, S, say) {
     update(dt, t) {
       const yard = P.z < 11, street = P.z > -12;
       const shop = P.z > -18 && P.y < 4; if (cat.g.visible = shop) moveCat(dt, t);
-      moveDog(dt, t); for (const d of deer) moveDeer(d, dt, t); if (yard) moveBees(dt, t); moveCars(dt, t); moveBits(dt, t);
-      for (const a of [dog, ...deer]) a.g.visible = yard; bees.visible = yard; for (const c of cars) c.g.visible = street;
+      moveDog(dt, t); for (const d of deer) moveDeer(d, dt, t); if (yard) moveBees(dt, t); else bees.visible = false; moveCars(dt, t); moveBits(dt, t);
+      for (const a of [dog, ...deer]) a.g.visible = yard; for (const c of cars) c.g.visible = street;
     }
   };
 }

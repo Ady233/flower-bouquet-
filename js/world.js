@@ -1,6 +1,6 @@
 // The street, the nine-floor shop, the garden, and everything you can bump into.
 import * as T from '../vendor/three.js';
-import { Mesher } from './mesher.js';
+import { Mesher, inPieces } from './mesher.js';
 import { GEO_FAR } from './flowers3d.js';
 import { leafBall, crown, treeGeo } from './trees.js';
 import { seasonal } from './sky.js';
@@ -79,6 +79,7 @@ export const PLACES = {
 export function buildWorld(scene) {
   // M is everything with light on it. The parts of the shop go into one mesh for each floor, so far-off floors needn't be drawn.
   const M = new Mesher(), storeys = Array.from({ length: NF + 1 }, () => new Mesher()), fluff = new Mesher(), G = new Mesher(); // G is unlit: lamps, clouds
+  const tags = [], tag = (o, f) => { tags.push([o, f * FH]); scene.add(o); }; // signs inside the shop, only drawn on the floors near you
   // low = plants at street level. They have their own mesh, because you can't see them from the floors above.
   const low = new Mesher(), plants = new Set([...Object.values(GEO_FAR), ...['green', 'fresh', 'pink'].flatMap(k => [leafBall(k), crown(k)])]);
   M.add = (geo, m, ...rest) => { const [x, y, z] = m.elements.slice(12); if (y < 4 && plants.has(geo)) { low.add(geo, m, ...rest); return M; } const f = Math.abs(x) < 13 && Math.abs(z) < 11.2 ? Math.max(0, Math.min(NF, Math.floor((y + .35) / FH))) : 0; storeys[f].add(geo, m, ...rest); return M; };
@@ -215,7 +216,7 @@ export function buildWorld(scene) {
   // lift doors on each floor
   for (let f = 0; f < NF; f++) {
     const y = f * FH; M.box(10, y, -9.7, 2.6, 3.1, .5, '#d9b26a'); M.box(9.45, y + .05, -9.48, 1.05, 2.65, .14, '#c7d3de'); M.box(10.55, y + .05, -9.48, 1.05, 2.65, .14, '#b6c4d1');
-    const s = sign(`Lift · Floor ${f + 1}`, 2, .42, '#4a2140', '#ffffff'); s.position.set(10, y + 2.92, -9.42); scene.add(s);
+    const s = sign(`Lift · Floor ${f + 1}`, 2, .42, '#4a2140', '#ffffff'); s.position.set(10, y + 2.92, -9.42); tag(s, f);
   }
   solid(10, -9.7, 2.6, .6, 0, roof);
 
@@ -246,7 +247,7 @@ export function buildWorld(scene) {
       }
     });
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(U), 2));
-    scene.add(new T.Mesh(g, new T.MeshBasicMaterial({ map: canvasTex(c) })));
+    tag(new T.Mesh(g, new T.MeshBasicMaterial({ map: canvasTex(c) })), f - 1);
   }
 
   // cashier desk
@@ -288,7 +289,7 @@ export function buildWorld(scene) {
     for (let i = 0; i < 70; i++) G.at(speck, (rnd0(i + 25) * 2 - 1) * 8.8, y + FH - .4 - rnd0(i + 65) * .9, (rnd0(i + 105) * 2 - 1) * 8.4, ['#ffffff', '#fff3a8', '#bfe0ff'][i % 3], 0, .025 + rnd0(i + 9) * .05); });
 
   // floor signs
-  FLOOR_NAMES.slice(1).map((n, f) => [`Floor ${f + 1} · ${n}`, f]).forEach(([t, f]) => { const s = sign(t, 4.4, .6, '#ffffff', DEEP); s.position.set(0, f * FH + 3.35, f ? 3 : 5); scene.add(s); });
+  FLOOR_NAMES.slice(1).map((n, f) => [`Floor ${f + 1} · ${n}`, f]).forEach(([t, f]) => { const s = sign(t, 4.4, .6, '#ffffff', DEEP); s.position.set(0, f * FH + 3.35, f ? 3 : 5); tag(s, f); });
   const hang = (t, x, y, z, ry, bg) => { const s = sign(t, 2.2, .5, bg, '#ffffff'); s.position.set(x, y, z); s.rotation.y = ry; scene.add(s); return s; };
   hang('Cashier', 9, 3, 5.2, -Math.PI / 2, '#c2255c'); hang('Workbench', 8.2, 2.75, -4, 0, '#b9773f'); hang('Customers', -6.5, 3.05, 8.2, 0, '#2f7fc4');
   hang('Backyard', 0, 3.1, -9.66, 0, '#3f7f5f'); hang('Shop', 0, 3.1, -10.68, Math.PI, '#c2255c').children[0].removeFromParent(); // only readable from the garden
@@ -366,18 +367,22 @@ export function buildWorld(scene) {
   // picnic blanket and beehives
   { const [x, z] = BLANKET; for (let i = 0; i < 6; i++) for (let k = 0; k < 6; k++) box(x - 1.5 + i * .6, .01, z - 1.5 + k * .6, .6, .02, .6, (i + k) % 2 ? '#ffffff' : '#ee5a6f'); box(x + .5, .03, z - .3, .8, .4, .5, '#c98d5c'); box(x + .5, .43, z - .3, .84, .06, .54, '#a86f42'); put(ico, x - .5, .13, z + .4, '#e8323f', 0, .12); put(ico, x - .75, .12, z + .25, '#ffd34d', 0, .11); circles.push([x + .5, z - .3, .5]); }
   { const [x, z] = HIVES; for (const s of [-.8, .8]) { box(x + s, 0, z, .7, .35, .6, '#8a5a3b'); box(x + s, .35, z, .8, .9, .7, s > 0 ? '#ffe08a' : '#a9d6e5'); box(x + s, 1.25, z, .92, .1, .82, '#ffffff'); box(x + s, .5, z + .36, .3, .06, .02, '#4a2140'); } circles.push([x, z, 1.3]); }
-  const leafMat = seasonal(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), true), tm = new T.Matrix4();
+  const woods = [], leafMat = seasonal(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), true), tm = new T.Matrix4();
   for (const kind in trees) {
-    const list = trees[kind], far = kind.endsWith('Far'), m = new T.InstancedMesh(treeGeo(kind.replace('Far', ''), far ? .35 : 1), leafMat, list.length);
-    list.forEach(([x, z, s], i) => m.setMatrixAt(i, tm.makeRotationY(i * 2.1).scale(V(s, s * (.94 + (i % 3) * .06), s)).setPosition(x, 0, z)));
-    m.castShadow = !far; scene.add(m);
+    // One mesh for each part of the garden: trees behind you aren't drawn, and far ones are simpler (see woods in update).
+    const far = kind.endsWith('Far'), geos = [far ? .35 : 1, .35].map(d => treeGeo(kind.replace('Far', ''), d)), parts = {};
+    trees[kind].forEach((t, i) => (parts[Math.floor(t[0] / 24) + ',' + Math.floor(t[1] / 24)] ??= []).push([...t, i]));
+    for (const list of Object.values(parts)) {
+      const m = new T.InstancedMesh(geos[0], leafMat, list.length); list.forEach(([x, z, s, i], k) => m.setMatrixAt(k, tm.makeRotationY(i * 2.1).scale(V(s, s * (.94 + (i % 3) * .06), s)).setPosition(x, 0, z)));
+      m.castShadow = !far; scene.add(m); if (!far) woods.push({ m, geos, list });
+    }
   }
-  const yardMesh = new T.Mesh(Y.build(), seasonal(new T.MeshLambertMaterial({ vertexColors: true }))); yardMesh.castShadow = yardMesh.receiveShadow = true; scene.add(yardMesh);
+  const yardMesh = inPieces(Y.build(), seasonal(new T.MeshLambertMaterial({ vertexColors: true })), 20, true); scene.add(yardMesh);
 
   const mat = seasonal(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, shadowSide: T.BackSide }));
-  const lowMesh = new T.Mesh(low.build(), mat); lowMesh.castShadow = lowMesh.receiveShadow = true; scene.add(lowMesh);
-  const floors = storeys.map(m => { const o = new T.Mesh(m.build(), mat); o.castShadow = o.receiveShadow = true; scene.add(o); return o; });
-  const lamps = new T.Mesh(G.build(), new T.MeshBasicMaterial({ vertexColors: true, fog: false })), clouds = new T.Mesh(fluff.build(), new T.MeshBasicMaterial({ vertexColors: true, fog: false })); scene.add(lamps, clouds);
+  const lowMesh = inPieces(low.build(), mat, 12, true); scene.add(lowMesh);
+  const floors = storeys.map((m, f) => { const o = f ? new T.Mesh(m.build(), mat) : inPieces(m.build(), mat, 30, true); o.castShadow = o.receiveShadow = true; scene.add(o); return o; });
+  const lamps = inPieces(G.build(), new T.MeshBasicMaterial({ vertexColors: true, fog: false }), 24), clouds = new T.Mesh(fluff.build(), new T.MeshBasicMaterial({ vertexColors: true, fog: false })); scene.add(lamps, clouds);
 
   const glass = new Mesher(); for (const q of panes) glass.box(...q, '#cdeeff');
   for (let f = 0; f < NF; f++) for (const s of [-1, 1]) for (let k = 0; k < 6; k++) { if ((f === 0 && (k === 2 || k === 3)) || (s < 0 && k === 5)) continue; glass.box(-10 + k * 4, f * FH + .85, 10 * s, 3.7, 2.8, .03, '#cdeeff'); }
@@ -389,5 +394,8 @@ export function buildWorld(scene) {
   mirror.position.set(-11.79, 1.6, -7); mirror.rotation.y = Math.PI / 2; mirror.camera?.layers.enable(1); scene.add(mirror);
   const dull = new T.Mesh(new T.PlaneGeometry(2.2, 2.7), new T.MeshBasicMaterial({ color: '#c7dbe6' })); dull.position.copy(mirror.position); dull.rotation.copy(mirror.rotation); scene.add(dull);
 
-  return { lamps, clouds, gates, mirror, dull, low: lowMesh, floors, middles, yard: yardMesh };
+  // Trees further than 26 m away get a simpler crown. near = all of them in full, for when the shadows are made.
+  const thin = (x, z, near) => { for (const w of woods) { const g = w.geos[near || w.list.some(q => Math.hypot(q[0] - x, q[1] - z) < 26) ? 0 : 1]; if (w.m.geometry !== g) w.m.geometry = g; } };
+
+  return { thin, tags, lamps, clouds, gates, mirror, dull, low: lowMesh, floors, middles, yard: yardMesh };
 }

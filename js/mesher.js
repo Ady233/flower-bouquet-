@@ -44,6 +44,25 @@ export class Mesher {
   }
 }
 
+// Cuts a big shape into squares of size metres, so the ones out of view aren't drawn. They share the same points, so it costs no memory.
+// Gives back a group of meshes. Triangles wider than a square (the ground) stay together in one piece.
+export function inPieces(geo, mat, size, shadow = false) {
+  const P = geo.attributes.position.array, I = geo.index.array, cells = new Map(), group = new T.Group();
+  for (let i = 0; i < I.length; i += 3) {
+    const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, w = Math.max(Math.max(P[a], P[b], P[c]) - Math.min(P[a], P[b], P[c]), Math.max(P[a + 2], P[b + 2], P[c + 2]) - Math.min(P[a + 2], P[b + 2], P[c + 2]));
+    const key = w > size ? 'wide' : Math.floor((P[a] + P[b] + P[c]) / 3 / size) + ',' + Math.floor((P[a + 2] + P[b + 2] + P[c + 2]) / 3 / size);
+    let l = cells.get(key); if (!l) cells.set(key, l = []); l.push(I[i], I[i + 1], I[i + 2]);
+  }
+  for (const l of cells.values()) {
+    const g = new T.BufferGeometry(), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
+    g.setIndex(new T.BufferAttribute(new I.constructor(l), 1)); g.computeBoundingSphere();
+    for (const k of l) for (let q = 0; q < 3; q++) { const x = P[k * 3 + q]; if (x < lo[q]) lo[q] = x; if (x > hi[q]) hi[q] = x; }
+    g.boundingSphere.center.set((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2); g.boundingSphere.radius = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2;
+    const m = new T.Mesh(g, mat); m.castShadow = m.receiveShadow = shadow; group.add(m);
+  }
+  return group;
+}
+
 // Fast version of the above for ready-made shapes: parts = [{ geo, m }]
 export function merge(parts) {
   let nv = 0, ni = 0; for (const { geo } of parts) { const c = geo.userData.cut; nv += c ? c.v : geo.attributes.position.count; ni += c ? c.i : geo.index.count; }
