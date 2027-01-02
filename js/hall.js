@@ -1,7 +1,7 @@
 // The shell that the art gallery and the auction house share: walls, a glass front to the garden, a door to the street,
 // a forecourt, and doors that stay shut until you buy the building.
 import * as T from '../vendor/three.js';
-import { Mesher } from './mesher.js';
+import { Mesher, inPieces } from './mesher.js';
 import { colliders, circles, sign } from './world.js';
 import { crown, leafBall } from './trees.js';
 import { seasonal } from './sky.js';
@@ -59,8 +59,8 @@ export function makeHall(scene, { cx: CX, body, roof, ink, title, offer, cost, s
     show(on) { if (parts[0].visible !== on) for (const o of parts) o.visible = on; },
     // Turns everything that was collected into a few meshes.
     build() {
-      const mesh = new T.Mesh(M.build(), seasonal(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, shadowSide: T.BackSide }))); // both sides, for the leaves
-      mesh.castShadow = mesh.receiveShadow = true; const plain = new T.Mesh(white.build(), new T.MeshBasicMaterial({ vertexColors: true })); scene.add(mesh, plain); parts.push(mesh, plain, name, name2);
+      const mesh = inPieces(M.build(), seasonal(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, shadowSide: T.BackSide })), 14, true); // both sides, for the leaves
+      const plain = new T.Mesh(white.build(), new T.MeshBasicMaterial({ vertexColors: true })); scene.add(mesh, plain); parts.push(mesh, plain, name, name2);
       const lamps = new T.Mesh(glow.build(), new T.MeshBasicMaterial({ vertexColors: true, fog: false })), panes = new T.Mesh(glass.build(), new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .22, depthWrite: false })); scene.add(lamps, panes); parts.push(lamps, panes);
     }
   };

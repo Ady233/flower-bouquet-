@@ -1,7 +1,7 @@
 // The farm right of the garden: cows that give milk, chickens that lay eggs, and cocoa trees that give beans.
 // Milk and beans go to the chocolate factory in the windmill; the eggs wait for a bakery. See FEATURES.md.
 import * as T from '../vendor/three.js';
-import { Mesher } from './mesher.js';
+import { Mesher, inPieces } from './mesher.js';
 import { crown, treeGeo } from './trees.js';
 import { hudRow } from './hudrow.js';
 import { sky, seasonal } from './sky.js';
@@ -357,8 +357,7 @@ export function make(ctx) {
   colliders.push({ x0: 44.95, x1: 46.85, z0: -43.85, z1: -43.15, y0: 0, y1: 1 }); // the water trough
   colliders.push({ x0: HX0 - .1, x1: HX1 + .1, z0: HZ0 - .1, z1: HZ1 + .1, y0: 0, y1: 3 }); // the hen house
 
-  const staticMesh = new T.Mesh(S.build(), seasonal(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })));
-  staticMesh.castShadow = staticMesh.receiveShadow = true; scene.add(staticMesh);
+  scene.add(inPieces(S.build(), seasonal(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })), 16, true));
   // signs: one mesh with the atlas texture (one draw call)
   const atlasTex = ctx.canvasTex(atlasC);
   const signs = new T.Mesh(signGeo, new T.MeshBasicMaterial({ map: atlasTex }));

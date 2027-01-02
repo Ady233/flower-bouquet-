@@ -1,6 +1,6 @@
 // Flora's greenhouse: a big glass house behind the fence on the left of the garden. Flora, a botanist, mixes two flowers into one.
 // You give her two flowers, she plants the new one in a free bed. The rules are in f-mix-data.js. See FEATURES.md for what a feature can do.
-import { Mesher } from './mesher.js';
+import { Mesher, inPieces } from './mesher.js';
 import { GEO_FAR } from './flowers3d.js';
 import * as D from './data.js';
 import { sky } from './sky.js';
@@ -318,7 +318,7 @@ export function make(ctx) {
   for (const [x, z, r] of [[-33.2, CZ, 3.4], [-37.6, CZ, 3.4], [-43.0, -28, 2.6]]) LIGHT.add(pool, new T.Matrix4().compose(new T.Vector3(x, .07, z), lie, new T.Vector3(r, r, 1)));
   lightMat = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: T.AdditiveBlending, depthWrite: false });
   root.add(new T.Mesh(LIGHT.build(), lightMat));
-  const solid = new T.Mesh(M.build(), mat);
+  const solid = inPieces(M.build(), mat, 7);
   root.add(solid);
 
   // ---- the glass: one transparent mesh for the walls and the roof. The door is open, so there is no glass in it.

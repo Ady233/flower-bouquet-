@@ -596,7 +596,10 @@ export function make(ctx) {
   plant.add(new T.CylinderGeometry(.01, .016, 1, 4, 1, true).translate(0, .5, 0), undefined, '#ffffff');        // the stalk
   plant.add(new T.IcosahedronGeometry(.045, 0).scale(.8, 1.9, .8).translate(0, 1.07, 0), undefined, '#ffffff');  // the ear of grains
   const wheat = new T.InstancedMesh(plant.build(), new T.MeshLambertMaterial({ vertexColors: true }), NW);
-  wheat.frustumCulled = false; root.add(wheat);
+  wheat.computeBoundingSphere(); wheat.boundingSphere.center.set(-33.4, .6, -82); wheat.boundingSphere.radius = 9.5; root.add(wheat); // where the field is, so it isn't drawn behind you
+  const wheatNear = wheat.geometry, far = new Mesher();   // from further away: a thin stalk and a simple ear
+  far.add(new T.PlaneGeometry(.035, 1).translate(0, .5, 0), undefined, '#ffffff'); far.add(new T.ConeGeometry(.045, .2, 3, 1, true).translate(0, 1.07, 0), undefined, '#ffffff');
+  const wheatFar = far.build();
   const patchZ = p => -87.2 + p * 2.05;
   const sw = new Float32Array(NW * 3);   // each plant: its base x and z, and its own height factor
   for (let p = 0; p < PATCHES; p++) for (let i = 0; i < PX_N; i++) for (let k = 0; k < PZ_N; k++) {
@@ -793,6 +796,7 @@ export function make(ctx) {
       insideMat.emissive.copy(EMIT_NIGHT).multiplyScalar(night);               // cosy light inside at night
       // wheat, and how it grows while playing
       if (playing) F.growWheat(S, d);
+      const away = Math.hypot(P.x + 33.4, P.z + 82); wheat.visible = away < 75 && P.z < 9; const wg = away < 17 ? wheatNear : wheatFar; if (wheat.geometry !== wg) wheat.geometry = wg;
       updateWheat(t, dt, playing, S);
       // the batch: the steps, the oven's bell after Baking, and the sweets on the tray at the end
       if (playing && S.batch) {
